@@ -34,6 +34,8 @@ import { SyncDevicePreferences } from '@/features/rooms/livekit/components/SyncD
 import { RoomSilentMicDetector } from '@/features/rooms/components/SilentMicDetector'
 import { LowerHandOnSpeaking } from '@/features/rooms/livekit/components/LowerHandOnSpeaking'
 import { LobbyProvider } from '@/features/rooms/components/LobbyProvider'
+import { CpuConstrainedObserver } from '@/features/performance/components/CpuConstrainedObserver'
+import { PerformanceModeController } from '@/features/performance/components/PerformanceModeController'
 
 /**
  * @public
@@ -127,6 +129,8 @@ export function VideoConference({ ...props }: VideoConferenceProps) {
       <ChatProvider />
       <LobbyProvider />
       <VideoResolutionSubscription />
+      <PerformanceModeController />
+      <CpuConstrainedObserver />
       <div
         className="lk-video-conference"
         {...props}

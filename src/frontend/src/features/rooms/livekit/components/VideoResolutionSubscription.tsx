@@ -5,9 +5,11 @@ import {
   type RemoteTrackPublication,
   RoomEvent,
   Track,
+  VideoQuality,
 } from 'livekit-client'
 import { useSnapshot } from 'valtio'
 import { userChoicesStore } from '@/stores/userChoices'
+import { performanceModeStore } from '@/stores/performanceMode'
 
 /**
  * Applies the saved reception quality to every remote camera.
@@ -15,20 +17,27 @@ import { userChoicesStore } from '@/stores/userChoices'
  */
 export const VideoResolutionSubscription = () => {
   const { videoSubscribeQuality } = useSnapshot(userChoicesStore)
+  const { enabled: isPerformanceModeEnabled } =
+    useSnapshot(performanceModeStore)
   const room = useRoomContext()
 
+  // Performance mode caps the reception quality, whatever the saved preference.
+  const effectiveQuality = isPerformanceModeEnabled
+    ? VideoQuality.LOW
+    : videoSubscribeQuality
+
   useEffect(() => {
-    if (!room || videoSubscribeQuality === undefined) return
+    if (!room || effectiveQuality === undefined) return
 
     const applyQuality = (publication: RemoteTrackPublication) => {
       if (
         publication.kind !== Track.Kind.Video ||
         publication.source === Track.Source.ScreenShare ||
-        publication.videoQuality === videoSubscribeQuality
+        publication.videoQuality === effectiveQuality
       ) {
         return
       }
-      publication.setVideoQuality(videoSubscribeQuality)
+      publication.setVideoQuality(effectiveQuality)
     }
 
     // Cameras we are already receiving: those published before this effect ran,
@@ -53,7 +62,7 @@ export const VideoResolutionSubscription = () => {
       room.off(RoomEvent.TrackPublished, handleTrackPublished)
       room.off(RoomEvent.TrackSubscribed, handleTrackSubscribed)
     }
-  }, [room, videoSubscribeQuality])
+  }, [room, effectiveQuality])
 
   return null
 }
