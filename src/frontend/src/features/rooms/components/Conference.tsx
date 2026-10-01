@@ -40,6 +40,7 @@ import { notifyAutoMutedOnJoin } from '@/features/notifications/utils'
 import { useSnapshot } from 'valtio'
 import { userPreferencesStore } from '@/stores/userPreferences'
 import { userStore } from '@/stores/user'
+import { closeScreenSharePopout } from '@/stores/screenSharePopout'
 import { WatchMediaDeviceErrors } from './WatchMediaDeviceErrors'
 import { MeetDevtools } from '@/features/devtools'
 import { VOICE_AUDIO_CONSTRAINTS } from '@/features/rooms/livekit/utils/constants'
@@ -253,6 +254,10 @@ export const Conference = ({
 
   const handleDisconnected = useCallback(
     (reason?: DisconnectReason) => {
+      // Quit and a dropped connection navigate inside the app, so the
+      // page never unloads and the separate window stays open.
+      closeScreenSharePopout({ restorePin: false })
+
       navigateTo(
         'feedback',
         {},
