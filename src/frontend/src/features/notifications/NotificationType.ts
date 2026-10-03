@@ -24,5 +24,6 @@ export enum NotificationType {
   RecordingSaving = 'recordingSaving',
   PermissionsRemoved = 'permissionsRemoved',
   RoleChanged = 'roleChanged',
+  BreakoutRoomChanged = 'breakoutRoomChanged',
   SpeakerChanged = 'speakerChanged',
 }

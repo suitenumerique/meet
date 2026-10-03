@@ -8,6 +8,7 @@ const NOTIFICATION_SOUND_SPRITE: Record<string, [number, number]> = {
   messageReceived: [1580, 300],
   participantWaiting: [2039, 710],
   success: [2740, 1304],
+  breakoutRoomChanged: [2740, 1304],
 }
 
 let howl: Howl | undefined

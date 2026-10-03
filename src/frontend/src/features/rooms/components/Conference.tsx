@@ -11,6 +11,7 @@ import {
   DisconnectReason,
   MediaDeviceFailure,
   type Room,
+  RoomEvent,
   type RoomOptions,
   VideoPresets,
 } from 'livekit-client'
@@ -42,6 +43,8 @@ import { userPreferencesStore } from '@/stores/userPreferences'
 import { userStore } from '@/stores/user'
 import { WatchMediaDeviceErrors } from './WatchMediaDeviceErrors'
 import { MeetDevtools } from '@/features/devtools'
+import { BreakoutParticipant } from '@/features/breakout/components/BreakoutParticipant'
+import { useBreakoutEnabled } from '@/features/breakout/hooks/useCanManageBreakout'
 import { VOICE_AUDIO_CONSTRAINTS } from '@/features/rooms/livekit/utils/constants'
 import { resolveAudioOutputDeviceId } from '@/features/rooms/utils/resolveAudioOutputDeviceId'
 import { ConnectionEndReason } from '@/features/rooms/utils/connectionEndReason'
@@ -212,10 +215,14 @@ export const Conference = ({
     apiConfig?.livekit.default_video_codec,
   ])
 
-  const room = useMemo(
-    () => createLiveKitRoom(roomOptions, apiConfig?.livekit.reconnect),
-    [roomOptions, apiConfig?.livekit.reconnect]
-  )
+  const isBreakoutEnabled = useBreakoutEnabled()
+  const room = useMemo(() => {
+    const room = createLiveKitRoom(roomOptions, apiConfig?.livekit.reconnect)
+    // Where the meeting can split, nobody receives this browser until it knows its room.
+    if (isBreakoutEnabled)
+      room.localParticipant.setTrackSubscriptionPermissions(false)
+    return room
+  }, [roomOptions, apiConfig?.livekit.reconnect, isBreakoutEnabled])
 
   /*
    * Ensure stable WebSocket connection URL. This is critical for legacy browser compatibility
@@ -331,6 +338,7 @@ export const Conference = ({
         >
           <WatchMediaDeviceErrors />
           <VideoConference />
+          <BreakoutParticipant isolatedOnJoin={isBreakoutEnabled} />
           {!isMobile && <InviteDialog mode={mode} />}
           <PictureInPictureConference />
           <MeetDevtools />

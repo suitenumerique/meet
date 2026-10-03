@@ -74,5 +74,9 @@
     "granted": "Je bent nu spreker. De beperkingen van de organisator gelden niet meer voor jou.",
     "removed": "Je bent geen spreker meer."
   },
-  "openMenu": "Menu openen"
+  "openMenu": "Menu openen",
+  "breakout": {
+    "moved": "Je bent nu in {{room}}",
+    "closed": "De ruimtes zijn gesloten. Iedereen is terug in de hoofdruimte."
+  }
 }

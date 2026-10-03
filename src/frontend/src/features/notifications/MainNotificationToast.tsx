@@ -20,6 +20,17 @@ import { useParams } from 'wouter'
 import { getRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
 import { SPEAKER_ATTRIBUTE } from '@/features/participants/api/updateParticipantSpeaker'
 import { useHasLockedSource } from '@/features/rooms/livekit/hooks/useRoomPublishSources'
+import { useMyBreakoutRoom } from '@/features/breakout/hooks/useMyBreakoutRoom'
+import { isToEveryRoom } from '@/features/breakout/utils/split'
+
+const SENT_BY_BROWSERS = new Set<NotificationType>([
+  NotificationType.TranscriptionRequested,
+  NotificationType.ScreenRecordingRequested,
+  NotificationType.TranscriptionStarted,
+  NotificationType.TranscriptionStopped,
+  NotificationType.ScreenRecordingStarted,
+  NotificationType.ScreenRecordingStopped,
+])
 
 export const MainNotificationToast = () => {
   const room = useRoomContext()
@@ -30,6 +41,7 @@ export const MainNotificationToast = () => {
   const announce = useScreenReaderAnnounce()
 
   const { appendReaction } = useReactions()
+  const { isInMyBreakoutRoom, isSplit } = useMyBreakoutRoom()
   const hasLockedSource = useHasLockedSource()
 
   useEffect(() => {
@@ -82,6 +94,19 @@ export const MainNotificationToast = () => {
       notification: NotificationPayload,
       participant?: RemoteParticipant
     ) => {
+      // In a split, a notice from another room never shows. A change to the
+      // receiver's own rights does, whoever made it.
+      const isFromAnotherRoom =
+        !!participant && !isInMyBreakoutRoom(participant.identity)
+      const isAboutMyRights =
+        notification.type === NotificationType.PermissionsRemoved
+      if (isFromAnotherRoom && !isAboutMyRights) return
+      // In a split, a browser's notice from a sender not yet known, or already
+      // gone, may come from another room: LiveKit passes no identity then, so a
+      // room-mate's is dropped too. The backend's own notices carry no sender.
+      if (!participant && isSplit && SENT_BY_BROWSERS.has(notification.type))
+        return
+
       switch (notification.type) {
         case NotificationType.ParticipantMuted:
           if (participant) {
@@ -147,7 +172,7 @@ export const MainNotificationToast = () => {
       }
     }
     return subscribeToNotifications(room, handleNotification, getSenderRules)
-  }, [room, handleEmoji, getSenderRules])
+  }, [room, handleEmoji, getSenderRules, isInMyBreakoutRoom, isSplit])
 
   const triggerNotificationSoundIfRoomIsSmall = useCallback(
     (type: NotificationType) => {
@@ -160,7 +185,7 @@ export const MainNotificationToast = () => {
 
   useEffect(() => {
     const showJoinNotification = (participant: Participant) => {
-      if (isMobileBrowser()) {
+      if (isMobileBrowser() || !isInMyGroup(participant.identity)) {
         return
       }
       triggerNotificationSoundIfRoomIsSmall(NotificationType.ParticipantJoined)
@@ -178,7 +203,7 @@ export const MainNotificationToast = () => {
     return () => {
       room.off(RoomEvent.ParticipantConnected, showJoinNotification)
     }
-  }, [room, triggerNotificationSoundIfRoomIsSmall])
+  }, [room, triggerNotificationSoundIfRoomIsSmall, isInMyGroup])
 
   useEffect(() => {
     const handleAttributeChanged = (
@@ -259,6 +284,8 @@ export const MainNotificationToast = () => {
         return
       }
 
+      if (!isInMyGroup(participant.identity)) return
+
       if (!existingToast && !!changedAttributes?.handRaisedAt) {
         triggerNotificationSound(NotificationType.HandRaised)
         toastQueue.add(
@@ -279,7 +306,7 @@ export const MainNotificationToast = () => {
         handleNotificationReceived
       )
     }
-  }, [room, triggerNotificationSound])
+  }, [room, triggerNotificationSound, isInMyGroup])
 
   useEffect(() => {
     const closeAllToasts = () => {

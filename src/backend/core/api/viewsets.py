@@ -46,6 +46,7 @@ from core.api import throttling
 from core.api.exceptions import ensure_room_not_deleted
 from core.api.filters import ListFileFilter
 from core.api.locks import room_locked_for_update
+from core.breakout import services as breakout_services
 from core.enums import MEDIA_STORAGE_URL_PATTERN
 from core.recording.enums import FileExtension
 from core.recording.event.authentication import RecordingProcessWebhookAuthentication
@@ -534,11 +535,17 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
 
         try:
             # The lock is shared with the room update, which cannot encrypt the
-            # room while this recording is being created.
+            # room while this recording is being created, and with opening,
+            # moving and closing breakout rooms.
             with room_locked_for_update(room) as locked_room:
                 if not locked_room.is_recording_available:
                     raise drf_exceptions.ValidationError(
                         {"detail": "Recording is not available for this room."}
+                    )
+                if breakout_services.has_active_session(room):
+                    return drf_response.Response(
+                        {"error": "Close the breakout rooms before recording."},
+                        status=drf_status.HTTP_409_CONFLICT,
                     )
 
                 recording = models.Recording.objects.create(

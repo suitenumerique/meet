@@ -14,6 +14,7 @@ from django.utils import timezone
 from livekit import api
 
 from core import audit, auditing, models
+from core.breakout import services as breakout_services
 from core.recording.enums import UNSUCCESSFUL_EVENTS, RecordingWorkerEvent
 from core.recording.event.authentication import MachineUser
 from core.recording.services.metadata_collector import (
@@ -362,13 +363,24 @@ class LiveKitEventsService:
 
         self._sync_stale_encryption_metadata(room, data.room.metadata)
 
-        if room.is_sip_available:
-            try:
-                self.sip_management.ensure_dispatch_rule(room)
-            except SIPException as e:
-                raise ActionFailedError(
-                    f"Failed to create sip dispatch rule for room {room_id}"
-                ) from e
+        # A split still open when the room starts again ends, its key included.
+        # It runs after the dial-in rule, so a failed key removal never leaves
+        # the room without one, and runs even when that rule fails.
+        try:
+            self._ensure_dispatch_rule(room)
+        finally:
+            breakout_services.close_active_sessions(room_id, clear_metadata=True)
+
+    def _ensure_dispatch_rule(self, room):
+        """Give the room its dial-in rule, where SIP devices can join it."""
+        if not room.is_sip_available:
+            return
+        try:
+            self.sip_management.ensure_dispatch_rule(room)
+        except SIPException as e:
+            raise ActionFailedError(
+                f"Failed to create sip dispatch rule for room {room.id}"
+            ) from e
 
     @staticmethod
     def _sync_stale_encryption_metadata(room, raw_metadata):
@@ -417,6 +429,9 @@ class LiveKitEventsService:
                 data.room.name,
             )
             raise ActionFailedError("Failed to process room finished event") from e
+
+        # The split's metadata ended with the room, and nobody is left to close it.
+        breakout_services.end_sessions(room_id)
 
         if settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED:
             try:
