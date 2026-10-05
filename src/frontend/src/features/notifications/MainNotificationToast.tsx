@@ -21,7 +21,6 @@ import { getRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
 import { SPEAKER_ATTRIBUTE } from '@/features/participants/api/updateParticipantSpeaker'
 import { useHasLockedSource } from '@/features/rooms/livekit/hooks/useRoomPublishSources'
 import { useMyBreakoutRoom } from '@/features/breakout/hooks/useMyBreakoutRoom'
-import { isToEveryRoom } from '@/features/breakout/utils/split'
 
 const SENT_BY_BROWSERS = new Set<NotificationType>([
   NotificationType.TranscriptionRequested,
@@ -51,7 +50,7 @@ export const MainNotificationToast = () => {
     ) => {
       // In a split, a message from another room never toasts.
       if (!participant || participant.isLocal) return
-      if (!isInMyGroup(participant.identity)) return
+      if (!isInMyBreakoutRoom(participant.identity)) return
       triggerNotificationSound(NotificationType.MessageReceived)
       toastQueue.add(
         {
@@ -75,7 +74,7 @@ export const MainNotificationToast = () => {
     return () => {
       room.off(RoomEvent.ChatMessage, handleChatMessage)
     }
-  }, [room, triggerNotificationSound, announce, t, isInMyGroup])
+  }, [room, triggerNotificationSound, announce, t, isInMyBreakoutRoom])
 
   const handleEmoji = useCallback(
     (emoji: string, participant: Participant) => {
@@ -103,10 +102,9 @@ export const MainNotificationToast = () => {
       const isAboutMyRights =
         notification.type === NotificationType.PermissionsRemoved
       if (isFromAnotherRoom && !isAboutMyRights) return
-      // In a split, a browser's notice from a sender not yet known, or already
-      // gone, may come from another room: LiveKit passes no identity then, so a
-      // room-mate's is dropped too. The backend's own notices carry no sender.
-      if (!participant && isSplit && SENT_BY_BROWSERS.has(notification.type))
+      // In a split, a browser's notice from a sender not yet known may come from
+      // another room; the backend's own notices carry no sender at all.
+      if (!participant && isOpen && SENT_BY_BROWSERS.has(notification.type))
         return
 
       switch (notification.type) {
@@ -187,7 +185,7 @@ export const MainNotificationToast = () => {
 
   useEffect(() => {
     const showJoinNotification = (participant: Participant) => {
-      if (isMobileBrowser() || !isInMyGroup(participant.identity)) {
+      if (isMobileBrowser() || !isInMyBreakoutRoom(participant.identity)) {
         return
       }
       triggerNotificationSoundIfRoomIsSmall(NotificationType.ParticipantJoined)
@@ -205,7 +203,7 @@ export const MainNotificationToast = () => {
     return () => {
       room.off(RoomEvent.ParticipantConnected, showJoinNotification)
     }
-  }, [room, triggerNotificationSoundIfRoomIsSmall, isInMyGroup])
+  }, [room, triggerNotificationSoundIfRoomIsSmall, isInMyBreakoutRoom])
 
   useEffect(() => {
     const handleAttributeChanged = (
@@ -286,7 +284,7 @@ export const MainNotificationToast = () => {
         return
       }
 
-      if (!isInMyGroup(participant.identity)) return
+      if (!isInMyBreakoutRoom(participant.identity)) return
 
       if (!existingToast && !!changedAttributes?.handRaisedAt) {
         triggerNotificationSound(NotificationType.HandRaised)
@@ -308,7 +306,7 @@ export const MainNotificationToast = () => {
         handleNotificationReceived
       )
     }
-  }, [room, triggerNotificationSound, isInMyGroup])
+  }, [room, triggerNotificationSound, isInMyBreakoutRoom])
 
   useEffect(() => {
     const closeAllToasts = () => {

@@ -431,7 +431,7 @@ class LiveKitEventsService:
             raise ActionFailedError("Failed to process room finished event") from e
 
         # The split's metadata ended with the room, and nobody is left to close it.
-        breakout_services.end_sessions(room_id)
+        breakout_services.close_active_sessions(room_id)
 
         if settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED:
             try:
