@@ -49,7 +49,9 @@ export const MainNotificationToast = () => {
       chatMessage: ChatMessage,
       participant?: Participant | undefined
     ) => {
+      // In a split, a message from another room never toasts.
       if (!participant || participant.isLocal) return
+      if (!isInMyGroup(participant.identity)) return
       triggerNotificationSound(NotificationType.MessageReceived)
       toastQueue.add(
         {
@@ -73,7 +75,7 @@ export const MainNotificationToast = () => {
     return () => {
       room.off(RoomEvent.ChatMessage, handleChatMessage)
     }
-  }, [room, triggerNotificationSound, announce, t])
+  }, [room, triggerNotificationSound, announce, t, isInMyGroup])
 
   const handleEmoji = useCallback(
     (emoji: string, participant: Participant) => {
