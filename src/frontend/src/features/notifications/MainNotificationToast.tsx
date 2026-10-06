@@ -104,7 +104,7 @@ export const MainNotificationToast = () => {
       if (isFromAnotherRoom && !isAboutMyRights) return
       // In a split, a browser's notice from a sender not yet known may come from
       // another room; the backend's own notices carry no sender at all.
-      if (!participant && isOpen && SENT_BY_BROWSERS.has(notification.type))
+      if (!participant && isSplit && SENT_BY_BROWSERS.has(notification.type))
         return
 
       switch (notification.type) {
