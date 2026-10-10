@@ -381,7 +381,7 @@ class LiveKitEventsService:
 
         try:
             advertised_mode = json.loads(raw_metadata or "{}").get("encryption_mode")
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             advertised_mode = None
 
         if advertised_mode != room.encryption_mode:

@@ -222,5 +222,5 @@ class RoomManagement:
                 cls._delete_dispatch_rule(room)
             elif is_live:
                 SIPManagement().ensure_dispatch_rule(room)
-        except (SIPException, RoomManagementException):
+        except SIPException, RoomManagementException:
             logger.error("Failed to sync the dispatch rule of room %s", room.id)
