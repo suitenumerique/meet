@@ -33,6 +33,7 @@ The host and co-hosts can:
 | Make co-host | **See everyone** → menu beside the name → **Make co-host**, signed-in participants only, see [Roles](#roles) |
 | Mute everyone, lower all hands | **See everyone** → **Mute all microphones**, **Lower all hands** |
 | Stop participants from using their microphone, camera or screen share, or from muting others | **Host settings**, see [Permissions](#permissions) |
+| Let one participant keep their microphone, camera and screen share | **See everyone** → menu beside the name → **Make speaker**, see [Permissions](#permissions) |
 
 Running a class or a large meeting? See [the guide](guides/large-meeting-host.md).
 
@@ -52,7 +53,7 @@ Running a class or a large meeting? See [the guide](guides/large-meeting-host.md
 | Action | Host | Co-host | Everyone else |
 |---|---|---|---|
 | Change the access level and host settings | ✅ | ✅ | ❌ |
-| Make co-host, remove participants, mute everyone, lower all hands | ✅ | ✅ | ❌ |
+| Make co-host or speaker, remove participants, mute everyone, lower all hands | ✅ | ✅ | ❌ |
 | Admit from the waiting room | ✅ | ✅ | Signed in, in a room open to trusted people |
 | Mute others, share screen, turn on microphone and camera | ✅ | ✅ | ✅ unless turned off in the host settings |
 | Start or stop [recording and transcription](recording.md) | ✅ | ✅ | Signed in, in a room that is not **Restricted**, where the Meet server [allows it](#set-up-by-your-administrator) |
@@ -60,6 +61,8 @@ Running a class or a large meeting? See [the guide](guides/large-meeting-host.md
 | [Delete the room](#deleted-rooms) | ✅ | ❌ | ❌ |
 
 Meet has no button to turn off a single participant's camera.
+
+**Make speaker** appears in the menu beside a name once the host settings turn off the microphone, the camera or the screen share. A speaker, signed in or not, uses them like a co-host, with no other power. Being speaker is not a [role](#roles) on the room and does not last: it ends with **Remove speaker role**, when they leave or their role changes, and once nothing is turned off anymore.
 
 ### Roles
 
