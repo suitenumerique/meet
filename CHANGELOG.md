@@ -12,6 +12,10 @@ and this project adheres to
 
 - ✨(frontend) auto-open picture-in-picture on tab switch and screen share
 
+### Changed
+
+- ⬆️(backend) upgrade to django 6.1.4
+
 ### Fixed
 
 - 🐛(frontend) collect metadata for transcribed screen recordings
