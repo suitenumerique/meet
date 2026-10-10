@@ -15,6 +15,7 @@ and this project adheres to
 ### Changed
 
 - ⬆️(backend) upgrade to django 6.1.4
+- ⬆️(all) upgrade python to 3.15
 
 ### Fixed
 
