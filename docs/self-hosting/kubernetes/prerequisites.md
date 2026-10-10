@@ -28,7 +28,7 @@ The chart does not install these:
 
 The chart deploys none of these, and managed services suit production. The [Helm Deployment](helm.md) examples use in-cluster hostnames such as `postgresql.meet.svc.cluster.local`: put yours instead.
 
-- [PostgreSQL](https://www.postgresql.org/): Meet's database.
+- [PostgreSQL](https://www.postgresql.org/) 15 or later: Meet's database.
 - [Redis](https://redis.io/): [Celery](https://docs.celeryq.dev/)'s queues and LiveKit's state.
 - [S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html)-compatible storage: [recordings](../configuration/recording.md) and uploaded backgrounds.
 - An [SMTP](https://en.wikipedia.org/wiki/Simple_Mail_Transfer_Protocol) relay: [invitations and recording links](../configuration/email.md).

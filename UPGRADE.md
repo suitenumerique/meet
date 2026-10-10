@@ -16,6 +16,13 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+### Django 6.1
+
+The backend moves from Django 5.2 LTS to Django 6.1.
+
+**Required for every deployment:** PostgreSQL 15 or later since Django 6.1
+drops support for PostgreSQL 14.
+
 ## v1.38.0 - 2026-11-24
 
 ### Illustrations served as WebP with a PNG fallback
