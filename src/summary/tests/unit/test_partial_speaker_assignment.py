@@ -1,6 +1,6 @@
 """Partial WhisperX responses must not discard every speaker's identity."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -32,7 +32,7 @@ def test_worker_keeps_available_speaker_assignments(
     monkeypatch, caplog, partial_segment, expected_speaker
 ):
     """Use real model serialization, VAD matching, rewriting and worker fallback."""
-    started_at = datetime(2026, 11, 1, tzinfo=timezone.utc)
+    started_at = datetime(2026, 11, 1, tzinfo=UTC)
     metadata = {
         "participants": [
             {"participantId": "alice", "name": "Alice"},
