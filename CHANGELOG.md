@@ -16,6 +16,7 @@ and this project adheres to
 
 - ⬆️(backend) upgrade to django 6.1.4
 - ⬆️(all) upgrade python to 3.15
+- ⬆️(summary) upgrade fastapi to 0.165.0
 
 ### Fixed
 
