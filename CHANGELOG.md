@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - ✨(frontend) auto-open picture-in-picture on tab switch and screen share
+- ✨(backend) adopt django 6.1 features
 
 ### Changed
 
