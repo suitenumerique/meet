@@ -4,6 +4,7 @@ import base64
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 from django.conf import settings
 
@@ -12,6 +13,13 @@ from livekit.api import AccessToken
 
 from core.factories import ApplicationFactory
 from core.models import ApplicationScope
+
+
+def live_room_client():
+    """Return a LiveKit client mock on which the room is live, without metadata."""
+    client = mock.AsyncMock()
+    client.room.list_rooms.return_value = mock.Mock(rooms=[mock.Mock(metadata="")])
+    return client
 
 
 def generate_user_access_token(user, application=None, **overrides):
