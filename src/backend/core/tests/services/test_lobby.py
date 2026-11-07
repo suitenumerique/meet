@@ -17,6 +17,7 @@ from freezegun import freeze_time
 
 from core import utils
 from core.factories import RoomFactory, UserFactory, UserResourceAccessFactory
+from core.livekit.clusters import get_default_livekit_cluster
 from core.models import RoleChoices, RoomAccessLevel
 from core.services.lobby import (
     LobbyParticipant,
@@ -255,6 +256,7 @@ def test_request_entry_public_room(
         participant_id=participant_id,
         role=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
     )
 
 
@@ -297,6 +299,7 @@ def test_request_entry_trusted_room(
         participant_id=participant_id,
         role=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
     )
 
 
@@ -404,6 +407,7 @@ def test_request_entry_accepted_participant(
         participant_id="test-participant-id",
         role=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
     )
 
 
@@ -485,6 +489,7 @@ def test_request_entry_participant_with_role(
         participant_id="test-participant-id",
         role="administrator",
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
     )
 
 

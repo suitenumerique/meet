@@ -384,9 +384,10 @@ class LiveKitEventsService:
     def _sync_stale_encryption_metadata(room, raw_metadata):
         """Sync a started room's metadata if it does not advertise its encryption mode.
 
-        The mode comes from the token of the participant who started the room.
-        It can be older than the room's last update, or missing when a SIP
-        device started the room.
+        The mode is the one the backend created the LiveKit room with, or the
+        one in the token of the participant who created it. It can be older
+        than the room's last update, or missing when something else created
+        the LiveKit room.
         """
 
         try:
