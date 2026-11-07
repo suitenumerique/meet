@@ -8,6 +8,8 @@ from dockerflow.logging import request_id_context
 
 from core.audit.testing import capture_audit
 from core.livekit.clusters import get_livekit_clusters
+from core.services.lobby import LobbyService
+from core.services.presence import PresenceCache
 from core.tests.utils import livekit_cluster_entry
 
 USER = "user"
@@ -52,3 +54,19 @@ def two_livekit_clusters(settings):
         [livekit_cluster_entry("paris"), livekit_cluster_entry("lyon")]
     )
     return get_livekit_clusters()
+
+
+@pytest.fixture
+def room_cleanup(settings):
+    """
+    Mock clearing the presence and lobby caches of rooms and return both mocks.
+    Telephony and roomkit are off, as several clusters need: rooms have no SIP
+    dispatch rule to delete.
+    """
+    settings.ROOM_TELEPHONY_ENABLED = False
+    settings.ROOMKIT_ENABLED = False
+    with (
+        mock.patch.object(PresenceCache, "clear_room") as clear_presence,
+        mock.patch.object(LobbyService, "clear_room_cache") as clear_lobby,
+    ):
+        yield clear_presence, clear_lobby
