@@ -22,6 +22,13 @@ def live_room_client():
     return client
 
 
+def cleaned_up(room_cleanup):
+    """Return the ids of the rooms whose two caches were cleared, in order."""
+    clear_presence, clear_lobby = room_cleanup
+    assert clear_lobby.call_args_list == clear_presence.call_args_list
+    return [room_id for (room_id,), _kwargs in clear_presence.call_args_list]
+
+
 def generate_user_access_token(user, application=None, **overrides):
     """Generate a valid user access JWT signed with the token secret.
 
