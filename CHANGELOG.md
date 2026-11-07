@@ -11,6 +11,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(summary) clean up interrupted recording downloads
+- 🐛(frontend) ignore notifications from people not allowed to send them
 
 ## [1.39.0] - 2026-11-29
 
