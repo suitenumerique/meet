@@ -89,6 +89,18 @@ def two_livekit_clusters(settings):
 
 
 @pytest.fixture
+def three_livekit_clusters(settings):
+    """
+    Register the Paris, Lyon and Marseille LiveKit clusters, Paris being the
+    default, and return them in that order.
+    """
+    settings.LIVEKIT_CLUSTERS = json.dumps(
+        [livekit_cluster_entry(name) for name in ("paris", "lyon", "marseille")]
+    )
+    return get_livekit_clusters()
+
+
+@pytest.fixture
 def room_cleanup(settings):
     """
     Mock clearing the presence and lobby caches of rooms and return both mocks.
