@@ -12,6 +12,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from core import models, utils
+from core.livekit.placements import PlacementService
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +191,7 @@ class LobbyService:
         user_role = room.get_role(user)
 
         if self.can_bypass_lobby(room=room, user=user, role=user_role):
+            cluster = PlacementService.place(room_id, room)
             if not is_new_participant:
                 self.clear_participant_cache(room.id, participant.id)
             participant.status = LobbyParticipantStatus.ACCEPTED
@@ -203,6 +205,7 @@ class LobbyService:
                 participant_id=participant.id,
                 role=user_role,
                 encryption_mode=room.encryption_mode,
+                cluster=cluster,
             )
             return participant, livekit_config
 
@@ -216,6 +219,7 @@ class LobbyService:
             self.refresh_waiting_status(room.id, participant.id)
 
         elif participant.status == LobbyParticipantStatus.ACCEPTED:
+            cluster = PlacementService.place(room_id, room)
             # wrongly named, contains access token to join a room
             livekit_config = utils.generate_livekit_config(
                 room_id=room_id,
@@ -226,6 +230,7 @@ class LobbyService:
                 participant_id=participant.id,
                 role=user_role,
                 encryption_mode=room.encryption_mode,
+                cluster=cluster,
             )
 
         return participant, livekit_config
