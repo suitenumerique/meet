@@ -12,6 +12,9 @@ webhook:
 limit:
   max_agent_dispatches_per_room: 0
 
+room:
+  auto_create: false
+
 turn:
   enabled: true
   domain: turn.127.0.0.1.nip.io
