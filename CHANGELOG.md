@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(summary) clean up interrupted recording downloads
+
 ## [1.39.0] - 2026-11-29
 
 ### Added

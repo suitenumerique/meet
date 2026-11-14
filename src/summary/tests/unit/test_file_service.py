@@ -2,16 +2,19 @@
 
 import json
 from collections.abc import Callable, Iterator
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+import requests
 from botocore.stub import Stubber
 
 from summary.core import file_service
 from summary.core.file_service import (
     FileService,
+    FileServiceException,
     MediaInfo,
     extract_audio_from_media,
     get_media_info,
@@ -19,6 +22,7 @@ from summary.core.file_service import (
 from summary.core.shared_models import WhisperXResponse
 
 BASE_PATH = Path(__file__).parent.parent / "assets"
+RECORDING_URL = "https://example.com/recording.webm"
 
 MEDIA_INFO_SAMPLE_VISIO = MediaInfo(
     path=BASE_PATH / "video-sample-visio.mp4",
@@ -30,6 +34,89 @@ MEDIA_INFO_SAMPLE_VISIO = MediaInfo(
 
 
 S3Settings = Callable[..., None]
+
+
+@pytest.fixture
+def download_response(monkeypatch, tmp_path) -> requests.Response:
+    """Serve a response with a stubbed byte stream and isolate temporary files."""
+    response = requests.Response()
+    response.status_code = 200
+    response.raw = Mock(spec=BytesIO)
+
+    monkeypatch.setattr(file_service.requests, "get", Mock(return_value=response))
+    monkeypatch.setattr(file_service.tempfile, "tempdir", str(tmp_path))
+    return response
+
+
+@pytest.mark.parametrize(
+    ("stream_error", "expected_error"),
+    [
+        pytest.param(
+            requests.exceptions.ChunkedEncodingError,
+            FileServiceException,
+            id="broken-transfer",
+        ),
+        pytest.param(requests.Timeout, FileServiceException, id="timeout"),
+        pytest.param(OSError, OSError, id="io-error"),
+        pytest.param(KeyboardInterrupt, KeyboardInterrupt, id="keyboard-interrupt"),
+    ],
+)
+def test_interrupted_download_removes_partial_file(
+    download_response, tmp_path, stream_error, expected_error
+):
+    """Remove a partial recording when a later read fails."""
+    download_response.raw.read.side_effect = [b"partial recording", stream_error]
+
+    with pytest.raises(expected_error):
+        FileService()._download_from_cloud_storage_url(RECORDING_URL)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_download_response_close_failure_removes_file(
+    download_response, monkeypatch, tmp_path
+):
+    """Remove the downloaded file if closing the HTTP response fails."""
+    download_response.raw.read.side_effect = [b"recording", b""]
+    monkeypatch.setattr(
+        download_response, "close", Mock(side_effect=requests.ConnectionError)
+    )
+
+    with pytest.raises(FileServiceException):
+        FileService()._download_from_cloud_storage_url(RECORDING_URL)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_prepare_audio_file_keeps_download_until_context_exit(
+    download_response, monkeypatch, tmp_path
+):
+    """Keep the recording readable inside the context and remove it on exit."""
+    download_response.raw.read.side_effect = [b"first", b"second", b""]
+
+    def audio_info(path: Path) -> MediaInfo:
+        return MediaInfo(
+            path=path,
+            has_audio=True,
+            has_video=False,
+            audio_duration_seconds=1.0,
+            audio_codec_name="opus",
+        )
+
+    monkeypatch.setattr(file_service, "get_media_info", audio_info)
+
+    with FileService().prepare_audio_file(RECORDING_URL) as (
+        audio_file,
+        metadata,
+    ):
+        path = Path(audio_file.name)
+        assert path.exists()
+        assert path.suffix == ".webm"
+        assert audio_file.read() == b"firstsecond"
+        assert metadata == {"duration": 1.0}
+
+    assert audio_file.closed
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.fixture
