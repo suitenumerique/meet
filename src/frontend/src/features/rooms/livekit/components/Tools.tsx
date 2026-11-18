@@ -36,15 +36,29 @@ const ToolButton = ({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'start',
-        paddingY: '0.5rem',
-        paddingX: '0.75rem 1.5rem',
-        borderRadius: '30px',
+        position: 'relative',
+        paddingY: '0.75rem',
+        paddingX: '0.75rem',
+        borderRadius: '4px',
         width: 'full',
-        backgroundColor: 'gray.025',
+        backgroundColor: 'transparent',
         textAlign: 'start',
-        '&[data-hovered]': {
-          backgroundColor: 'brand.050',
-          cursor: 'pointer',
+        cursor: 'pointer',
+        '&[data-hovered], &[data-pressed]': {
+          backgroundColor: 'background.semantic.contextual.primary',
+        },
+        // the buttons are wrapped in list items, so the separator is drawn
+        // from the second item on
+        'li + li > &': {
+          _before: {
+            content: '""',
+            position: 'absolute',
+            top: '-5px',
+            left: 0,
+            right: 0,
+            borderTop: '1px solid',
+            borderColor: 'gray.100',
+          },
         },
       })}
       onPress={onPress}
@@ -182,7 +196,7 @@ export const Tools = () => {
         className={css({
           display: 'flex',
           flexDirection: 'column',
-          gap: 0.5,
+          gap: '9px',
           width: 'full',
         })}
       >
