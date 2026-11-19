@@ -14,6 +14,8 @@ from uuid import uuid4
 from django.db.models import F
 from django.utils import timezone
 
+from livekit.protocol.models import Room as LiveKitRoom
+
 from core import audit, auditing
 from core.models import Placement, Room
 
@@ -229,6 +231,141 @@ class PlacementService:
         raise PlacementChangedError(
             f"The placement of LiveKit room {room_name} kept changing."
         )
+
+    @classmethod
+    def record_started(
+        cls, cluster: LiveKitClusterConfig, livekit_room: LiveKitRoom
+    ) -> bool:
+        """Record a LiveKit room a LiveKit cluster tells started on it.
+
+        Return whether it is the LiveKit room of its room, the one its room is
+        placed on or one without placement:
+
+        - Without placement, it is left alone: joins place rooms before
+          creating their LiveKit room.
+        - Placed on a cluster this process does not know, it is left alone, and
+          so is its placement: processes may disagree on the clusters while
+          their registry changes.
+        - Placed on another cluster, it is closed, unless the placement read
+          again right before closing it says otherwise.
+        - Placed on its cluster, its SID is recorded when the placement has
+          none. A SID recorded is kept: joins create the LiveKit rooms of a
+          cluster, and record their SID themselves.
+
+        A LiveKit room closed is deleted from its cluster, which disconnects its
+        participants with the ROOM_DELETED reason. A LiveKit room told without
+        SID is taken for the one its room is placed on, and nothing recorded.
+
+        Raises:
+            LiveKitRoomCloseError: the cluster failed to close the LiveKit room.
+            PlacementChangedError: the placement kept changing meanwhile.
+        """
+        if not livekit_room.sid:
+            return True
+
+        placements = Placement.objects.filter(room_name=livekit_room.name)
+        for _attempt in range(PLACEMENT_CREATION_ATTEMPTS):
+            placement = placements.first()
+            if placement is None:
+                logger.warning(
+                    "LiveKit room %s started on LiveKit cluster %s with SID %s "
+                    "without placement: leaving it alone",
+                    livekit_room.name,
+                    cluster.name,
+                    livekit_room.sid,
+                )
+                return True
+            started = cls._record_start(cluster, livekit_room, placement)
+            if started is not None:
+                return started
+
+        logger.warning(
+            "Placement of LiveKit room %s kept changing while its LiveKit room "
+            "started on LiveKit cluster %s was recorded",
+            livekit_room.name,
+            cluster.name,
+        )
+        raise PlacementChangedError(
+            f"The placement of LiveKit room {livekit_room.name} kept changing."
+        )
+
+    @classmethod
+    def _record_start(
+        cls,
+        cluster: LiveKitClusterConfig,
+        livekit_room: LiveKitRoom,
+        placement: Placement,
+    ) -> bool | None:
+        """Record a LiveKit room started on a cluster, its placement as read.
+
+        A SID recorded is kept whatever SID started, as a webhook may be late.
+        Started on another cluster, the LiveKit room is closed only while its
+        placement, read again right before, is still on another registered
+        cluster.
+
+        Return whether it is the LiveKit room its room is placed on, or None
+        when the placement changed since it was read, and is to be read again.
+        """
+        room_name = livekit_room.name
+        registered = {known.name for known in get_livekit_clusters()}
+        if placement.cluster not in registered:
+            logger.warning(
+                "LiveKit room %s started on LiveKit cluster %s, but is placed on "
+                "LiveKit cluster %s, which is not registered: leaving both alone",
+                room_name,
+                cluster.name,
+                placement.cluster,
+            )
+            return False
+
+        if placement.cluster != cluster.name:
+            current = Placement.objects.filter(room_name=room_name).first()
+            if (
+                current is None
+                or current.cluster == cluster.name
+                or current.cluster not in registered
+            ):
+                return None
+            logger.warning(
+                "LiveKit room %s started on LiveKit cluster %s, but is placed on "
+                "LiveKit cluster %s: closing it",
+                room_name,
+                cluster.name,
+                current.cluster,
+            )
+            cls.close_stray_room(cluster, room_name, actor=None)
+            return False
+
+        if placement.sid:
+            if placement.sid != livekit_room.sid:
+                logger.info(
+                    "LiveKit room %s started on LiveKit cluster %s with SID %s, "
+                    "while placed there with SID %s: keeping its placement",
+                    room_name,
+                    cluster.name,
+                    livekit_room.sid,
+                    placement.sid,
+                )
+            return True
+
+        if Placement.objects.filter(
+            pk=placement.pk,
+            epoch=placement.epoch,
+            cluster=cluster.name,
+            sid="",
+        ).update(
+            sid=livekit_room.sid,
+            absent_since=None,
+            updated_at=timezone.now(),
+        ):
+            logger.info(
+                "Recorded LiveKit room %s started on LiveKit cluster %s with SID %s",
+                room_name,
+                cluster.name,
+                livekit_room.sid,
+            )
+            return True
+        return None
 
     @classmethod
     def relocate(
