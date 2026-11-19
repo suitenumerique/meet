@@ -76,3 +76,15 @@ def test_api_config_retrieve_encryption(settings, is_enabled):
 
     assert response.status_code == 200
     assert response.json()["encryption"] == {"is_enabled": is_enabled}
+
+
+def test_api_config_retrieve_livekit_connection_recovery(settings):
+    """Connection recovery reaches the frontend: on by default, off when disabled."""
+    client = APIClient()
+
+    response = client.get("/api/v1.0/config/")
+    assert response.json()["livekit"]["connection_recovery"] is True
+
+    settings.LIVEKIT_CONNECTION_RECOVERY_ENABLED = False
+    response = client.get("/api/v1.0/config/")
+    assert response.json()["livekit"]["connection_recovery"] is False
