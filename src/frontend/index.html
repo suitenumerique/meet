@@ -2,6 +2,22 @@
 <html lang="en" data-lk-theme="visio-light">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function (apiBaseUrl) {
+        if (new URLSearchParams(location.hash.slice(1)).has('transit_code')) {
+          return
+        }
+        var requests = (window.__meetEarlyRequests = {})
+        var origin = (apiBaseUrl || location.origin).replace(/\/$/, '')
+        var request = function (path) {
+          var url = origin + '/api/v1.0/' + path
+          requests[url] = fetch(url, { credentials: 'include' })
+          requests[url].catch(function () {})
+        }
+        request('config/')
+        request('users/me/')
+      })("__API_BASE_URL__")
+    </script>
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">

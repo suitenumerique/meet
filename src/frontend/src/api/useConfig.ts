@@ -1,4 +1,4 @@
-import { fetchApi } from './fetchApi'
+import { fetchApiEarly } from './earlyRequests'
 import { keys } from './queryKeys'
 import { queryClient } from './queryClient'
 import { useQuery } from '@tanstack/react-query'
@@ -91,10 +91,10 @@ export interface ApiConfig {
 }
 
 const fetchConfig = (): Promise<ApiConfig> => {
-  return fetchApi<ApiConfig>(`config/`)
+  return fetchApiEarly<ApiConfig>(`config/`)
 }
 
-const configQueryOptions = {
+export const configQueryOptions = {
   queryKey: [keys.config],
   queryFn: fetchConfig,
   staleTime: Infinity,

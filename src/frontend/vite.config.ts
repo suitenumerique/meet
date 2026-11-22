@@ -43,6 +43,24 @@ const homePage = (): Plugin => ({
   },
 })
 
+const API_BASE_URL_PLACEHOLDER = '"__API_BASE_URL__"'
+
+/** Expose the API base URL to index.html for pre-bundle requests,
+ * since inline scripts cannot access import.meta.env.
+ */
+const earlyApiRequests = (apiBaseUrl = ''): Plugin => ({
+  name: 'early-api-requests',
+  transformIndexHtml(html) {
+    if (!html.includes(API_BASE_URL_PLACEHOLDER)) {
+      throw new Error(
+        `index.html does not contain ${API_BASE_URL_PLACEHOLDER}, so its ` +
+          `early api requests cannot be given the api base url.`
+      )
+    }
+    return html.replace(API_BASE_URL_PLACEHOLDER, JSON.stringify(apiBaseUrl))
+  },
+})
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd())
@@ -84,6 +102,7 @@ export default defineConfig(({ mode }) => {
           },
         ],
       }),
+      earlyApiRequests(env.VITE_API_BASE_URL),
       homePage(),
       env.VITE_ANALYZE === 'true' &&
         visualizer({

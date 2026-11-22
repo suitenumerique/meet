@@ -22,6 +22,12 @@ export const fetchApi = async <T = Record<string, unknown>>(
     },
   })
 
+  return readApiResponse<T>(response)
+}
+
+export const readApiResponse = async <T = Record<string, unknown>>(
+  response: Response
+): Promise<T> => {
   let result: T
   if (response.status === 204) {
     result = undefined as T

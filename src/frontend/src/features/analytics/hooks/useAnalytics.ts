@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { type ApiUser } from '@/features/auth/api/ApiUser'
 import { useUser } from '@/features/auth/api/useUser'
 import { getPosthog } from '../utils'
@@ -35,12 +35,14 @@ export const useAnalytics = ({
 }: useAnalyticsProps) => {
   const { user } = useUser()
   const isEnabled = !!id && !!host && !isDisabled
+  const [isInitialized, setIsInitialized] = useState(false)
 
   useEffect(() => {
     if (!isEnabled) return
+    let cancelled = false
     getPosthog()
       .then((ph) => {
-        if (!ph || ph.__loaded) return
+        if (!ph || ph.__loaded) return ph
         ph.init(id, {
           api_host: host,
           flags_api_host: flags_api_host,
@@ -56,14 +58,21 @@ export const useAnalytics = ({
           disable_surveys: true,
           before_send: filterExceptions,
         })
+        return ph
+      })
+      .then((ph) => {
+        if (ph?.__loaded && !cancelled) setIsInitialized(true)
       })
       .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [isEnabled, id, host, flags_api_host])
 
   useEffect(() => {
-    if (!isEnabled || !user) return
+    if (!isEnabled || !isInitialized || !user) return
     startAnalyticsSession(user)
-  }, [isEnabled, user])
+  }, [isEnabled, isInitialized, user])
 
   return null
 }

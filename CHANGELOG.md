@@ -12,6 +12,10 @@ and this project adheres to
 
 - ✨(frontend) auto-open picture-in-picture on tab switch and screen share
 
+### Changed
+
+- ⚡️(frontend) request the config and the user ahead of the bundle
+
 ### Fixed
 
 - 🐛(frontend) collect metadata for transcribed screen recordings
