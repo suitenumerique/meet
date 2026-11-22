@@ -79,7 +79,7 @@ class RoomKitViewSet(audit.AuditViewMixin, viewsets.ViewSet):
                 "This room cannot be joined from a SIP device."
             )
 
-        PlacementService.place(str(room.id), room)
+        PlacementService.place(room)
 
         try:
             created = SIPManagement().ensure_dispatch_rule(room)
