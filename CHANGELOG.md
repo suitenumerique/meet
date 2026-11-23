@@ -20,6 +20,7 @@ and this project adheres to
 - ⬆️(summary) upgrade fastapi to 0.165.0
 - ♻️(all) adopt python 3.14 and 3.15 features
 - ♻️(summary) adopt fastapi 0.165 features
+- ⬆️(all) upgrade uv to 0.13.9
 
 ### Fixed
 
