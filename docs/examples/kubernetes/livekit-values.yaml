@@ -15,6 +15,9 @@ livekit:
     level: info
   limit:
     max_agent_dispatches_per_room: 0
+  # Only Meet's backend creates rooms
+  room:
+    auto_create: false
   webhook:
     api_key: meet
     urls:

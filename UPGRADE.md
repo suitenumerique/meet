@@ -45,6 +45,43 @@ The backend moves from Django 5.2 LTS to Django 6.1.
 **Required for every deployment:** PostgreSQL 15 or later since Django 6.1
 drops support for PostgreSQL 14.
 
+### LiveKit rooms created by the backend only
+
+The backend now creates the LiveKit room of a meeting before handing out credentials for it. LiveKit must no longer
+create rooms when participants join, so every LiveKit cluster needs `room.auto_create: false` (see
+[Multi-cluster LiveKit](docs/self-hosting/configuration/multi-cluster.md#preparing-each-cluster)). Earlier releases rely
+on this auto-creation, so turn it off only once every backend process runs this release:
+
+1. Deploy this release with `LIVEKIT_CONNECTION_RECOVERY_ENABLED=false`. Frontends then have every join create the
+   LiveKit room, and they do not reconnect on their own.
+2. Once every backend process runs this release, and every other deployment or application handing out tokens for the
+   same LiveKit server creates its rooms itself, set `room.auto_create: false` on every LiveKit cluster.
+3. Set `LIVEKIT_CONNECTION_RECOVERY_ENABLED` back to `true`, its default.
+
+Without these steps, a frontend that was handed credentials for a LiveKit room that has already closed still connects
+while auto-creation is on. LiveKit then creates the LiveKit room again, under a SID the backend does not know. The room
+may not be cleaned up when that LiveKit room finishes, and the participants of a meeting that ended may be reconnected
+to a new one.
+
+Register more than one cluster only once auto-creation is off, and give it a weight above 0 only once a reconciliation
+counts no unplaced rooms: a join may place a room on another cluster than its live LiveKit room, auto-created or started
+before the upgrade, splitting its meeting.
+
+Joins now call the LiveKit API, so a backend that cannot reach `LIVEKIT_API_URL` answers them with a `503`. If it must
+call LiveKit at another address than browsers, register the cluster in `LIVEKIT_CLUSTERS`, named `default`, with an
+`api_url`.
+
+To roll back to an earlier release, turn room auto-creation back on first: earlier releases do not create LiveKit rooms,
+so their joins fail while it is off.
+
+### LiveKit placements reconciled every minute
+
+The new `reconcile_livekit_placements` command makes up for lost `room_started` and `room_finished` LiveKit webhooks and
+should run every minute. The Helm chart schedules it as the `reconcile-livekit-placements` entry of `backend.cronjobs`.
+If you do not use the Helm chart, or if you override `backend.cronjobs`, schedule
+`python manage.py reconcile_livekit_placements` every minute yourself.
+See [Reconciling placements](docs/self-hosting/configuration/multi-cluster.md#reconciling-placements).
+
 ## v1.38.0 - 2026-11-24
 
 ### Illustrations served as WebP with a PNG fallback

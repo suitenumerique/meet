@@ -22,6 +22,9 @@ rtc:
   use_external_ip: true
 limit:
   max_agent_dispatches_per_room: 0
+# Only the backend creates rooms: LiveKit must not create them as participants join.
+room:
+  auto_create: false
 # Sends room and participant events to the backend: lobby, presence, telephony and recording rely on them.
 webhook:
   api_key: meet
