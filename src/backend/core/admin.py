@@ -1,6 +1,7 @@
 """Admin classes and registrations for core app."""
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.auth import admin as auth_admin
 from django.db import transaction
@@ -507,10 +508,33 @@ class RecordingAdmin(admin.ModelAdmin):
         return str(owners[0].user)
 
 
+class ApplicationDomainInlineFormSet(forms.BaseInlineFormSet):
+    """Inline row validation for domains"""
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        if not settings.APPLICATION_DOMAIN_REQUIRED:
+            return
+        has_domains = any(
+            form.cleaned_data
+            and not form.cleaned_data.get("DELETE")
+            and form.cleaned_data.get("domain")
+            for form in self.forms
+        )
+
+        if not has_domains:
+            raise forms.ValidationError(
+                _("At least one email domain is required for an application.")
+            )
+
+
 class ApplicationDomainInline(admin.TabularInline):
     """Inline admin for managing allowed domains per application."""
 
     model = models.ApplicationDomain
+    formset = ApplicationDomainInlineFormSet
     extra = 0
 
 
