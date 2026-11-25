@@ -5,6 +5,7 @@
 import json
 import logging
 import uuid
+from datetime import timedelta
 from unittest import mock
 
 from django.db.models import F
@@ -12,6 +13,7 @@ from django.utils import timezone
 
 import aiohttp
 import pytest
+from freezegun import freeze_time
 
 from core.audit.testing import find_events
 from core.factories import RoomFactory, UserFactory
@@ -42,9 +44,11 @@ from core.services.room_management import (
 )
 from core.tests.utils import (
     CREATED_LIVEKIT_ROOM_SID,
+    UNREACHABLE_LIVEKIT_URL,
     changing_after_reads,
     livekit_cluster_entry,
     livekit_room,
+    open_livekit_breaker,
 )
 
 pytestmark = pytest.mark.django_db
@@ -79,6 +83,20 @@ def picking(cluster):
     """Patch the default placement strategy to pick a cluster."""
     return mock.patch.object(
         WeightedRandomStrategy, "choose", autospec=True, return_value=cluster
+    )
+
+
+def preferring(cluster):
+    """
+    Patch the default placement strategy to pick a cluster while it is a
+    candidate, and the first candidate otherwise.
+    """
+
+    def choose(_strategy, candidates, _context):
+        return cluster if cluster in candidates else candidates[0]
+
+    return mock.patch.object(
+        WeightedRandomStrategy, "choose", autospec=True, side_effect=choose
     )
 
 
@@ -282,6 +300,87 @@ def test_choose_cluster_without_candidate(settings, caplog):
     ) in caplog.text
 
 
+def test_candidates_breakers(settings, breaker_clusters, django_assert_num_queries):
+    """
+    Clusters whose circuit breaker is open, as they failed to answer lately,
+    receive no new placements. A half-open one may receive them again, so that
+    a cluster answering again gets new placements even when nothing else calls
+    it. Breakers cost no query.
+    """
+    settings.LIVEKIT_BREAKER_OPEN_SECONDS = 10
+    closed, opened, half_opened = breaker_clusters(3, api_url=UNREACHABLE_LIVEKIT_URL)
+
+    with freeze_time("2026-11-07 12:00:00", real_asyncio=True) as frozen:
+        open_livekit_breaker(half_opened)
+        frozen.tick(timedelta(seconds=10))
+        open_livekit_breaker(opened)
+
+        with django_assert_num_queries(0):
+            candidates = PlacementService.candidates()
+
+    assert candidates == (closed, half_opened)
+
+
+def test_create_unplaced_room_fails_over(
+    two_livekit_clusters, fake_livekit_room_creation
+):
+    """
+    A cluster that fails to create a LiveKit room that is never placed
+    leaves it to another candidate.
+    """
+    paris, lyon = two_livekit_clusters
+    fake_livekit_room_creation.side_effect = [
+        LiveKitRoomCreationError("Timed out"),
+        livekit_room(),
+    ]
+
+    with preferring(lyon):
+        assert PlacementService.create_unplaced_room("my-room") == paris
+
+    assert fake_livekit_room_creation.call_args_list == [
+        mock.call("my-room", cluster=lyon),
+        mock.call("my-room", cluster=paris),
+    ]
+
+
+CREATING_ROOMS = {
+    "place": lambda: PlacementService.place(RoomFactory()),
+    "create_unplaced_room": lambda: PlacementService.create_unplaced_room("my-room"),
+}
+
+
+@pytest.mark.parametrize("creating", CREATING_ROOMS)
+@pytest.mark.parametrize(
+    "entries",
+    (
+        [livekit_cluster_entry("paris", weight=0), livekit_cluster_entry("lyon")],
+        [livekit_cluster_entry(name) for name in ("paris", "lyon", "marseille")],
+    ),
+    ids=("one-candidate", "three-candidates"),
+)
+def test_create_room_creation_failures(
+    creating, entries, settings, fake_livekit_room_creation, caplog
+):
+    """
+    A LiveKit room, placed or not, is created once on each candidate, and the
+    call raises the failure of the last one. It leaves no placement and logs
+    nothing as critical: the candidates did not run out.
+    """
+    settings.LIVEKIT_CLUSTERS = json.dumps(entries)
+    candidates = PlacementService.candidates()
+    fake_livekit_room_creation.side_effect = LiveKitRoomCreationError("Timed out")
+
+    with pytest.raises(LiveKitRoomCreationError, match="Timed out"):
+        CREATING_ROOMS[creating]()
+
+    tried = [call.kwargs["cluster"] for call in fake_livekit_room_creation.mock_calls]
+    assert len(tried) == len(candidates)
+    assert len(set(tried)) == len(tried)
+    assert set(tried) <= set(candidates)
+    assert not Placement.objects.exists()
+    assert not [record for record in caplog.records if record.levelname == "CRITICAL"]
+
+
 def test_place_new_room(two_livekit_clusters, fake_livekit_room_creation, caplog):
     """
     A LiveKit room without placement is placed on the cluster the placement
@@ -457,39 +556,73 @@ def test_place_placed_meanwhile_creation_failure(
     assert Placement.objects.get().cluster == "paris"
 
 
-def test_place_new_room_creation_failure(
+def test_place_new_room_fails_over(
     two_livekit_clusters, fake_livekit_room_creation, caplog
 ):
     """
     A placement created by a call whose cluster fails to create the LiveKit
-    room is deleted, so that the next call may place the LiveKit room on
-    another cluster.
+    room is deleted, and the LiveKit room placed again on another candidate in
+    the same call.
     """
     paris, lyon = two_livekit_clusters
     room = RoomFactory()
     room_name = str(room.id)
-    fake_livekit_room_creation.side_effect = LiveKitRoomCreationError("Timed out")
+    fake_livekit_room_creation.side_effect = [
+        LiveKitRoomCreationError("Timed out"),
+        livekit_room("RM_paris"),
+    ]
 
     with (
-        picking(lyon),
+        preferring(lyon) as choose,
         caplog.at_level(logging.INFO, logger="core.livekit.placements"),
-        pytest.raises(LiveKitRoomCreationError, match="Timed out"),
     ):
+        location = PlacementService.place(room)
+
+    assert location == LiveKitRoomLocation(cluster=paris, sid="RM_paris")
+    assert fake_livekit_room_creation.call_args_list == [
+        mock.call(room_name, cluster=lyon, encryption_mode="none"),
+        mock.call(room_name, cluster=paris, encryption_mode="none"),
+    ]
+    assert [call.args[1] for call in choose.call_args_list] == [(paris, lyon), (paris,)]
+    placement = Placement.objects.get()
+    assert placement.cluster == "paris"
+    assert placement.sid == "RM_paris"
+    assert (
+        f"Deleted the placement of LiveKit room {room_name} on LiveKit cluster "
+        "lyon, which failed to create it"
+    ) in caplog.text
+    assert (
+        f"Creating LiveKit room {room_name} again, on another cluster than lyon"
+    ) in caplog.text
+
+
+def test_place_new_room_creation_failure_recorded_meanwhile(
+    two_livekit_clusters, fake_livekit_room_creation
+):
+    """
+    A placement that another request recorded a SID on while its cluster failed
+    to create the LiveKit room is kept, and the LiveKit room not placed again:
+    credentials may have been handed out for it.
+    """
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory()
+    room_name = str(room.id)
+
+    def recorded_meanwhile(name, **_kwargs):
+        Placement.objects.filter(room_name=name).update(sid="RM_other")
+        raise LiveKitRoomCreationError("Timed out")
+
+    fake_livekit_room_creation.side_effect = recorded_meanwhile
+
+    with picking(lyon), pytest.raises(LiveKitRoomCreationError):
         PlacementService.place(room)
 
     fake_livekit_room_creation.assert_called_once_with(
         room_name, cluster=lyon, encryption_mode="none"
     )
-    assert not Placement.objects.exists()
-    assert (
-        f"Deleted the placement of LiveKit room {room_name} on LiveKit cluster "
-        "lyon, which failed to create it"
-    ) in caplog.text
-
-    fake_livekit_room_creation.side_effect = None
-    with picking(paris):
-        assert PlacementService.place(room).cluster == paris
-    assert Placement.objects.get().cluster == "paris"
+    placement = Placement.objects.get()
+    assert placement.cluster == "lyon"
+    assert placement.sid == "RM_other"
 
 
 @pytest.mark.usefixtures("two_livekit_clusters")
@@ -497,7 +630,8 @@ def test_place_new_room_creation_failure(
 def test_place_placed_room_creation_failure(sid, fake_livekit_room_creation):
     """
     The placement of a LiveKit room placed earlier stays when its cluster
-    fails to create the LiveKit room.
+    fails to create the LiveKit room, which is not placed again: participants
+    may be connected there.
     """
     room = RoomFactory()
     room_name = str(room.id)
@@ -507,6 +641,7 @@ def test_place_placed_room_creation_failure(sid, fake_livekit_room_creation):
     with pytest.raises(LiveKitRoomCreationError):
         PlacementService.place(room)
 
+    fake_livekit_room_creation.assert_called_once()
     kept_placement = Placement.objects.get()
     assert kept_placement.cluster == "lyon"
     assert kept_placement.sid == sid
@@ -1720,3 +1855,51 @@ def test_close_stray_room_failure(error, room_management, audit_events, caplog):
     }
     assert event["log"]["level"] == "error"
     assert event["lasuite"]["details"] == {"cluster": "default"}
+
+
+def test_close_stray_room_refused(
+    refusing_cluster, fake_livekit_server, audit_events, caplog
+):
+    """
+    A cluster whose circuit breaker is open fails to close a LiveKit room at
+    once, without being called, which is audited. This is logged as warnings,
+    without the traceback logged for other failures: the cluster failed to
+    answer lately, which its breaker logged already.
+    """
+    name = refusing_cluster.name
+    calls = list(fake_livekit_server.paths)
+    caplog.clear()
+
+    with (
+        caplog.at_level(logging.INFO),
+        pytest.raises(LiveKitRoomCloseError),
+    ):
+        PlacementService.close_stray_room(refusing_cluster, "my-room", actor=None)
+
+    assert fake_livekit_server.paths == calls
+    assert [
+        (record.name, record.levelname, record.getMessage(), record.exc_info)
+        for record in caplog.records
+        if record.name.startswith("core.")
+    ] == [
+        (
+            "core.services.room_management",
+            "WARNING",
+            f"Could not delete room my-room: LiveKit cluster {name} is "
+            "unavailable: its circuit breaker refused the call.",
+            None,
+        ),
+        (
+            "core.livekit.placements",
+            "WARNING",
+            f"LiveKit cluster {name} failed to close LiveKit room my-room: its "
+            "circuit breaker refused the call",
+            None,
+        ),
+    ]
+    [event] = find_events(audit_events, "livekit.room.close")
+    assert event["lasuite"]["outcome"] == "failure"
+    assert event["error"] == {
+        "type": "core.services.room_management.RoomManagementException"
+    }
+    assert event["lasuite"]["details"]["cluster"] == name
