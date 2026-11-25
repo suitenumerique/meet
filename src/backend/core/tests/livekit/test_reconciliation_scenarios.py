@@ -167,3 +167,27 @@ def test_split_room_closed_and_followed(livekit, lobby_clearings):
     )
     assert placed(room) == ("lyon", sid, None)
     lobby_clearings.assert_not_called()
+
+
+def test_failed_over_room_late_creation_closed(livekit):
+    """
+    A room whose cluster times out creating its LiveKit room is placed on
+    another. A reconciliation closes the LiveKit room the first cluster
+    created late anyway.
+    """
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+    name = str(room.id)
+    livekit.errors["lyon", "create_room"] = TimeoutError()
+
+    cluster_name, sid = join(room)
+
+    assert cluster_name == "paris"
+    assert placed(room) == ("paris", sid, None)
+    assert not livekit.rooms["lyon"]
+
+    livekit.live("lyon", name, "RM_late")
+
+    assert "1 closed" in reconcile()
+
+    assert livekit.deleted == [("lyon", name)]
+    assert join(room, ensure_room=False) == ("paris", sid)
