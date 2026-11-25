@@ -2,6 +2,9 @@
 
 import json
 from unittest import mock
+from uuid import uuid4
+
+from django.core.cache import cache
 
 import pytest
 from dockerflow.logging import request_id_context
@@ -14,8 +17,10 @@ from core.services.presence import PresenceCache
 from core.services.room_management import RoomManagement
 from core.tests.utils import (
     FakeLiveKitClusters,
+    FakeLiveKitServer,
     livekit_cluster_entry,
     livekit_room,
+    open_livekit_breaker,
 )
 
 USER = "user"
@@ -132,3 +137,46 @@ def room_cleanup(settings):
         mock.patch.object(LobbyService, "clear_room_cache") as clear_lobby,
     ):
         yield clear_presence, clear_lobby
+
+
+@pytest.fixture(name="fake_livekit_server")
+def fake_livekit_server_fixture():
+    """Run a fake LiveKit API on a local port during the test."""
+    server = FakeLiveKitServer()
+    yield server
+    server.close()
+
+
+@pytest.fixture(name="breaker_clusters")
+def breaker_clusters_fixture(settings):
+    """
+    Enable the circuit breakers of the LiveKit clusters, and return a function
+    registering clusters called on an API URL and returning them. Each has a
+    name no other test uses: breakers keep their state in the cache, which
+    tests running at the same time share. That state is deleted after the test.
+    """
+    settings.LIVEKIT_BREAKER_ENABLED = True
+    names = []
+
+    def register(count=1, *, api_url):
+        names.extend(f"breaker-{uuid4().hex[:8]}" for _cluster in range(count))
+        settings.LIVEKIT_CLUSTERS = json.dumps(
+            [livekit_cluster_entry(name, api_url=api_url) for name in names[-count:]]
+        )
+        return get_livekit_clusters()
+
+    yield register
+    for name in names:
+        cache.delete_pattern(f"livekit-breaker_{name}_*")
+
+
+@pytest.fixture
+def refusing_cluster(breaker_clusters, fake_livekit_server):
+    """
+    Register a LiveKit cluster whose circuit breaker is open, its room service
+    failing on the fake LiveKit API, and return it.
+    """
+    [cluster] = breaker_clusters(api_url=fake_livekit_server.url)
+    fake_livekit_server.status = 503
+    open_livekit_breaker(cluster)
+    return cluster

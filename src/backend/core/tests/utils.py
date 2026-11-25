@@ -2,19 +2,24 @@
 
 import base64
 import hashlib
+import http.server
 import itertools
+import json
 import secrets
+import threading
+import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from unittest import mock
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db.models import QuerySet
 
 import jwt
 from asgiref.sync import sync_to_async
-from livekit.api import AccessToken, TwirpError
+from livekit.api import AccessToken, TwirpError  # pylint: disable=no-name-in-module
 from livekit.protocol.models import Room as LiveKitRoom  # pylint: disable=E0611
 from livekit.protocol.room import (  # pylint: disable=E0611
     DeleteRoomResponse,
@@ -22,11 +27,16 @@ from livekit.protocol.room import (  # pylint: disable=E0611
 )
 
 from core.factories import ApplicationFactory
+from core.livekit.breaker import LiveKitClusterBreaker
 from core.models import ApplicationScope
 
 CREATED_LIVEKIT_ROOM_SID = "RM_created"
 CREATED_LIVEKIT_ROOM_TIME_MS = 1_763_550_000_123
 LAZY_JOIN = {"ensure_room": False}
+
+UNREACHABLE_LIVEKIT_URL = "http://127.0.0.1:1"
+
+TWIRP_ERROR_CODES = {404: "not_found", 500: "internal", 503: "unavailable"}
 
 
 def livekit_room(
@@ -79,8 +89,8 @@ class FakeLiveKitClusters:
         """Make a LiveKit room finish on a cluster."""
         del self.rooms[cluster_name][room_name]
 
-    def client(self, *, cluster):
-        """Return a client of the room service of a cluster."""
+    def client(self, *, cluster, **_options):
+        """Return a client of a cluster's room service, whatever its options."""
         client = mock.Mock()
         for call in ("list_rooms", "create_room", "delete_room"):
             answer = partial(getattr(self, f"_{call}"), cluster.name)
@@ -136,6 +146,79 @@ class FakeLiveKitClusters:
             raise TwirpError("not_found", "room not found", status=404)
         self.deleted.append((cluster_name, request.room))
         return DeleteRoomResponse()
+
+
+class FakeLiveKitServer(http.server.ThreadingHTTPServer):
+    """
+    A simulation of the LiveKit API, served on a local port from a thread.
+
+    It records the path of each call in `paths` as the call arrives. Once
+    `released` is set, it calls `before_answer`, if set, as a function ticking
+    a frozen clock to make the call slow, then answers with `status`.
+    """
+
+    daemon_threads = True
+
+    def __init__(self):
+        super().__init__(("127.0.0.1", 0), FakeLiveKitHandler)
+        self.status = 200
+        self.before_answer = None
+        self.paths = []
+        self.released = threading.Event()
+        self.released.set()
+        self._serving = threading.Thread(target=self.serve_forever, daemon=True)
+        self._serving.start()
+
+    @property
+    def url(self):
+        """The URL of the fake LiveKit API."""
+        host, port = self.server_address[:2]
+        return f"http://{host}:{port}"
+
+    def close(self):
+        """Answer the calls held, then stop serving."""
+        self.released.set()
+        self.shutdown()
+        self.server_close()
+        self._serving.join()
+
+    def handle_error(self, request, client_address):
+        """Ignore calls their client gave up on before they were answered."""
+
+
+class FakeLiveKitHandler(http.server.BaseHTTPRequestHandler):
+    """Record a call to the fake LiveKit API, then answer it."""
+
+    server: FakeLiveKitServer
+
+    def do_POST(self):  # pylint: disable=invalid-name
+        """Record the call, wait for its release, then answer it."""
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.paths.append(self.path)
+        self.server.released.wait()
+        if self.server.before_answer is not None:
+            self.server.before_answer()
+        status = self.server.status
+        body = (
+            b""
+            if status == 200
+            else json.dumps(
+                {"code": TWIRP_ERROR_CODES.get(status, "unknown"), "msg": "fake"}
+            ).encode()
+        )
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):  # pylint: disable=arguments-differ
+        """Log nothing."""
+
+
+def open_livekit_breaker(cluster):
+    """Open the circuit breaker of a LiveKit cluster, now."""
+    cache.set(LiveKitClusterBreaker(cluster.name).opened_at_key, time.time(), None)
 
 
 def changing_after_reads(change, *, every=False):
