@@ -1,13 +1,11 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Text } from '@/primitives'
-import { css } from '@/styled-system/css'
-import { HStack } from '@/styled-system/jsx'
+import { RiHourglassLine } from '@remixicon/react'
 import { RecordingMode } from '@/features/recording'
 import { useRecordingWaitingForTracks } from '@/features/recording/hooks/useRecordingWaitingForTracks'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 import { clearScreenReaderAnnouncement } from '@/stores/screenReaderAnnouncer'
-import { StyledToastContainer } from './StyledToastContainer'
+import { ToastCard } from './ToastCard'
 
 export const RecordingWaitingForTracksNotification = () => {
   const { t } = useTranslation('notifications')
@@ -38,21 +36,5 @@ export const RecordingWaitingForTracksNotification = () => {
 
   if (!isWaiting) return null
 
-  return (
-    <StyledToastContainer>
-      <HStack padding={14}>
-        <Text
-          margin={false}
-          className={css({
-            maxWidth: '22rem',
-            wordBreak: 'break-word',
-            overflowWrap: 'break-word',
-            whiteSpace: 'normal',
-          })}
-        >
-          {message}
-        </Text>
-      </HStack>
-    </StyledToastContainer>
-  )
+  return <ToastCard icon={<RiHourglassLine />}>{message}</ToastCard>
 }
