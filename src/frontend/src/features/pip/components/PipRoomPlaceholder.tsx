@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
+import { css } from '@/styled-system/css'
 import { styled } from '@/styled-system/jsx'
 import { usePictureInPicture } from '../hooks/usePictureInPicture'
 import { Button, Text } from '@/primitives'
@@ -16,22 +17,42 @@ export const PipRoomPlaceholder = () => {
     useSnapshot(userPreferencesStore)
 
   return (
-    <Container>
+    <Container data-theme="dark">
       <img
         src="/assets/pip.svg"
         alt=""
-        width={300}
-        height={72}
+        width={144}
+        height={102}
         aria-hidden="true"
-        style={{
-          marginBottom: '0.25rem',
-        }}
+        className={css({ marginBottom: '1rem' })}
       />
-      <Text variant="body">{t('title')}</Text>
-      <Text variant="sm" style={{ maxWidth: '312px' }}>
+      <Text
+        variant="h2"
+        margin={false}
+        padding={false}
+        className={css({ color: 'content.semantic.neutral.primary' })}
+      >
+        {t('title')}
+      </Text>
+      <Text
+        variant="body"
+        wrap="balance"
+        className={css({
+          maxWidth: '30rem',
+          marginTop: '0.25rem',
+          color: 'content.semantic.neutral.secondary',
+        })}
+      >
         {t('description')}
       </Text>
-      <Button variant="primaryTextDark" onPress={close}>
+      <Button
+        variant="primaryTextDark"
+        onPress={close}
+        className={css({
+          marginTop: '1.5rem',
+          color: 'brand.250!',
+        })}
+      >
         {t('bringBack')}
       </Button>
       {isAutoEnabled && (
@@ -39,6 +60,8 @@ export const PipRoomPlaceholder = () => {
           size="sm"
           variant="text"
           onPress={() => openSettingsDialog(SettingsDialogExtendedKey.GENERAL)}
+          // the container no longer sets a gap between its children
+          className={css({ marginTop: '0.5rem' })}
         >
           {t('disableAuto')}
         </Button>
@@ -55,9 +78,7 @@ const Container = styled('div', {
     justifyContent: 'center',
     width: '100%',
     height: '100%',
-    gap: '0.5rem',
     padding: '1.5rem',
     textAlign: 'center',
-    color: 'white',
   },
 })
