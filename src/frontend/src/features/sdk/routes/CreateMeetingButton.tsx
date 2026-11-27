@@ -4,8 +4,7 @@ import { Link } from 'react-aria-components'
 import { useTranslation } from 'react-i18next'
 import { HStack, VStack } from '@/styled-system/jsx'
 import { css } from '@/styled-system/css'
-import { RiCloseLine, RiFileCopyLine, RiSettings3Line } from '@remixicon/react'
-import { Text } from '@/primitives'
+import { Text, Icon } from '@/primitives'
 import { Spinner } from '@/primitives/Spinner'
 import { buttonRecipe } from '@/primitives/buttonRecipe'
 import { CameraIcon } from '@/assets/CameraIcon'
@@ -156,7 +155,7 @@ const CreateMeetingButton = () => {
           <Button
             variant="quaternaryText"
             square
-            icon={<RiCloseLine />}
+            icon={<Icon name="x-mark" />}
             onPress={resetState}
             aria-label={t('resetLabel')}
           />
@@ -196,7 +195,7 @@ const CreateMeetingButton = () => {
                 <Button
                   variant="quaternaryText"
                   square
-                  icon={<RiSettings3Line />}
+                  icon={<Icon name="gear-rounded" />}
                   aria-label={t('settingsTooltip')}
                   onPress={() => {
                     popupManager.createSettingsPopupWindow(room.slug, () => {})
@@ -206,7 +205,7 @@ const CreateMeetingButton = () => {
               <Button
                 variant="quaternaryText"
                 square
-                icon={<RiFileCopyLine />}
+                icon={<Icon name="copy" />}
                 onPress={copyRoomToClipboard}
                 aria-label={
                   sdkRoom?.code ? t('copyInfoTooltip') : t('copyLinkTooltip')
@@ -216,7 +215,7 @@ const CreateMeetingButton = () => {
                 <Button
                   variant="quaternaryText"
                   square
-                  icon={<RiCloseLine />}
+                  icon={<Icon name="x-mark" />}
                   onPress={resetState}
                   aria-label={t('resetLabel')}
                 />

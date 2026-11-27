@@ -2,8 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { DialogTrigger } from 'react-aria-components'
-import { RiSettings3Line } from '@remixicon/react'
-import { Button } from '@/primitives'
+import { Button, Icon } from '@/primitives'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 const loadSettingsDialog = () => import('./SettingsDialog')
@@ -36,7 +35,7 @@ export const SettingsButton = () => {
         onHoverStart={preloadSettingsDialog}
         onFocus={preloadSettingsDialog}
       >
-        <RiSettings3Line />
+        <Icon name="gear-rounded" />
       </Button>
       {hasOpened && (
         <ErrorBoundary id="settings-dialog" onError={() => setIsOpen(false)}>
