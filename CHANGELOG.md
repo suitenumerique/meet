@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-11-29
+
 ### Added
 
 - ✨(summary) make the STT request timeout configurable
