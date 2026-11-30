@@ -265,6 +265,7 @@ def test_menshen_unknown_user_created(mock_contact, audit_events, settings):
     user = User.objects.get(sub="new-sub")
     assert user.email == "user@example.com"
     assert user.is_active is True
+    assert user.issuer is None
     assert not user.has_usable_password()
     assert user.full_name is None
 
@@ -429,12 +430,15 @@ def test_menshen_pending_user_takes_the_sub(audit_events, settings):
 @responses.activate
 def test_menshen_email_match_replaces_a_mutable_sub(settings):
     """With the email fallback and mutable subs, the account holding the email of
-    an unknown sub should take that sub."""
+    an unknown sub should take that sub, and keep the issuer it had: Menshen does
+    not tell who issued the sub."""
 
     settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
     settings.OIDC_USER_SUB_FIELD_IMMUTABLE = False
 
-    existing_user = UserFactory(sub="old-sub", email="user@example.com")
+    existing_user = UserFactory(
+        sub="old-sub", email="user@example.com", issuer="https://former.example.com"
+    )
 
     responses.add(
         responses.POST, INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
@@ -446,6 +450,7 @@ def test_menshen_email_match_replaces_a_mutable_sub(settings):
     assert User.objects.count() == 1
     existing_user.refresh_from_db()
     assert existing_user.sub == "new-sub"
+    assert existing_user.issuer == "https://former.example.com"
     room = Room.objects.get(id=response.data["id"])
     assert room.get_role(existing_user) == RoleChoices.OWNER
 

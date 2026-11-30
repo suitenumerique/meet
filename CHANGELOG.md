@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) store the issuer of the sub on users
+
 ### Changed
 
 - 💥(backend) create resource server users with django-lasuite 1.2.1
