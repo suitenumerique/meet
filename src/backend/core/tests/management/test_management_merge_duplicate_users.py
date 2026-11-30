@@ -436,7 +436,7 @@ def test_merge_does_not_merge_users_with_legacy_blank_email():
 
 
 @mock.patch(
-    "core.management.commands.merge_duplicate_users.Command._merge_recording_accesses",
+    "core.services.user_merge._merge_recording_accesses",
     side_effect=Exception("forced failure"),
 )
 def test_merge_is_atomic_rolls_back_all_on_any_failure(mock_reassign_files):
