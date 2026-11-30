@@ -14,6 +14,13 @@ info:
     4. Use the access token in the `Authorization: Bearer <token>` header for all API requests
     5. When the access token expires, use the refresh token to obtain a new access token without re-authenticating
     
+    #### How Meet checks the token
+    
+    Meet trusts a single authorization server, the one it is configured with.
+    
+    * On every call, Meet sends the access token to the introspection endpoint of that server. The token must be active and carry the `lasuite_meet` scope: a token issued by another authorization server is refused there with 401.
+    * When no Meet user has the token's `sub` yet, Meet also sends the access token to the userinfo endpoint of that server, for the user's email and names. If the server refuses the token there, the call gets 401. A deployment can turn this call off: Meet then takes them from the introspection response.
+    
     #### Scopes
     
     By default, scopes are independent, space-separated tokens (e.g. `lasuite_meet rooms:list`), not colon-joined.
