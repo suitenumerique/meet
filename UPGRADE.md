@@ -36,6 +36,28 @@ The backend moves from Django 5.2 LTS to Django 6.1.
 **Required for every deployment:** PostgreSQL 15 or later since Django 6.1
 drops support for PostgreSQL 14.
 
+### External API: unknown users of OIDC tokens are matched or created from their userinfo
+
+When a user's OIDC token carries a `sub` Meet does not know, Meet now fetches
+its userinfo from `OIDC_OP_USER_ENDPOINT` with that token, then matches the
+account by email or creates it, as at sign-in. It used to create an account
+holding only the `sub`.
+
+> [!WARNING]
+> The provider must accept the calling application's token on its userinfo
+> endpoint, and answer in the format of Meet's own client. Otherwise the call
+> gets 401, where it used to be served. So does a call whose email another
+> account holds, unless `OIDC_ALLOW_DUPLICATE_EMAILS` is on, or
+> `OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION` is on and that account is the
+> only active one with the email and can take the `sub`: pending, or with
+> `OIDC_USER_SUB_FIELD_IMMUTABLE` off.
+
+`OIDC_RS_FETCH_USERINFO=False` takes the email and names from the introspection
+response instead, for a provider whose userinfo endpoint refuses these tokens.
+
+`OIDC_RS_CREATE_USER=False` refuses unknown `sub`s without calling the provider.
+`OIDC_CREATE_USER=False` still prevents any creation.
+
 ## v1.38.0 - 2026-11-24
 
 ### Illustrations served as WebP with a PNG fallback

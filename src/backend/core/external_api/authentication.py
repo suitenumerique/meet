@@ -10,7 +10,6 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import SuspiciousOperation, ValidationError
 
-from lasuite.oidc_resource_server.backend import ResourceServerBackend as LaSuiteBackend
 from lasuite.user.validators import sub_validator
 from menshen_client import (
     IntrospectionRequest,
@@ -20,6 +19,7 @@ from menshen_client import (
 from rest_framework import authentication, exceptions
 
 from core import audit, auditing
+from core.authentication.backends import OIDCAuthenticationBackend
 from core.models import Application, ApplicationScope
 from core.services import jwt_token
 from core.utils import get_menshen_client, normalize_email
@@ -61,9 +61,6 @@ def get_token(request, token_type):
 
 def get_or_create_user_by_sub(sub, email=None, *, auth_method, client_id=None):
     """Retrieve the user matching a token subject, creating it if allowed.
-
-    Shared by the resource server backends, so that tokens introspected with the
-    OIDC provider or with Menshen resolve users the same way.
 
     Users are never identified by email here, but a user to create is refused
     when its normalized email is already stored, unless
@@ -465,35 +462,29 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         return "bearer"
 
 
-class ResourceServerBackend(LaSuiteBackend):
-    """OIDC Resource Server backend for user creation and retrieval."""
+class ResourceServerUserBackend(OIDCAuthenticationBackend):
+    """Create the users of external API tokens, with the rules of an OIDC login."""
 
-    def get_or_create_user(self, access_token, id_token, payload):
-        """Get or create user from OIDC token claims.
+    audit_auth_method = "resource_server"
+    audit_actor_type = None
 
-        Despite the LaSuiteBackend's method name suggesting "get_or_create",
-        its implementation only performs a GET operation.
-        Create new user from the sub claim.
-
-        Args:
-            access_token: The access token string
-            id_token: The ID token string (unused)
-            payload: Token payload dict (unused)
-
-        Returns:
-            User instance
-
-        Raises:
-            SuspiciousOperation: If user info validation fails
+    def get_userinfo(self, access_token, id_token, payload):
         """
+        Record the token's client for the audit log, then fetch the userinfo,
+        or use the introspection response when OIDC_RS_FETCH_USERINFO is off.
+        """
+        self.audit_client_id = payload.get("client_id")
+        if not settings.OIDC_RS_FETCH_USERINFO:
+            return payload
+        return super().get_userinfo(access_token, id_token, payload)
 
-        sub = payload.get("sub")
-
-        if sub is None:
-            message = "User info contained no recognizable user identification"
-            logger.debug(message)
-            raise SuspiciousOperation(message)
-
-        return get_or_create_user_by_sub(
-            sub, auth_method="resource_server", client_id=payload.get("client_id")
-        )
+    def post_get_or_create_user(self, user, claims, is_new_user):
+        """Audit the created user, without the marketing signup of the OIDC login."""
+        if is_new_user:
+            audit.log(
+                auditing.USER_PROVISION,
+                actor=None,
+                auth_method=self.audit_auth_method,
+                client_id=self.audit_client_id,
+                target=user,
+            )
