@@ -9,6 +9,7 @@ from dataclasses import asdict
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import SuspiciousOperation, ValidationError
+from django.db import transaction
 
 from lasuite.user.validators import sub_validator
 from menshen_client import (
@@ -22,7 +23,7 @@ from core import audit, auditing
 from core.authentication.backends import OIDCAuthenticationBackend
 from core.models import Application, ApplicationScope
 from core.services import jwt_token
-from core.utils import get_menshen_client, normalize_email
+from core.utils import get_menshen_client
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -57,80 +58,6 @@ def get_token(request, token_type):
     except UnicodeError as e:
         logger.warning("Token decode error: %s", e)
         raise exceptions.AuthenticationFailed("Invalid token encoding.") from e
-
-
-def get_or_create_user_by_sub(sub, email=None, *, auth_method, client_id=None):
-    """Retrieve the user matching a token subject, creating it if allowed.
-
-    Users are never identified by email here, but a user to create is refused
-    when its normalized email is already stored, unless
-    OIDC_ALLOW_DUPLICATE_EMAILS is set.
-
-    Args:
-        sub: Subject identifier from the introspected token
-        email: Email to store on a newly created user
-        auth_method: How the token was validated, for the audit log
-        client_id: Client the token was issued to, for the audit log
-
-    Returns:
-        User instance, or None if unknown and OIDC_CREATE_USER is unset
-
-    Raises:
-        SuspiciousOperation: If the sub is invalid, the email of a user to create
-            is already used, or the user account is disabled
-    """
-    if sub is not None:
-        sub = str(sub)
-
-    try:
-        sub_validator(sub)
-    except ValidationError as err:
-        raise SuspiciousOperation("User info contained an invalid sub claim") from err
-
-    try:
-        user = User.objects.get(sub=sub)
-    except User.DoesNotExist:
-        if not settings.OIDC_CREATE_USER:
-            return None
-
-        normalized_email = normalize_email(email)
-        existing_user = (
-            User.objects.filter(email=normalized_email).first()
-            if normalized_email and not settings.OIDC_ALLOW_DUPLICATE_EMAILS
-            else None
-        )
-        if existing_user is not None:
-            logger.warning("Email already used, not creating user: %s", sub)
-            audit.log(
-                auditing.USER_PROVISION,
-                outcome=audit.Outcome.FAILURE,
-                reason=audit.Reason.CONFLICT,
-                actor=None,
-                auth_method=auth_method,
-                client_id=client_id,
-                target=existing_user,
-                requested_sub=sub,
-            )
-            raise SuspiciousOperation(
-                "Email already used by another account."
-            ) from None
-
-        user = User(sub=sub, email=email)
-        user.set_unusable_password()
-        user.save()
-        audit.log(
-            auditing.USER_PROVISION,
-            actor=None,
-            auth_method=auth_method,
-            client_id=client_id,
-            target=user,
-        )
-
-    if not user.is_active:
-        logger.warning("Inactive user attempted authentication: %s", user.pk)
-        raise SuspiciousOperation("User account is disabled.")
-
-    return user
 
 
 class BaseJWTAuthentication(authentication.BaseAuthentication):
@@ -420,10 +347,11 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         return (user, payload)
 
     def get_or_create_user(self, payload):
-        """Retrieve or create the user from the introspection response.
+        """Retrieve the user of the introspection response, creating it if allowed.
 
         Menshen forwards the `sub` and `email` of the subject token, as introspected
-        with the OIDC provider.
+        with the OIDC provider. When MENSHEN_CREATE_USER is set, the user of an
+        unknown `sub` is matched by email or created with the rules of an OIDC login.
 
         Args:
             payload: Introspection response dict
@@ -432,7 +360,7 @@ class MenshenAuthentication(authentication.BaseAuthentication):
             User instance
 
         Raises:
-            AuthenticationFailed: If user not found or inactive
+            AuthenticationFailed: If the user is not found, not created or inactive
         """
 
         sub = payload.get("sub")
@@ -441,19 +369,34 @@ class MenshenAuthentication(authentication.BaseAuthentication):
             logger.warning("Missing 'sub' in Menshen introspection response")
             raise exceptions.AuthenticationFailed("Invalid token claims.")
 
+        sub = str(sub)
+
         try:
-            user = get_or_create_user_by_sub(
-                sub,
-                email=payload.get("email"),
-                auth_method="menshen_token",
-                client_id=payload.get("client_id"),
-            )
-        except SuspiciousOperation as e:
-            raise exceptions.AuthenticationFailed(str(e)) from e
+            sub_validator(sub)
+        except ValidationError as e:
+            logger.info("Login failed: invalid sub in Menshen introspection response")
+            raise exceptions.AuthenticationFailed("Login failed") from e
+
+        user = User.objects.filter(sub=sub).first()
+
+        if user is None and settings.MENSHEN_CREATE_USER:
+            backend = MenshenUserBackend(client_id=payload.get("client_id"))
+            try:
+                user = backend.get_or_create_user_from_introspection(
+                    sub, payload.get("email")
+                )
+            except SuspiciousOperation as e:
+                logger.info("Login failed: %s", e)
+                raise exceptions.AuthenticationFailed("Login failed") from e
 
         if user is None:
-            logger.warning("User not found: %s", sub)
-            raise exceptions.AuthenticationFailed("User not found.")
+            raise exceptions.AuthenticationFailed(
+                "Login failed: No user found for the given access token."
+            )
+
+        if not user.is_active:
+            logger.info("Login failed: the user of the access token is inactive")
+            raise exceptions.AuthenticationFailed("User inactive or deleted.")
 
         return user
 
@@ -477,6 +420,46 @@ class ResourceServerUserBackend(OIDCAuthenticationBackend):
         if not settings.OIDC_RS_FETCH_USERINFO:
             return payload
         return super().get_userinfo(access_token, id_token, payload)
+
+    def post_get_or_create_user(self, user, claims, is_new_user):
+        """Audit the created user, without the marketing signup of the OIDC login."""
+        if is_new_user:
+            audit.log(
+                auditing.USER_PROVISION,
+                actor=None,
+                auth_method=self.audit_auth_method,
+                client_id=self.audit_client_id,
+                target=user,
+            )
+
+
+class MenshenUserBackend(OIDCAuthenticationBackend):
+    """Create the users of Menshen tokens, with the rules of an OIDC login."""
+
+    audit_auth_method = "menshen_token"
+    audit_actor_type = None
+
+    def __init__(self, client_id=None):
+        super().__init__()
+        self.audit_client_id = client_id
+
+    def get_or_create_user_from_introspection(self, sub, email):
+        """Match by email or create the user of an unknown sub."""
+
+        user_info = {"sub": sub}
+        if email:
+            user_info["email"] = email
+
+        claims = self.get_claims_from_userinfo(user_info)
+
+        with transaction.atomic():
+            user = self.get_or_create_user_from_claims(claims)
+            if user is not None and user.sub != sub:
+                raise SuspiciousOperation(
+                    "User matched by email does not have the introspected sub"
+                )
+
+        return user
 
     def post_get_or_create_user(self, user, claims, is_new_user):
         """Audit the created user, without the marketing signup of the OIDC login."""
