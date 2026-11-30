@@ -109,6 +109,7 @@ def test_resource_server_unknown_user_created(mock_contact, settings):
     assert user.full_name == "New User"
     assert user.short_name == "New"
     assert user.is_active is True
+    assert user.issuer is None
     assert not user.has_usable_password()
 
     userinfo_request = responses.calls[1].request
@@ -285,12 +286,15 @@ def test_resource_server_pending_user_takes_the_sub(settings):
 @responses.activate
 def test_resource_server_email_match_replaces_a_mutable_sub(settings):
     """With the email fallback and mutable subs, the account holding the email of
-    an unknown sub should take that sub."""
+    an unknown sub should take that sub and drop the issuer of the former one, as
+    the resource server stores none."""
 
     settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
     settings.OIDC_USER_SUB_FIELD_IMMUTABLE = False
 
-    existing_user = UserFactory(sub="old-sub", email="user@example.com")
+    existing_user = UserFactory(
+        sub="old-sub", email="user@example.com", issuer="https://former.example.com"
+    )
     _mock_introspection("new-sub")
     _mock_userinfo(sub="new-sub", email="user@example.com")
 
@@ -300,6 +304,7 @@ def test_resource_server_email_match_replaces_a_mutable_sub(settings):
     assert User.objects.count() == 1
     existing_user.refresh_from_db()
     assert existing_user.sub == "new-sub"
+    assert existing_user.issuer is None
 
 
 @responses.activate
