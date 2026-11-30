@@ -8,6 +8,16 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) store the issuer of the sub on users
+- ✨(backend) add the command migrating users to accounts
+
+### Changed
+
+- 💥(backend) create resource server users with django-lasuite 1.2.1
+- ♻️(backend) create Menshen users like resource server users
+
 ## [1.39.0] - 2026-11-29
 
 ### Added

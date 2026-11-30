@@ -315,6 +315,16 @@ backend:
         - "/bin/sh"
         - "-c"
         - "python manage.py purge_inactive_rooms"
+    ## To migrate the users to accounts, add this job once OIDC_OP_URL is the
+    ## issuer of accounts. A cronjobs list set in your own values replaces
+    ## this one: repeat the jobs above in it. A user migrated while in a
+    ## meeting loses the lobby, recording and role actions until they rejoin.
+    # - name: migrate-users-to-accounts
+    #   schedule: "*/5 * * * *"
+    #   command:
+    #     - "/bin/sh"
+    #     - "-c"
+    #     - "OIDC_TIMEOUT=30 python manage.py migrate_users_to_accounts --batch-size 500 --max-batches 1"
 
   ## @param backend.mergeDuplicateUsers.command backend merge_duplicate_users command
   ## @param backend.mergeDuplicateUsers.restartPolicy backend merge_duplicate_users job restart policy

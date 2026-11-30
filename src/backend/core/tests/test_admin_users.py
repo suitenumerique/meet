@@ -60,3 +60,17 @@ def test_admin_users_last_login(client):
     assert "column-last_login" in changelist.content.decode()
     assert change.status_code == 200
     assert "field-last_login" in change.content.decode()
+
+
+def test_admin_users_issuer_is_read_only(client):
+    """The issuer of the sub should be shown on the change page, without a field to
+    edit it."""
+    user = factories.UserFactory(issuer="https://idp.example.com")
+
+    change = _admin_client(client).get(f"/admin/core/user/{user.pk}/change/")
+
+    assert change.status_code == 200
+    content = change.content.decode()
+    assert "field-issuer" in content
+    assert "https://idp.example.com" in content
+    assert 'name="issuer"' not in content

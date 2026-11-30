@@ -7,15 +7,10 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Count
 
-from core.models import File, RecordingAccess, ResourceAccess, RoleChoices
+from core.models import File, RecordingAccess, ResourceAccess
+from core.services.user_merge import merge_users
 
 User = get_user_model()
-
-ROLE_PRIORITY = {
-    RoleChoices.OWNER: 3,
-    RoleChoices.ADMIN: 2,
-    RoleChoices.MEMBER: 1,
-}
 
 
 class Command(BaseCommand):
@@ -111,10 +106,7 @@ class Command(BaseCommand):
                 group_deleted = 0
                 with transaction.atomic():
                     for stale_user in stale_users:
-                        self._merge_resource_accesses(stale_user, kept_user)
-                        self._merge_recording_accesses(stale_user, kept_user)
-                        self._merge_files(stale_user, kept_user)
-                        stale_user.delete()
+                        merge_users(stale_user, kept_user)
                         group_deleted += 1
 
                 total_deleted += group_deleted
@@ -134,39 +126,3 @@ class Command(BaseCommand):
                 f"\n[DONE] Merged {total_merged} group(s), deleted {total_deleted} user(s)."
             )
         )
-
-    def _merge_resource_accesses(self, stale_user, kept_user):
-        """Transfer room memberships from stale_user to kept_user."""
-        for ra in ResourceAccess.objects.filter(user=stale_user):
-            existing = ResourceAccess.objects.filter(
-                user=kept_user, resource=ra.resource
-            ).first()
-
-            if existing is None:
-                ra.user = kept_user
-                ra.save(update_fields=["user"])
-            else:
-                if ROLE_PRIORITY.get(ra.role, 0) > ROLE_PRIORITY.get(existing.role, 0):
-                    existing.role = ra.role
-                    existing.save(update_fields=["role"])
-                ra.delete()
-
-    def _merge_recording_accesses(self, stale_user, kept_user):
-        """Transfer recording accesses from stale_user to kept_user."""
-        for rca in RecordingAccess.objects.filter(user=stale_user):
-            existing = RecordingAccess.objects.filter(
-                user=kept_user, recording=rca.recording
-            ).first()
-
-            if existing is None:
-                rca.user = kept_user
-                rca.save(update_fields=["user"])
-            else:
-                if ROLE_PRIORITY.get(rca.role, 0) > ROLE_PRIORITY.get(existing.role, 0):
-                    existing.role = rca.role
-                    existing.save(update_fields=["role"])
-                rca.delete()
-
-    def _merge_files(self, stale_user, kept_user):
-        """Re-assign files created by stale_user to kept_user."""
-        File.objects.filter(creator=stale_user).update(creator=kept_user)
