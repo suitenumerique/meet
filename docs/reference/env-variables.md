@@ -110,6 +110,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `OIDC_RP_CLIENT_ID`{#OIDC_RP_CLIENT_ID} | No | `meet` | OIDC client ID |
 | `OIDC_OP_LOGOUT_ENDPOINT`{#OIDC_OP_LOGOUT_ENDPOINT} | No | -- | OIDC logout URL |
 | `OIDC_OP_URL`{#OIDC_OP_URL} | No | -- | Issuer URL of the OIDC provider, e.g. `https://auth.example.com/realms/meet`. Checked as the `iss` of back-channel logout tokens, and required for the [user's OIDC token](#external-api-oidc-resource-server) mode. It does not replace the `OIDC_OP_*_ENDPOINT` variables |
+| `OIDC_OP_USERS_IMPORT_ENDPOINT`{#OIDC_OP_USERS_IMPORT_ENDPOINT} | No | -- | Users import URL of accounts, LaSuite's identity provider, for the `migrate_users_to_accounts` command, which replaces the `sub` of each user by its accounts one. The command marks the users it migrated with [`OIDC_OP_URL`](#OIDC_OP_URL), which must then equal the `iss` of the ID tokens exactly |
 | `OIDC_RP_SIGN_ALGO`{#OIDC_RP_SIGN_ALGO} | No | `RS256` | Token signing algorithm |
 | `OIDC_RP_SCOPES`{#OIDC_RP_SCOPES} | No | `openid email` | Requested OIDC scopes |
 | `OIDC_REDIRECT_REQUIRE_HTTPS`{#OIDC_REDIRECT_REQUIRE_HTTPS} | No | `False` | Require HTTPS for OIDC redirect URIs. **Recommended in production.** |

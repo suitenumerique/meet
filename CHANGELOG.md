@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - ✨(backend) store the issuer of the sub on users
+- ✨(backend) add the command migrating users to accounts
 
 ### Changed
 
