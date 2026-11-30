@@ -322,7 +322,8 @@
     "placeholder": {
       "title": "Tu videollamada está en otra ventana.",
       "description": "El modo imagen en imagen te permite seguir conectado a la llamada mientras haces otras tareas.",
-      "bringBack": "Traer la llamada aquí"
+      "bringBack": "Traer la llamada aquí",
+      "disableAuto": "No abrir imagen en imagen automáticamente"
     },
     "stage": "Participantes",
     "controlBar": "Controles de la reunión",

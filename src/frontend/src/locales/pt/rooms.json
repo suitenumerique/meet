@@ -322,7 +322,8 @@
     "placeholder": {
       "title": "Sua chamada está em outra janela.",
       "description": "O modo Picture-in-Picture permite que você continue conectado à chamada enquanto realiza outras tarefas.",
-      "bringBack": "Trazer a chamada de volta aqui"
+      "bringBack": "Trazer a chamada de volta aqui",
+      "disableAuto": "Não abrir imagem em imagem automaticamente"
     },
     "stage": "Participantes",
     "controlBar": "Controles da reunião",

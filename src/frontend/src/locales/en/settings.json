@@ -16,6 +16,10 @@
     "autoMuteLargeRoom": {
       "label": "Automatically mute my microphone",
       "description": "Automatically mute your microphone when joining a large meeting."
+    },
+    "autoPictureInPicture": {
+      "label": "Open picture-in-picture automatically",
+      "description": "Automatically opens picture-in-picture when you switch tabs or share your screen"
     }
   },
   "audio": {

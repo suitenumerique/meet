@@ -16,6 +16,10 @@
     "autoMuteLargeRoom": {
       "label": "Couper automatiquement mon micro",
       "description": "Coupe automatiquement votre micro lorsque vous rejoignez une réunion de grande taille."
+    },
+    "autoPictureInPicture": {
+      "label": "Ouvrir l’image dans l’image automatiquement",
+      "description": "Ouvre automatiquement l’image dans l’image lorsque vous changez d’onglet ou partagez votre écran"
     }
   },
   "audio": {
