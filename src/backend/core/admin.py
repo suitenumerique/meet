@@ -90,6 +90,7 @@ class UserAdmin(auth_admin.UserAdmin):
             {
                 "fields": (
                     "sub",
+                    "issuer",
                     "email",
                     "full_name",
                     "short_name",
@@ -158,6 +159,7 @@ class UserAdmin(auth_admin.UserAdmin):
     readonly_fields = (
         "id",
         "sub",
+        "issuer",
         "email",
         "full_name",
         "short_name",

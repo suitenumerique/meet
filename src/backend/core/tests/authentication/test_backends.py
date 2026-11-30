@@ -194,6 +194,88 @@ def test_authentication_getter_new_user_with_email(monkeypatch):
     assert models.User.objects.count() == 1
 
 
+@pytest.mark.parametrize(
+    "issuer", ["https://idp.example.com/api/v2", "http://keycloak:8080/realms/meet"]
+)
+def test_authentication_getter_new_user_stores_the_issuer(monkeypatch, issuer):
+    """A user created at sign-in should hold the issuer of its ID token."""
+    klass = OIDCAuthenticationBackend()
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123", "email": "meet@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    user = klass.get_or_create_user(
+        access_token="test-token", id_token=None, payload={"iss": issuer}
+    )
+
+    user.refresh_from_db()
+    assert user.sub == "123"
+    assert user.issuer == issuer
+
+
+@pytest.mark.parametrize("former_issuer", [None, "https://former.example.com"])
+def test_authentication_getter_existing_user_stores_the_issuer(
+    monkeypatch, former_issuer
+):
+    """A user signing in again should take the issuer of its ID token."""
+    klass = OIDCAuthenticationBackend()
+    db_user = UserFactory(issuer=former_issuer)
+
+    def get_userinfo_mocked(*args):
+        return {"sub": db_user.sub, "email": db_user.email}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    user = klass.get_or_create_user(
+        access_token="test-token",
+        id_token=None,
+        payload={"iss": "https://idp.example.com"},
+    )
+
+    assert user == db_user
+    db_user.refresh_from_db()
+    assert db_user.issuer == "https://idp.example.com"
+
+
+def test_authentication_getter_issuer_follows_the_sub(monkeypatch, settings):
+    """A user matched by email takes the issuer of the ID token with its sub when
+    subs are mutable, and keeps both when they are immutable."""
+    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
+    settings.OIDC_USER_SUB_FIELD_IMMUTABLE = True
+    klass = OIDCAuthenticationBackend()
+    db_user = UserFactory(
+        sub="old-sub", email="meet@example.com", issuer="https://former.example.com"
+    )
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "new-sub", "email": "meet@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    klass.get_or_create_user(
+        access_token="test-token",
+        id_token=None,
+        payload={"iss": "https://idp.example.com"},
+    )
+
+    db_user.refresh_from_db()
+    assert db_user.sub == "old-sub"
+    assert db_user.issuer == "https://former.example.com"
+
+    settings.OIDC_USER_SUB_FIELD_IMMUTABLE = False
+    OIDCAuthenticationBackend().get_or_create_user(
+        access_token="test-token",
+        id_token=None,
+        payload={"iss": "https://idp.example.com"},
+    )
+
+    db_user.refresh_from_db()
+    assert db_user.sub == "new-sub"
+    assert db_user.issuer == "https://idp.example.com"
+
+
 @pytest.mark.parametrize("email", [None, "johndoe@foo.com"])
 def test_authentication_getter_new_user_with_names(monkeypatch, email):
     """
