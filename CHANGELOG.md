@@ -11,6 +11,7 @@ and this project adheres to
 ### Changed
 
 - 💥(backend) create resource server users with django-lasuite 1.2.1
+- ♻️(backend) create Menshen users like resource server users
 
 ## [1.39.0] - 2026-11-29
 

@@ -32,6 +32,7 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
 
     audit_auth_method = "oidc"
     audit_actor_type = audit.ActorType.ANONYMOUS
+    audit_client_id = None
 
     def get_extra_claims(self, user_info):
         """
@@ -107,6 +108,7 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
                 actor=None,
                 actor_type=self.audit_actor_type,
                 auth_method=self.audit_auth_method,
+                client_id=self.audit_client_id,
                 target=existing_user,
                 requested_sub=sub,
             )

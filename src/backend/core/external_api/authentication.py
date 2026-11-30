@@ -10,17 +10,16 @@ from functools import lru_cache
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import SuspiciousOperation, ValidationError
+from django.db import transaction
 
 import requests
 from menshen_client import Configuration, IntrospectionRequest, TokenExchangeClient
 from menshen_client.exceptions import ResponseParsingError
 from rest_framework import authentication, exceptions
 
-from core import audit, auditing
 from core.authentication.backends import OIDCAuthenticationBackend
 from core.models import Application, ApplicationScope
 from core.services import jwt_token
-from core.utils import normalize_email
 from core.validators import sub_validator
 
 User = get_user_model()
@@ -56,80 +55,6 @@ def get_token(request, token_type):
     except UnicodeError as e:
         logger.warning("Token decode error: %s", e)
         raise exceptions.AuthenticationFailed("Invalid token encoding.") from e
-
-
-def get_or_create_user_by_sub(sub, email=None, *, auth_method, client_id=None):
-    """Retrieve the user matching a token subject, creating it if allowed.
-
-    Users are never identified by email here, but a user to create is refused
-    when its normalized email is already stored, unless
-    OIDC_ALLOW_DUPLICATE_EMAILS is set.
-
-    Args:
-        sub: Subject identifier from the introspected token
-        email: Email to store on a newly created user
-        auth_method: How the token was validated, for the audit log
-        client_id: Client the token was issued to, for the audit log
-
-    Returns:
-        User instance, or None if unknown and OIDC_CREATE_USER is unset
-
-    Raises:
-        SuspiciousOperation: If the sub is invalid, the email of a user to create
-            is already used, or the user account is disabled
-    """
-    if sub is not None:
-        sub = str(sub)
-
-    try:
-        sub_validator(sub)
-    except ValidationError as err:
-        raise SuspiciousOperation("User info contained an invalid sub claim") from err
-
-    try:
-        user = User.objects.get(sub=sub)
-    except User.DoesNotExist:
-        if not settings.OIDC_CREATE_USER:
-            return None
-
-        normalized_email = normalize_email(email)
-        existing_user = (
-            User.objects.filter(email=normalized_email).first()
-            if normalized_email and not settings.OIDC_ALLOW_DUPLICATE_EMAILS
-            else None
-        )
-        if existing_user is not None:
-            logger.warning("Email already used, not creating user: %s", sub)
-            audit.log(
-                auditing.USER_PROVISION,
-                outcome=audit.Outcome.FAILURE,
-                reason=audit.Reason.CONFLICT,
-                actor=None,
-                auth_method=auth_method,
-                client_id=client_id,
-                target=existing_user,
-                requested_sub=sub,
-            )
-            raise SuspiciousOperation(
-                "Email already used by another account."
-            ) from None
-
-        user = User(sub=sub, email=email)
-        user.set_unusable_password()
-        user.save()
-        audit.log(
-            auditing.USER_PROVISION,
-            actor=None,
-            auth_method=auth_method,
-            client_id=client_id,
-            target=user,
-        )
-
-    if not user.is_active:
-        logger.warning("Inactive user attempted authentication: %s", user.pk)
-        raise SuspiciousOperation("User account is disabled.")
-
-    return user
 
 
 class BaseJWTAuthentication(authentication.BaseAuthentication):
@@ -426,10 +351,12 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         return (user, payload)
 
     def get_or_create_user(self, payload):
-        """Retrieve or create the user from the introspection response.
+        """Retrieve the user of the introspection response, creating it if allowed.
 
         Menshen forwards the `sub` and `email` of the subject token, as introspected
-        with the OIDC provider.
+        with the OIDC provider. An unknown `sub` is handled as the resource server
+        does: when OIDC_RS_CREATE_USER is set, the account is matched by email or
+        created with the rules of an OIDC login.
 
         Args:
             payload: Introspection response dict
@@ -438,7 +365,7 @@ class MenshenAuthentication(authentication.BaseAuthentication):
             User instance
 
         Raises:
-            AuthenticationFailed: If user not found or inactive
+            AuthenticationFailed: If the user is not found, not created or inactive
         """
 
         sub = payload.get("sub")
@@ -447,19 +374,54 @@ class MenshenAuthentication(authentication.BaseAuthentication):
             logger.warning("Missing 'sub' in Menshen introspection response")
             raise exceptions.AuthenticationFailed("Invalid token claims.")
 
+        sub = str(sub)
+
         try:
-            user = get_or_create_user_by_sub(
-                sub,
-                email=payload.get("email"),
-                auth_method="menshen_token",
-                client_id=payload.get("client_id"),
-            )
-        except SuspiciousOperation as e:
-            raise exceptions.AuthenticationFailed(str(e)) from e
+            sub_validator(sub)
+        except ValidationError as e:
+            logger.info("Login failed: invalid sub in Menshen introspection response")
+            raise exceptions.AuthenticationFailed("Login failed") from e
+
+        user = User.objects.filter(sub=sub).first()
+
+        if user is None and settings.OIDC_RS_CREATE_USER:
+            try:
+                user = self.create_user(sub, payload)
+            except SuspiciousOperation as e:
+                logger.info("Login failed: %s", e)
+                raise exceptions.AuthenticationFailed("Login failed") from e
 
         if user is None:
-            logger.warning("User not found: %s", sub)
-            raise exceptions.AuthenticationFailed("User not found.")
+            raise exceptions.AuthenticationFailed(
+                "Login failed: No user found for the given access token."
+            )
+
+        if not user.is_active:
+            logger.info("Login failed: the user of the access token is inactive")
+            raise exceptions.AuthenticationFailed("User inactive or deleted.")
+
+        return user
+
+    @staticmethod
+    def create_user(sub, payload):
+        """Match by email or create the user of an unknown sub."""
+
+        backend = ResourceServerUserBackend()
+        backend.audit_auth_method = "menshen_token"
+        backend.audit_client_id = payload.get("client_id")
+
+        user_info = {"sub": sub}
+        if email := payload.get("email"):
+            user_info["email"] = email
+
+        claims = backend.get_claims_from_userinfo(user_info)
+
+        with transaction.atomic():
+            user = backend.get_or_create_user_from_claims(claims)
+            if user is not None and user.sub != sub:
+                raise SuspiciousOperation(
+                    "User matched by email does not have the introspected sub"
+                )
 
         return user
 
