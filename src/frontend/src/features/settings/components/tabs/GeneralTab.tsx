@@ -52,6 +52,19 @@ export const GeneralTab = ({ id }: GeneralTabProps) => {
           fullWidth: true,
         }}
       />
+      <Field
+        type="switch"
+        label={t('preferences.autoPictureInPicture.label')}
+        description={t('preferences.autoPictureInPicture.description')}
+        isSelected={userPreferencesSnap.is_auto_picture_in_picture_enabled}
+        onChange={(value) =>
+          (userPreferencesStore.is_auto_picture_in_picture_enabled = value)
+        }
+        wrapperProps={{
+          noMargin: true,
+          fullWidth: true,
+        }}
+      />
     </TabPanel>
   )
 }

@@ -16,6 +16,10 @@
     "autoMuteLargeRoom": {
       "label": "Mijn microfoon automatisch dempen",
       "description": "Uw microfoon wordt automatisch gedempt wanneer u deelneemt aan een grote vergadering."
+    },
+    "autoPictureInPicture": {
+      "label": "Picture-in-picture automatisch openen",
+      "description": "Opent picture-in-picture automatisch wanneer u van tabblad wisselt of uw scherm deelt"
     }
   },
   "audio": {

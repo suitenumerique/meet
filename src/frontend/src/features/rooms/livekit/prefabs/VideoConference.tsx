@@ -25,6 +25,7 @@ import { IsIdleDisconnectModal } from '../components/IsIdleDisconnectModal'
 import { ReactionPortals } from '@/features/reactions/components/ReactionPortals'
 import { RoomContentArea } from '@/features/layout/components/RoomContentArea'
 import { usePictureInPicture } from '@/features/pip/hooks/usePictureInPicture'
+import { AutoPictureInPicture } from '@/features/pip/components/AutoPictureInPicture'
 import { PipRoomPlaceholder } from '@/features/pip/components/PipRoomPlaceholder'
 import { StageLayout } from '@/features/layout/components/StageLayout'
 import { PinAnnouncer } from '@/features/layout/components/PinAnnouncer'
@@ -117,6 +118,7 @@ export function VideoConference({ ...props }: VideoConferenceProps) {
   return (
     <>
       <RoomMetadataSynchronizer />
+      <AutoPictureInPicture />
       <ConnectionObserver />
       <SyncDevicePreferences />
       <RoomSilentMicDetector />

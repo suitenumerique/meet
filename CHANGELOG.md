@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(frontend) auto-open picture-in-picture on tab switch and screen share
+
 ### Fixed
 
 - 🐛(summary) clean up interrupted recording downloads

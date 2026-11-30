@@ -16,6 +16,10 @@
     "autoMuteLargeRoom": {
       "label": "Mikrofon automatisch stummschalten",
       "description": "Dein Mikrofon wird automatisch stummgeschaltet, wenn du an einer großen Besprechung teilnimmst."
+    },
+    "autoPictureInPicture": {
+      "label": "Bild-in-Bild automatisch öffnen",
+      "description": "Öffnet Bild-in-Bild automatisch, wenn Sie den Tab wechseln oder Ihr Bildschirm freigeben"
     }
   },
   "audio": {

@@ -16,6 +16,10 @@
     "autoMuteLargeRoom": {
       "label": "Silenciar automáticamente mi micrófono",
       "description": "Silencia automáticamente tu micrófono cuando te unes a una reunión numerosa."
+    },
+    "autoPictureInPicture": {
+      "label": "Abrir imagen en imagen automáticamente",
+      "description": "Abre imagen en imagen automáticamente al cambiar de pestaña o compartir la pantalla"
     }
   },
   "audio": {
