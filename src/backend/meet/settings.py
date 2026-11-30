@@ -814,6 +814,9 @@ class Base(Configuration):
     MENSHEN_TIMEOUT = values.FloatValue(
         3.0, environ_name="MENSHEN_TIMEOUT", environ_prefix=None
     )
+    MENSHEN_CREATE_USER = values.BooleanValue(
+        True, environ_name="MENSHEN_CREATE_USER", environ_prefix=None
+    )
 
     # Video conference configuration
     LIVEKIT_CONFIGURATION = {

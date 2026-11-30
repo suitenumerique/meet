@@ -130,7 +130,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `LOGOUT_REDIRECT_URL`{#LOGOUT_REDIRECT_URL} | No | -- | Redirect after logout |
 | `OIDC_USERINFO_FULLNAME_FIELDS`{#OIDC_USERINFO_FULLNAME_FIELDS} | No | `["given_name", "usual_name"]` | OIDC claims used to build the user's full name |
 | `OIDC_USERINFO_SHORTNAME_FIELD`{#OIDC_USERINFO_SHORTNAME_FIELD} | No | `given_name` | OIDC claim used for the user's short/display name |
-| `OIDC_USERINFO_ESSENTIAL_CLAIMS`{#OIDC_USERINFO_ESSENTIAL_CLAIMS} | No | `[]` | Claims that must be present in the userinfo response |
+| `OIDC_USERINFO_ESSENTIAL_CLAIMS`{#OIDC_USERINFO_ESSENTIAL_CLAIMS} | No | `[]` | Claims that must be present in the userinfo response, at sign-in and when the external API matches or creates the user of an unknown `sub` |
 | `OIDC_VERIFY_SSL`{#OIDC_VERIFY_SSL} | No | `True` | Verify SSL certificates when contacting the OIDC provider |
 | `OIDC_USE_NONCE`{#OIDC_USE_NONCE} | No | `True` | Use nonce to prevent replay attacks |
 | `OIDC_STORE_ID_TOKEN`{#OIDC_STORE_ID_TOKEN} | No | `True` | Store the ID token returned by the OIDC provider |
@@ -413,6 +413,7 @@ These settings connect Meet to the [Menshen token exchange](external-api.md#mens
 | `MENSHEN_CLIENT_ID`{#MENSHEN_CLIENT_ID} | If enabled | -- | Meet's client at Menshen, used to check tokens |
 | `MENSHEN_CLIENT_SECRET`{#MENSHEN_CLIENT_SECRET} | If enabled | -- | Secret of that client |
 | `MENSHEN_TIMEOUT`{#MENSHEN_TIMEOUT} | No | `3.0` | Timeout of Menshen calls, in seconds. An external API request waits for its token to be checked, and a user logging in for theirs to be exchanged: keep it short. |
+| `MENSHEN_CREATE_USER`{#MENSHEN_CREATE_USER} | No | `True` | When a token's `sub` is unknown, match or create the account as at sign-in, from the `sub` and email Menshen reports. Creating one also needs [`OIDC_CREATE_USER`](#OIDC_CREATE_USER) |
 
 ### Add-ons
 
