@@ -1,11 +1,17 @@
-{{- if .Values.backend.cronjobs -}}
+{{- $cronjobs := default (list) .Values.backend.cronjobs -}}
+{{- with .Values.backend.migrateUsersToAccounts }}
+{{- if .enabled }}
+{{- $cronjobs = append $cronjobs (dict "name" "migrate-users-to-accounts" "schedule" .schedule "command" .command) }}
+{{- end }}
+{{- end }}
+{{- if $cronjobs -}}
 {{- $envVars := include "meet.common.env" (list . .Values.backend) -}}
 {{- $fullName := include "meet.backend.fullname" . -}}
 {{- $component := "backend-cronjob-list" -}}
 apiVersion: batch/v1
 kind: CronJobList
 items:
-{{- range .Values.backend.cronjobs }}
+{{- range $cronjobs }}
   - apiVersion: batch/v1
     kind: CronJob
     metadata:
