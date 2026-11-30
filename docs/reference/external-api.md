@@ -221,7 +221,7 @@ On each call, Meet sends the token to [`OIDC_OP_INTROSPECTION_ENDPOINT`](env-var
 - a `scope` containing at least one scope from [`OIDC_RS_SCOPES`](env-variables.md#OIDC_RS_SCOPES);
 - the claim named by [`OIDC_RS_AUDIENCE_CLAIM`](env-variables.md#OIDC_RS_AUDIENCE_CLAIM).
 
-Meet then finds the user by the token's `sub`. When no user has that `sub` and [`OIDC_CREATE_USER`](env-variables.md#OIDC_CREATE_USER) is on, Meet creates one with no email address.
+Meet then finds the user by the token's `sub`. When no user has that `sub` and [`OIDC_RS_CREATE_USER`](env-variables.md#OIDC_RS_CREATE_USER) is on, Meet reads the user from [`OIDC_OP_USER_ENDPOINT`](env-variables.md#OIDC_OP_USER_ENDPOINT) with the same token, then matches or creates the account as at sign-in. The provider must accept the token there, or the call gets 401.
 
 ## Menshen token exchange
 

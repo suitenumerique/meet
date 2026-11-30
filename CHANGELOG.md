@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- 💥(backend) create resource server users with django-lasuite 1.2.1
+
 ## [1.39.0] - 2026-11-29
 
 ### Added

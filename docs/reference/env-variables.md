@@ -394,6 +394,7 @@ Lets an application call the external API with the access token its user got fro
 |---|---|---|---|
 | `OIDC_RS_CLIENT_SECRET`{#OIDC_RS_CLIENT_SECRET} | If used | -- | Client secret for the resource server |
 | `OIDC_RS_CLIENT_ID`{#OIDC_RS_CLIENT_ID} | No | `meet` | Meet's client at the provider, used to call the introspection endpoint |
+| `OIDC_RS_CREATE_USER`{#OIDC_RS_CREATE_USER} | No | `True` | When a token's `sub` is unknown, read the user from [`OIDC_OP_USER_ENDPOINT`](#OIDC_OP_USER_ENDPOINT) and match or create the account as at sign-in. Creating one also needs [`OIDC_CREATE_USER`](#OIDC_CREATE_USER) |
 | `OIDC_RS_SCOPES`{#OIDC_RS_SCOPES} | No | `["lasuite_meet"]` | A token must carry at least one of these scopes |
 | `OIDC_RS_SCOPES_PREFIX`{#OIDC_RS_SCOPES_PREFIX} | No | -- | Set it, to `lasuite_meet` for one, when your IdP issues namespaced scopes like `lasuite_meet:rooms:list`: the prefix is stripped from each scope before matching. |
 | `OIDC_RS_AUDIENCE_CLAIM`{#OIDC_RS_AUDIENCE_CLAIM} | No | `client_id` | Token claim used to identify the audience/client |
