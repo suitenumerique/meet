@@ -333,6 +333,7 @@ class RoomAdmin(admin.ModelAdmin):
         "updated_at",
         "last_started_at",
         "deleted_at",
+        "encryption_mode",
     ]
 
     def get_queryset(self, request):

@@ -61,7 +61,7 @@ audit.register(
 )
 audit.register(
     models.Room,
-    fields=("slug", "name", "access_level"),
+    fields=("slug", "name", "access_level", "encryption_mode"),
     admin_values=("name", "slug", "access_level", "configuration"),
 )
 audit.register(

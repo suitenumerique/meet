@@ -4,6 +4,7 @@ Test rooms API endpoints in the Meet core app: join.
 
 # pylint: disable=redefined-outer-name
 
+import json
 from unittest import mock
 
 from django.conf import settings
@@ -107,6 +108,7 @@ def test_api_rooms_join_access(mock_token, access_level, requester, can_join_dir
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
         "configuration": {"can_publish_sources": ["camera"]},
         "access_level": str(access_level),
     }
@@ -128,9 +130,30 @@ def test_api_rooms_join_access(mock_token, access_level, requester, can_join_dir
             sources=["camera"],
             role=role,
             participant_id=None,
+            encryption_mode="none",
         )
     else:
         mock_token.assert_not_called()
+
+
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+def test_api_rooms_join_advertises_encryption_mode(encryption_mode):
+    """
+    Joining a room should return its encryption mode, and a token advertising
+    it in the metadata of the LiveKit room it creates.
+    """
+    room = RoomFactory(
+        access_level=RoomAccessLevel.PUBLIC, encryption_mode=encryption_mode
+    )
+
+    response = APIClient().post(join_url(room.id), {}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["encryption_mode"] == encryption_mode
+    claims = decode_token(response.json()["livekit"]["token"])
+    assert json.loads(claims["roomConfig"]["metadata"]) == {
+        "encryption_mode": encryption_mode
+    }
 
 
 @mock.patch("core.utils.generate_token", return_value=livekit_token)
@@ -216,6 +239,7 @@ def test_api_rooms_join_unregistered_allowed(mock_token, authenticated, settings
     assert response.json() == {
         "id": None,
         "slug": "unregistered-room",
+        "encryption_mode": "none",
         "access_level": "public",
         "livekit": {
             "url": settings.LIVEKIT_CONFIGURATION["url"],
@@ -231,6 +255,7 @@ def test_api_rooms_join_unregistered_allowed(mock_token, authenticated, settings
         sources=None,
         role=None,
         participant_id=None,
+        encryption_mode="none",
     )
 
 
@@ -248,6 +273,7 @@ def test_api_rooms_join_unregistered_allowed_not_normalized(mock_token, settings
     assert response.json() == {
         "id": None,
         "slug": "reunion",
+        "encryption_mode": "none",
         "access_level": "public",
         "livekit": {
             "url": settings.LIVEKIT_CONFIGURATION["url"],
@@ -263,6 +289,7 @@ def test_api_rooms_join_unregistered_allowed_not_normalized(mock_token, settings
         sources=None,
         role=None,
         participant_id=None,
+        encryption_mode="none",
     )
 
 
@@ -279,6 +306,7 @@ def test_api_rooms_join_unregistered_token_claims(settings):
     claims = decode_token(response.json()["livekit"]["token"])
     assert claims["name"] == username
     assert claims["video"]["room"] == "unregistered-room"
+    assert json.loads(claims["roomConfig"]["metadata"]) == {"encryption_mode": "none"}
 
 
 @mock.patch("core.utils.generate_token", return_value=livekit_token)

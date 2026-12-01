@@ -11,6 +11,8 @@ and this project adheres to
 ### Added
 
 - ✨(frontend) auto-open picture-in-picture on tab switch and screen share
+- ✨(backend) add room end-to-end encryption mode, behind ENCRYPTION_ENABLED
+- ✨(backend) add disable_rooms_encryption command to turn it off everywhere
 
 ### Fixed
 

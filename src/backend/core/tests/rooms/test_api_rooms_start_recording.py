@@ -1038,3 +1038,29 @@ def test_start_recording_anonymous_is_audited(settings):
 
     assert event["lasuite"]["outcome"] == "denied"
     assert event["lasuite"]["actor"]["type"] == "anonymous"
+
+
+@pytest.mark.parametrize("mode", ["screen_recording", "transcript"])
+def test_start_recording_encrypted_room(
+    mode, settings, mock_worker_service_factory, mock_worker_manager
+):
+    """
+    An encrypted room cannot be recorded, as the media the server would
+    capture is unreadable.
+    """
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory(encryption_mode="basic")
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/", {"mode": mode}
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Recording is not available for this room."}
+    assert Recording.objects.count() == 0
+    mock_worker_service_factory.assert_not_called()
+    mock_worker_manager.start.assert_not_called()

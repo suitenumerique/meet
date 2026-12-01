@@ -50,7 +50,8 @@ class RoomKitViewSet(audit.AuditViewMixin, viewsets.ViewSet):
         Called by the LiveKit SIP module when a meeting-room device dials in
         with a PIN code before any WebRTC participant has joined. Resolves the
         room by PIN and creates its SIP dispatch rule, so the device can enter
-        without waiting for a WebRTC user.
+        without waiting for a WebRTC user. A room that SIP devices cannot join
+        is refused.
 
         The webhook-based creation path is kept: both converge on the same rule
         through the shared SIPManagement.
@@ -67,6 +68,11 @@ class RoomKitViewSet(audit.AuditViewMixin, viewsets.ViewSet):
             self.audit_pin_refused = True
             raise drf_exceptions.NotFound("No room found for this PIN code.") from e
         self.audit_target = room
+
+        if not room.is_sip_available:
+            raise drf_exceptions.PermissionDenied(
+                "This room cannot be joined from a SIP device."
+            )
 
         try:
             created = SIPManagement().ensure_dispatch_rule(room)
