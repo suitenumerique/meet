@@ -44,7 +44,9 @@ export const isAllowedNotificationSender = (
   senderIdentity: string | undefined,
   rules: SenderRules
 ): boolean => {
+  const isFromBackend = !sender && senderIdentity === ''
   const isHost = !!sender && getParticipantIsRoomAdminOrOwner(sender)
+  const isAuthenticated = !!sender && getParticipantIsAuthenticated(sender)
 
   switch (type) {
     case NotificationType.TranscriptionLimitReached:
@@ -56,9 +58,7 @@ export const isAllowedNotificationSender = (
     case NotificationType.TranscriptionAborted:
     case NotificationType.ScreenRecordingAborted:
     case NotificationType.ParticipantWaiting:
-      // A participant the roster has not listed yet also comes with no sender,
-      // so only the identity the media server stamped tells them from the backend.
-      return senderIdentity === '' && !sender
+      return isFromBackend
     case NotificationType.PermissionsRemoved:
       return isHost
     case NotificationType.ParticipantMuted:
@@ -67,12 +67,7 @@ export const isAllowedNotificationSender = (
     case NotificationType.TranscriptionStopped:
     case NotificationType.ScreenRecordingStarted:
     case NotificationType.ScreenRecordingStopped:
-      return (
-        isHost ||
-        (rules.isRecordingOpenToParticipants &&
-          !!sender &&
-          getParticipantIsAuthenticated(sender))
-      )
+      return isHost || (rules.isRecordingOpenToParticipants && isAuthenticated)
     case NotificationType.ReactionReceived:
     case NotificationType.TranscriptionRequested:
     case NotificationType.ScreenRecordingRequested:
@@ -99,17 +94,17 @@ export const subscribeToNotifications = (
     senderIdentity
   ) => {
     const notification = decodeNotificationDataReceived(payload)
-    if (
-      notification &&
-      isAllowedNotificationSender(
-        notification.type,
-        sender,
-        senderIdentity,
-        getRules()
-      )
-    ) {
-      onNotification(notification, sender)
-    }
+    if (!notification) return
+
+    const isAllowed = isAllowedNotificationSender(
+      notification.type,
+      sender,
+      senderIdentity,
+      getRules()
+    )
+    if (!isAllowed) return
+
+    onNotification(notification, sender)
   }
   room.on(RoomEvent.DataReceived, handleDataReceived)
   return () => {
