@@ -28,6 +28,8 @@ import {
 } from '@/features/settings'
 import { useMutateRecording } from '../hooks/useMutateRecording'
 import { useRecordingEncoding } from '../hooks/useRecordingEncoding'
+import { useIsMetadataCollectorEnabled } from '../hooks/useMetadataCollectorEnabled'
+import { screenRecordingOptions } from '../utils/screenRecordingOptions'
 import { openSettingsDialog } from '@/stores/settings'
 import { useSidePanel } from '@/features/rooms/livekit/hooks/useSidePanel'
 import { useIsAdminOrOwner } from '@/features/rooms/livekit/hooks/useIsAdminOrOwner'
@@ -65,6 +67,7 @@ export const ScreenRecordingSidePanel = () => {
     useTranscriptionLanguage()
 
   const { encoding, isCustomEncodingEnabled } = useRecordingEncoding()
+  const isMetadataCollectorEnabled = useIsMetadataCollectorEnabled()
 
   const roomId = useRoomId()
 
@@ -101,13 +104,12 @@ export const ScreenRecordingSidePanel = () => {
           room.localParticipant
         )
       } else {
-        const recordingOptions = {
-          ...(!isLanguageSetToAuto && {
-            language: selectedLanguageKey,
-          }),
-          ...(includeTranscript && hasTranscriptAccess && { transcribe: true }),
-          ...(encoding && { encoding }),
-        }
+        const recordingOptions = screenRecordingOptions({
+          language: isLanguageSetToAuto ? undefined : selectedLanguageKey,
+          transcribe: includeTranscript && Boolean(hasTranscriptAccess),
+          collectMetadata: isMetadataCollectorEnabled,
+          encoding,
+        })
 
         await startRecording({
           id: roomId,

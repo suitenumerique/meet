@@ -14,6 +14,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) collect metadata for transcribed screen recordings
 - 🐛(summary) clean up interrupted recording downloads
 - 🐛(frontend) ignore notifications from people not allowed to send them
 
