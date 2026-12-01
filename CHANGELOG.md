@@ -10,6 +10,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) collect metadata for transcribed screen recordings
 - 🐛(summary) clean up interrupted recording downloads
 
 ## [1.39.0] - 2026-11-29
