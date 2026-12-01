@@ -3,12 +3,15 @@ Test rooms API endpoints in the Meet core app: lobby functionality.
 """
 
 # pylint: disable=W0621,W0613,W0212,too-many-lines
+import json
 import uuid
 from unittest import mock
 
+from django.conf import settings
 from django.core import signing
 from django.core.cache import cache
 
+import jwt
 import pytest
 from freezegun import freeze_time
 from rest_framework.test import APIClient
@@ -1024,3 +1027,113 @@ def test_lobby_not_affected_by_recording_setting(mock_check, settings):
     response = client.get(f"/api/v1.0/rooms/{room.id}/waiting-participants/")
 
     assert response.status_code == 200
+
+
+# Tests for the lobby of encrypted rooms
+
+
+def _advertised_encryption_mode(livekit):
+    """Return the encryption mode a LiveKit token sets on the room it creates."""
+    claims = jwt.decode(
+        livekit["token"],
+        settings.LIVEKIT_CONFIGURATION["api_secret"],
+        algorithms=["HS256"],
+    )
+    return json.loads(claims["roomConfig"]["metadata"])["encryption_mode"]
+
+
+@pytest.mark.parametrize(
+    ("access_level", "authenticated", "expected_status"),
+    [
+        (RoomAccessLevel.PUBLIC, False, "accepted"),
+        (RoomAccessLevel.PUBLIC, True, "accepted"),
+        (RoomAccessLevel.TRUSTED, False, "waiting"),
+        (RoomAccessLevel.TRUSTED, True, "accepted"),
+        (RoomAccessLevel.RESTRICTED, False, "waiting"),
+        (RoomAccessLevel.RESTRICTED, True, "waiting"),
+    ],
+)
+@mock.patch.object(utils, "notify_participants", return_value=None)
+def test_request_entry_encrypted_room_follows_access_level(
+    mock_notify_participants, access_level, authenticated, expected_status
+):
+    """
+    Encryption should not change who goes through the lobby: it only depends
+    on the access level, as in any other room.
+    """
+    room = RoomFactory(access_level=access_level, encryption_mode="basic")
+    client = APIClient()
+    if authenticated:
+        client.force_login(UserFactory())
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/request-entry/", {"username": "test_user"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == expected_status
+    if expected_status == "accepted":
+        assert _advertised_encryption_mode(response.json()["livekit"]) == "basic"
+    else:
+        assert response.json()["livekit"] is None
+
+
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+@mock.patch.object(utils, "notify_participants", return_value=None)
+def test_request_entry_accepted_gets_encryption_mode(
+    mock_notify_participants, encryption_mode
+):
+    """A participant let in from the lobby should get a token advertising the
+    room's encryption mode."""
+    room = RoomFactory(
+        access_level=RoomAccessLevel.RESTRICTED, encryption_mode=encryption_mode
+    )
+    client = APIClient()
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/request-entry/", {"username": "test_user"}
+    )
+
+    assert response.json()["status"] == "waiting"
+    credential = response.json()["id"]
+    LobbyService().handle_participant_entry(
+        room.id, _lobby_signer().unsign(credential), True
+    )
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/request-entry/",
+        {"username": "test_user", "participant_id": credential},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "accepted"
+    assert _advertised_encryption_mode(response.json()["livekit"]) == encryption_mode
+
+
+@mock.patch.object(utils, "notify_participants", return_value=None)
+def test_request_entry_accepted_gets_current_encryption_mode(mock_notify_participants):
+    """A participant let in should get the encryption mode the room has by then,
+    not the one it had when they started waiting."""
+    room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
+    client = APIClient()
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/request-entry/", {"username": "test_user"}
+    )
+
+    assert response.json()["status"] == "waiting"
+    credential = response.json()["id"]
+
+    room.encryption_mode = "basic"
+    room.save()
+    LobbyService().handle_participant_entry(
+        room.id, _lobby_signer().unsign(credential), True
+    )
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/request-entry/",
+        {"username": "test_user", "participant_id": credential},
+    )
+
+    assert response.json()["status"] == "accepted"
+    assert _advertised_encryption_mode(response.json()["livekit"]) == "basic"

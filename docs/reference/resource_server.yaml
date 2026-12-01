@@ -209,8 +209,9 @@ paths:
         Partially updates a room. Only rooms where the user is administrator or
         owner can be updated; any other role gets a `403`.
 
-        **Updatable fields:** `access_level` and `configuration`. Every other field
-        (`id`, `name`, `slug`, `pin_code`) is read-only and silently ignored when sent.
+        **Updatable fields:** `access_level`, `configuration` and `encryption_mode`.
+        Every other field (`id`, `name`, `slug`, `pin_code`) is read-only and silently
+        ignored when sent.
 
         `configuration` is replaced as a whole, it is not merged with the stored one.
         Send the complete object you want the room to end up with.
@@ -318,17 +319,21 @@ components:
           $ref: '#/components/schemas/RoomAccessLevel'
         configuration:
           $ref: '#/components/schemas/RoomConfiguration'
+        encryption_mode:
+          $ref: '#/components/schemas/RoomEncryptionMode'
 
     RoomUpdate:
       type: object
       description: |
-        Fields that can be updated on an existing room. Both are optional, omitted
+        Fields that can be updated on an existing room. All are optional, omitted
         fields keep their current value.
       properties:
         access_level:
           $ref: '#/components/schemas/RoomAccessLevel'
         configuration:
           $ref: '#/components/schemas/RoomConfiguration'
+        encryption_mode:
+          $ref: '#/components/schemas/RoomEncryptionMode'
 
     RoomConfiguration:
       type: object
@@ -376,6 +381,24 @@ components:
         for this API. This applies both when creating a room and when updating one.
       example: "trusted"
 
+    RoomEncryptionMode:
+      type: string
+      enum:
+        - none
+        - basic
+      description: |
+        End-to-end encryption mode of the room.
+
+        - `none`: The room is not encrypted. This is the default.
+        - `basic`: The room is encrypted. It cannot be recorded, transcribed or
+          subtitled, and nobody can dial in to it: no telephony information is
+          returned for it.
+
+        `basic` is rejected with a `400` unless the deployment enables encryption,
+        and while the room is being recorded. Turning the encryption off is always
+        possible.
+      example: "none"
+
     Room:
       type: object
       properties:
@@ -392,6 +415,8 @@ components:
           example: "aze-eere-zer"
         access_level:
           $ref: '#/components/schemas/RoomAccessLevel'
+        encryption_mode:
+          $ref: '#/components/schemas/RoomEncryptionMode'
         url:
           type: string
           format: uri
@@ -401,7 +426,7 @@ components:
         telephony:
           type: object
           readOnly: true
-          description: Telephony dial-in information (if enabled)
+          description: Telephony dial-in information (if enabled, and the room is not encrypted)
           properties:
             enabled:
               type: boolean
