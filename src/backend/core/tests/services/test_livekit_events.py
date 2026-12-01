@@ -3,6 +3,7 @@ Test LiveKitEvents service.
 """
 # pylint: disable=W0621,W0613, W0212, E0611, E1101, C0302
 
+import json
 import logging
 import uuid
 from datetime import timedelta
@@ -44,6 +45,9 @@ from core.utils import NotificationError
 
 pytestmark = pytest.mark.django_db
 fake = Faker()
+
+# Metadata of a LiveKit room started with the token of an unencrypted room
+NOT_ENCRYPTED_METADATA = '{"encryption_mode": "none"}'
 
 
 @pytest.fixture
@@ -857,6 +861,7 @@ def test_handle_room_started_creates_dispatch_rule_successfully(
     room = RoomFactory()
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     service._handle_room_started(mock_data)
 
@@ -873,6 +878,7 @@ def test_handle_room_started_creates_dispatch_rule_when_only_roomkit_enabled(
     room = RoomFactory()
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     service._handle_room_started(mock_data)
 
@@ -888,6 +894,7 @@ def test_handle_room_started_ignores_existing_dispatch_rule(
     room = RoomFactory()
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     # ensure_dispatch_rule reports the rule as pre-existing: nothing to raise
     service._handle_room_started(mock_data)
@@ -908,6 +915,7 @@ def test_handle_room_started_raises_error_when_dispatch_rule_creation_fails(
     room = RoomFactory()
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     expected_error = f"Failed to create sip dispatch rule for room {room.id}"
 
@@ -925,10 +933,33 @@ def test_handle_room_started_skips_dispatch_rule_when_telephony_disabled(
     room = RoomFactory()
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     service._handle_room_started(mock_data)
 
     mock_ensure_dispatch_rule.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("telephony_enabled", "roomkit_enabled"), [(True, False), (False, True)]
+)
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+def test_handle_room_started_skips_dispatch_rule_when_room_is_encrypted(
+    mock_ensure_dispatch_rule, telephony_enabled, roomkit_enabled, service, settings
+):
+    """Should not let SIP devices in an encrypted room when it starts."""
+    settings.ROOM_TELEPHONY_ENABLED = telephony_enabled
+    settings.ROOMKIT_ENABLED = roomkit_enabled
+    room = RoomFactory(encryption_mode="basic")
+    mock_data = mock.MagicMock()
+    mock_data.room.name = str(room.id)
+    mock_data.room.metadata = '{"encryption_mode": "basic"}'
+
+    service._handle_room_started(mock_data)
+
+    mock_ensure_dispatch_rule.assert_not_called()
+    room.refresh_from_db()
+    assert room.last_started_at is not None
 
 
 def test_handle_room_started_records_access(service, settings):
@@ -939,6 +970,7 @@ def test_handle_room_started_records_access(service, settings):
     other_room = RoomFactory()
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     now = timezone.now()
     with mock.patch("django.utils.timezone.now", return_value=now):
@@ -959,6 +991,7 @@ def test_handle_room_started_overwrites_previous_access(service, settings):
     room = RoomFactory(last_started_at=now - timedelta(days=30))
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     with mock.patch("django.utils.timezone.now", return_value=now):
         service._handle_room_started(mock_data)
@@ -977,6 +1010,7 @@ def test_handle_room_started_only_updates_access(service, settings):
     updated_at = room.updated_at
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     service._handle_room_started(mock_data)
 
@@ -999,12 +1033,94 @@ def test_handle_room_started_records_access_when_dispatch_rule_creation_fails(
     room = RoomFactory()
     mock_data = mock.MagicMock()
     mock_data.room.name = str(room.id)
+    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
 
     with pytest.raises(ActionFailedError):
         service._handle_room_started(mock_data)
 
     room.refresh_from_db()
     assert room.last_started_at is not None
+
+
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+@mock.patch("core.services.room_management.RoomManagement.update_metadata")
+def test_handle_room_started_keeps_up_to_date_metadata(
+    mock_update_metadata, encryption_mode, service, settings
+):
+    """Should not sync the metadata of a room started with its current encryption mode."""
+    settings.ROOM_TELEPHONY_ENABLED = False
+    settings.ROOMKIT_ENABLED = False
+    room = RoomFactory(encryption_mode=encryption_mode)
+    mock_data = mock.MagicMock()
+    mock_data.room.name = str(room.id)
+    mock_data.room.metadata = json.dumps({"encryption_mode": encryption_mode})
+
+    service._handle_room_started(mock_data)
+
+    mock_update_metadata.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("encryption_mode", "metadata"),
+    [
+        # Started with a token older than the last change of encryption mode
+        ("basic", '{"encryption_mode": "none"}'),
+        ("none", '{"encryption_mode": "basic"}'),
+        # Started by a SIP device, which has no token from Meet
+        ("none", ""),
+        ("basic", ""),
+        ("none", "{}"),
+        # Unreadable metadata
+        ("basic", "not-json"),
+        ("basic", "[]"),
+    ],
+)
+@mock.patch("core.services.room_management.RoomManagement.update_metadata")
+def test_handle_room_started_syncs_stale_metadata(
+    mock_update_metadata, encryption_mode, metadata, service, settings
+):
+    """Should sync the metadata of a room started without its current encryption mode."""
+    settings.ROOM_TELEPHONY_ENABLED = False
+    settings.ROOMKIT_ENABLED = False
+    room = RoomFactory(
+        encryption_mode=encryption_mode,
+        configuration={"can_publish_sources": ["camera"]},
+    )
+    mock_data = mock.MagicMock()
+    mock_data.room.name = str(room.id)
+    mock_data.room.metadata = metadata
+
+    service._handle_room_started(mock_data)
+
+    mock_update_metadata.assert_called_once_with(
+        room_name=str(room.id),
+        metadata={
+            "configuration": {"can_publish_sources": ["camera"]},
+            "access_level": room.access_level,
+            "encryption_mode": encryption_mode,
+        },
+    )
+
+
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch(
+    "core.services.room_management.RoomManagement.update_metadata",
+    side_effect=RoomManagementException("LiveKit down"),
+)
+def test_handle_room_started_survives_metadata_sync_failure(
+    mock_update_metadata, mock_ensure_dispatch_rule, service, settings
+):
+    """Should still handle the room start when syncing its metadata fails."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room = RoomFactory()
+    mock_data = mock.MagicMock()
+    mock_data.room.name = str(room.id)
+    mock_data.room.metadata = ""
+
+    service._handle_room_started(mock_data)
+
+    mock_update_metadata.assert_called_once()
+    mock_ensure_dispatch_rule.assert_called_once_with(room)
 
 
 def test_handle_room_started_raises_error_for_invalid_room_name(service):

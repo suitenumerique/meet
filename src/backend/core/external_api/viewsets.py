@@ -208,8 +208,8 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
     - list: List rooms the user has access to (requires 'rooms:list' scope)
     - retrieve: Get room details (requires 'rooms:retrieve' scope)
     - create: Create a new room owned by the user (requires 'rooms:create' scope)
-    - partial_update: Update a room's access level and configuration, for
-      administrators and owners only (requires 'rooms:update' scope)
+    - partial_update: Update a room's access level, configuration and encryption
+      mode, for administrators and owners only (requires 'rooms:update' scope)
     - destroy: Soft delete a room and close its LiveKit room, for owners only
       (requires 'rooms:delete' scope)
 
@@ -318,18 +318,35 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
             ) from e
         self._track_room_event(instance, analytics.AnalyticsEvent.ROOM_DELETED)
 
-    def perform_update(self, serializer: serializers.RoomSerializer):
-        """Persist the room update under a row lock, sync it to LiveKit, then track it."""
+    def update(self, request, *args, **kwargs):
+        """Validate and persist the room update under a single row lock.
 
-        with room_locked_for_update(serializer.instance) as locked_room:
-            serializer.instance = locked_room
+        The lock is taken before the serializer validates, so the checks run
+        against the row that is then written: a recording cannot start between
+        the encryption mode check and the save.
+        """
+        partial = kwargs.pop("partial", False)
+
+        with room_locked_for_update(self.get_object()) as locked_room:
+            serializer = self.get_serializer(
+                locked_room, data=request.data, partial=partial
+            )
+            serializer.is_valid(raise_exception=True)
 
             previous_values = {
                 "access_level": locked_room.access_level,
                 "configuration": copy.deepcopy(locked_room.configuration),
+                "encryption_mode": locked_room.encryption_mode,
             }
 
             room = serializer.save()
+
+        self._sync_updated_room(room, previous_values)
+
+        return drf_response.Response(serializer.data)
+
+    def _sync_updated_room(self, room, previous_values):
+        """Sync a room update to LiveKit and track it, once its lock is released."""
 
         self.audit_target = room
 
@@ -340,13 +357,17 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
         )
 
         if updated_fields:
-            RoomManagement.sync_room_metadata(room)
+            is_live = RoomManagement.sync_room_metadata(room)
+
+            if "encryption_mode" in updated_fields:
+                RoomManagement.sync_dispatch_rule(room, is_live=is_live)
 
         self._track_room_event(
             room,
             analytics.AnalyticsEvent.ROOM_UPDATED,
             updated_fields=updated_fields,
             previous_access_level=previous_values["access_level"],
+            previous_encryption_mode=previous_values["encryption_mode"],
         )
 
 

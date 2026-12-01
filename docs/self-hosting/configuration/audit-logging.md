@@ -45,7 +45,7 @@ Pretty-printed:
       "id": "9ae54744-ae64-44f4-b094-71e137556b66",
       "sub_type": "room",
       "name": "Daily standup",
-      "raw": {"slug": "daily-standup", "access_level": "trusted"}
+      "raw": {"slug": "daily-standup", "access_level": "trusted", "encryption_mode": "none"}
     }
   },
   "lasuite": {
@@ -168,7 +168,7 @@ Every field is standard ECS, except those under `lasuite.*` and `entity.target.r
 | `entity.target.sub_type` | Its model: `room`, `recording`, `user`, `application`, `resourceaccess`, or `transit_code`, whose `id` is the code's SHA-256 |
 | `entity.target.type` | `user` for an account, `application` for an application |
 | `entity.target.name` | Its name, when its model registers one |
-| `entity.target.raw.*` | The other fields its model registers, such as a room's `slug` and `access_level`, or a user's OIDC `sub` |
+| `entity.target.raw.*` | The other fields its model registers, such as a room's `slug`, `access_level` and `encryption_mode`, or a user's OIDC `sub` |
 
 ### Actors
 
@@ -212,11 +212,11 @@ Actions read `<target>.<verb>`.
 | `event.action` | Emitted when | Notable fields |
 |---|---|---|
 | `room.create` | A room is created | `entity.target` is the room |
-| `room.update` | A room is updated | `lasuite.details.updated_fields`, the changed ones among `access_level` and `configuration`, and `previous_access_level` |
+| `room.update` | A room is updated | `lasuite.details.updated_fields`, the changed ones among `access_level`, `configuration` and `encryption_mode`, `previous_access_level` and `previous_encryption_mode` |
 | `room.delete` | A room is soft-deleted, see [Room purge](room-purge.md), and its LiveKit room closed | `entity.target` is the room |
 | `room.retrieve` | A room is read | `entity.target` is the room |
 | `room.list` | Rooms are listed | `lasuite.details.total` |
-| `roomkit.join` | A meeting-room device dials in with a PIN code and the SIP module asks for its room, every attempt. An unknown PIN code is `denied`, `not_found` | `service.origin.name` `roomkit` once its token verifies. `entity.target` is the room once found. `lasuite.details.dispatch_rule_created`. The PIN code is never recorded |
+| `roomkit.join` | A meeting-room device dials in with a PIN code and the SIP module asks for its room, every attempt. An unknown PIN code is `denied`, `not_found`, and the PIN code of an encrypted room `denied`, `permission_denied` | `service.origin.name` `roomkit` once its token verifies. `entity.target` is the room once found. `lasuite.details.dispatch_rule_created`. The PIN code is never recorded |
 
 ### Recordings, transcripts and summaries
 

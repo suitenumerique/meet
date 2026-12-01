@@ -34,6 +34,44 @@ logger = logging.getLogger(__name__)
 DISPLAY_NAME_MAX_LENGTH = 255
 
 
+def ensure_encryption_is_enabled(encryption_mode):
+    """Reject an encryption mode when encryption is disabled on the server."""
+    if (
+        encryption_mode != models.EncryptionMode.NONE
+        and not settings.ENCRYPTION_ENABLED
+    ):
+        raise serializers.ValidationError(
+            _("Encryption is not enabled on this server.")
+        )
+
+
+def validate_room_encryption_mode(room, encryption_mode):
+    """Check that a room can take an encryption mode, unless it already has it.
+
+    The room is None when it is being created.
+    """
+    if room is not None and room.encryption_mode == encryption_mode:
+        return encryption_mode
+
+    ensure_encryption_is_enabled(encryption_mode)
+
+    if (
+        room is not None
+        and encryption_mode != models.EncryptionMode.NONE
+        and room.recordings.filter(
+            status__in=[
+                models.RecordingStatusChoices.INITIATED,
+                models.RecordingStatusChoices.ACTIVE,
+            ]
+        ).exists()
+    ):
+        raise serializers.ValidationError(
+            _("A room cannot be encrypted while it is being recorded.")
+        )
+
+    return encryption_mode
+
+
 class UserSerializer(serializers.ModelSerializer):
     """Serialize users."""
 
@@ -50,6 +88,7 @@ class UserSerializer(serializers.ModelSerializer):
             "language",
             "default_room_access_level",
             "default_room_configuration",
+            "default_room_encryption_mode",
         ]
         read_only_fields = ["id", "email", "full_name", "short_name"]
 
@@ -61,6 +100,12 @@ class UserSerializer(serializers.ModelSerializer):
             RoomConfiguration.model_validate(value)
         except PydanticValidationError as e:
             raise serializers.ValidationError(e.errors()) from e
+        return value
+
+    def validate_default_room_encryption_mode(self, value):
+        """Check that encryption is enabled, unless the user keeps their mode."""
+        if self.instance is None or self.instance.default_room_encryption_mode != value:
+            ensure_encryption_is_enabled(value)
         return value
 
 
@@ -159,7 +204,15 @@ class RoomSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = models.Room
-        fields = ["id", "name", "slug", "configuration", "access_level", "pin_code"]
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "configuration",
+            "access_level",
+            "pin_code",
+            "encryption_mode",
+        ]
         read_only_fields = ["id", "slug", "pin_code"]
 
     def validate_configuration(self, value):
@@ -171,6 +224,10 @@ class RoomSerializer(serializers.ModelSerializer):
         except PydanticValidationError as e:
             raise serializers.ValidationError(e.errors()) from e
         return value
+
+    def validate_encryption_mode(self, value):
+        """Check that the room can take this encryption mode."""
+        return validate_room_encryption_mode(self.instance, value)
 
     def to_representation(self, instance):
         """Add accesses only for administrator and owner users."""
@@ -196,6 +253,9 @@ class RoomSerializer(serializers.ModelSerializer):
                 many=True,
             )
             output["accesses"] = access_serializer.data
+
+        if not instance.is_sip_available:
+            output["pin_code"] = None
 
         if not LobbyService.can_bypass_lobby(
             room=instance, user=request.user, role=role

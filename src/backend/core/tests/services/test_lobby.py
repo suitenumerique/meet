@@ -254,6 +254,7 @@ def test_request_entry_public_room(
         configuration=room.configuration,
         participant_id=participant_id,
         role=None,
+        encryption_mode="none",
     )
 
 
@@ -295,6 +296,7 @@ def test_request_entry_trusted_room(
         configuration=room.configuration,
         participant_id=participant_id,
         role=None,
+        encryption_mode="none",
     )
 
 
@@ -401,6 +403,7 @@ def test_request_entry_accepted_participant(
         configuration=room.configuration,
         participant_id="test-participant-id",
         role=None,
+        encryption_mode="none",
     )
 
 
@@ -481,6 +484,7 @@ def test_request_entry_participant_with_role(
         configuration=room.configuration,
         participant_id="test-participant-id",
         role="administrator",
+        encryption_mode="none",
     )
 
 

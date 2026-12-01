@@ -333,3 +333,25 @@ def test_start_subtitle_malformed_header_is_rejected(
     }
 
     mock_livekit_client.agent_dispatch.create_dispatch.assert_not_called()
+
+
+def test_start_subtitle_encrypted_room(
+    settings, mock_livekit_client, mock_livekit_token, mock_room_id
+):
+    """An encrypted room cannot be subtitled, as its audio is unreadable to the agent."""
+
+    settings.ROOM_SUBTITLE_ENABLED = True
+
+    room = RoomFactory(id=mock_room_id, encryption_mode="basic")
+    client = APIClient()
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
+        {},
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Subtitles are not available for this room."}
+
+    mock_livekit_client.agent_dispatch.create_dispatch.assert_not_called()

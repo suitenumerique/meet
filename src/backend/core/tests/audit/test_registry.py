@@ -75,7 +75,12 @@ def test_override_registration_restores_the_previous_one():
 
 def test_project_declarations_are_discovered():
     """``core.auditing`` is imported when the audit app is ready."""
-    assert model_options(Room).fields == ("slug", "name", "access_level")
+    assert model_options(Room).fields == (
+        "slug",
+        "name",
+        "access_level",
+        "encryption_mode",
+    )
     assert model_options(Group).category == audit.EventCategory.IAM
     assert model_options(Application).entity_type == "application"
     assert model_options(ResourceAccess).user_target == "user"
