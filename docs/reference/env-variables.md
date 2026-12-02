@@ -255,6 +255,7 @@ See [Recording](../self-hosting/configuration/recording.md) for setup, and [Conf
 | `DRIVE_API_BASE_URL`{#DRIVE_API_BASE_URL} | For `drive` | -- | Base URL of Drive's external API: `https://drive.example.com/external_api/v1.0` |
 | `DRIVE_FRONTEND_BASE_URL`{#DRIVE_FRONTEND_BASE_URL} | For `drive` | -- | Base URL of Drive's interface, to link to the pushed file: `https://drive.example.com` |
 | `DRIVE_UPLOAD_STORAGE_NETLOC`{#DRIVE_UPLOAD_STORAGE_NETLOC} | No | -- | Development only: `host:port` to reach Drive's object storage at, when the domain Drive signs its upload URLs with only resolves from a browser |
+| `LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS`{#LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS} | No | `100` | Most emails a recording is shared with in one call to Drive's batch share. Drive refuses larger batches: keep it within Drive's `BATCH_SHARE_MAX_ROWS` |
 | `SCREEN_RECORDING_BASE_URL`{#SCREEN_RECORDING_BASE_URL} | No | -- | **Deprecated.** Use [`RECORDING_DOWNLOAD_BASE_URL`](#RECORDING_DOWNLOAD_BASE_URL) instead. Still accepted but logs a warning. |
 
 ### Transcription

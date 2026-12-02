@@ -12,7 +12,6 @@ from django.conf import settings
 
 import requests
 from requests_toolbelt import StreamingIterator
-from utils import normalize_email
 
 logger = logging.getLogger(__name__)
 
@@ -221,44 +220,15 @@ class LasuiteDriveClient:
 
         self._request("POST", f"/items/{item_id}/upload-ended/", json={})
 
-    def find_user_by_email(self, email: str) -> dict | None:
-        """Return the active Drive user with this exact email, if any.
+    def share_with_emails(self, item_id: str, emails: list[str], role: str) -> None:
+        """Give `role` on an item to these emails.
 
-        Drive's user search tolerates typos in emails: the returned emails are
-        compared with the expected one, ignoring case.
+        Lasuite Drive handles the notification of users. The batch is all or nothing,
+        of at most `LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS` emails.
         """
 
-        users = self._request("GET", "/users/", params={"q": email}) or []
-        expected = normalize_email(email)
-
-        return next(
-            (
-                user
-                for user in users
-                if (user.get("email") or "").casefold() == expected
-            ),
-            None,
+        self._request(
+            "POST",
+            f"/items/{item_id}/batch-share/",
+            json={"rows": [{"email": email, "role": role} for email in emails]},
         )
-
-    def share_with_email(self, item_id: str, email: str, role: str) -> None:
-        """Give `role` on an item to the Drive user with this email.
-
-        An existing user gets an access, an email with no Drive account yet gets
-        an invitation, turned into an access when they first log in. Drive emails
-        them in both cases.
-        """
-
-        user = self.find_user_by_email(email)
-
-        if user:
-            self._request(
-                "POST",
-                f"/items/{item_id}/accesses/",
-                json={"user_id": user["id"], "role": role},
-            )
-        else:
-            self._request(
-                "POST",
-                f"/items/{item_id}/invitations/",
-                json={"email": email, "role": role},
-            )

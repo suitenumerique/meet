@@ -1004,6 +1004,11 @@ class Base(Configuration):
     DRIVE_UPLOAD_STORAGE_NETLOC = values.Value(
         None, environ_name="DRIVE_UPLOAD_STORAGE_NETLOC", environ_prefix=None
     )
+    # Most emails shared with in one call to Drive's batch share, which refuses
+    # larger batches: keep it in sync with Drive's own BATCH_SHARE_MAX_ROWS.
+    LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS = StrictlyPositiveIntegerValue(
+        100, environ_name="LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS", environ_prefix=None
+    )
 
     # Recording encoding options for LiveKit Egress (video composite egress only).
     # These settings affect screen recordings handled by VideoCompositeEgressService;

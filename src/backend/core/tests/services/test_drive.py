@@ -249,53 +249,30 @@ def test_complete_upload(drive):
 
 
 @responses.activate
-def test_find_user_by_email_exact_match(drive):
-    """Drive's search tolerates typos: only the exact email, ignoring case, matches."""
-    responses.get(
-        f"{API}/users/",
-        match=[responses.matchers.query_param_matcher({"q": "Jane@Example.com"})],
-        json=[
-            {"id": "1", "email": "jane@exemple.com"},
-            {"id": "2", "email": "jane@example.com"},
-        ],
+def test_share_with_emails(drive):
+    """The emails are shared in a single batch."""
+    responses.post(
+        f"{API}/items/{ITEM_ID}/batch-share/",
+        json={"accesses_created": 1, "invitations_created": 1, "skipped": []},
     )
 
-    assert drive.find_user_by_email("Jane@Example.com")["id"] == "2"
+    drive.share_with_emails(ITEM_ID, ["jane@example.com", "john@example.com"], "owner")
 
-
-@responses.activate
-def test_find_user_by_email_typo_only(drive):
-    """An email only close to the expected one is not a match."""
-    responses.get(f"{API}/users/", json=[{"id": "1", "email": "jane@exemple.com"}])
-
-    assert drive.find_user_by_email("jane@example.com") is None
-
-
-@responses.activate
-def test_share_with_email_existing_user(drive):
-    """An existing Drive user gets an access."""
-    responses.get(
-        f"{API}/users/", json=[{"id": "user-id", "email": "jane@example.com"}]
-    )
-    responses.post(f"{API}/items/{ITEM_ID}/accesses/", status=201, json={})
-
-    drive.share_with_email(ITEM_ID, "jane@example.com", "owner")
-
-    assert json.loads(responses.calls[1].request.body) == {
-        "user_id": "user-id",
-        "role": "owner",
+    assert len(responses.calls) == 1
+    assert json.loads(responses.calls[0].request.body) == {
+        "rows": [
+            {"email": "jane@example.com", "role": "owner"},
+            {"email": "john@example.com", "role": "owner"},
+        ]
     }
 
 
 @responses.activate
-def test_share_with_email_unknown_user(drive):
-    """An email with no Drive account yet gets an invitation."""
-    responses.get(f"{API}/users/", json=[])
-    responses.post(f"{API}/items/{ITEM_ID}/invitations/", status=201, json={})
+def test_share_with_emails_failure(drive):
+    """A batch Drive refuses raises, with its status code."""
+    responses.post(f"{API}/items/{ITEM_ID}/batch-share/", status=403, json={})
 
-    drive.share_with_email(ITEM_ID, "jane@example.com", "owner")
+    with pytest.raises(DriveError) as excinfo:
+        drive.share_with_emails(ITEM_ID, ["jane@example.com"], "owner")
 
-    assert json.loads(responses.calls[1].request.body) == {
-        "email": "jane@example.com",
-        "role": "owner",
-    }
+    assert excinfo.value.status_code == 403

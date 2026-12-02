@@ -263,15 +263,14 @@ A failed push is tried again, up to [`RECORDING_DRIVE_PUSH_MAX_ATTEMPTS`](../../
     |---|---|---|
     | `items` | `list`, `create`, `children`, `upload_ended` | Required |
     | `items` | `destroy` | Optional: Meet moves the files whose upload failed to the user's trash. Without it, schedule Drive's `clean_pending_items` and `purge_deleted_items` commands |
-    | `item_access`, `item_invitation` | `create` | Sharing with the room's host and co-hosts. Without them, the file stays in the starter's Drive only |
-    | `users` | `list` | Same |
+    | `items` | `batch_share` | Sharing with the room's host and co-hosts |
 
 4. **In Meet**, set the Drive variables:
 
     ```dotenv title="env.d/common"
     RECORDING_STORAGE_METHOD=drive
     RECORDING_DRIVE_AUDIENCE=drive
-    RECORDING_DRIVE_SCOPE=drive:item:list drive:item:create drive:item:create-children drive:item:upload-ended drive:item:destroy drive:user:list drive:item-access:create drive:item-invitation:create
+    RECORDING_DRIVE_SCOPE=drive:item:list drive:item:create drive:item:create-children drive:item:upload-ended drive:item:destroy drive:item:batch-share
     DRIVE_API_BASE_URL=https://drive.example.com/external_api/v1.0
     DRIVE_FRONTEND_BASE_URL=https://drive.example.com
     MENSHEN_SERVER_URL=https://menshen.example.com

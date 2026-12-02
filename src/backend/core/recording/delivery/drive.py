@@ -178,18 +178,21 @@ def share(drive: LasuiteDriveClient, delivery: models.RecordingDelivery) -> list
     """Share the file with the recording owners, return the emails it failed for."""
 
     failures = []
+    recipients = get_share_recipients(delivery)
+    batch_size = settings.LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS
 
-    for email in get_share_recipients(delivery):
+    for start in range(0, len(recipients), batch_size):
+        batch = recipients[start : start + batch_size]
         try:
-            drive.share_with_email(str(delivery.drive_item_id), email, SHARE_ROLE)
+            drive.share_with_emails(str(delivery.drive_item_id), batch, SHARE_ROLE)
         except DriveError as exc:
             logger.warning(
                 "Could not share recording %s with %s in Drive: %s",
                 delivery.recording_id,
-                email,
+                ", ".join(batch),
                 exc,
             )
-            failures.append(email)
+            failures.extend(batch)
 
     return failures
 

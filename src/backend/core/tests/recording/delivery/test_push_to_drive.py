@@ -50,13 +50,6 @@ def mock_download_url():
         yield mocked
 
 
-@pytest.fixture(autouse=True)
-def mock_send_email():
-    """Catch the emails sent."""
-    with mock.patch("core.recording.delivery.drive.send_email") as mocked:
-        yield mocked
-
-
 @pytest.fixture
 def delivery():
     """A recording being pushed: its starter, a room administrator, a member."""
@@ -134,14 +127,13 @@ def mock_upload(folder_exists=False):
     responses.post(f"{API}/items/{FILE_ID}/upload-ended/", json={"id": FILE_ID})
 
 
-def mock_share(status=201):
-    """Mock sharing with the room administrator, a Drive user."""
-    responses.get(
-        f"{API}/users/",
-        match=[responses.matchers.query_param_matcher({"q": "admin@example.com"})],
-        json=[{"id": "drive-admin-id", "email": "admin@example.com"}],
+def mock_share(status=200):
+    """Mock sharing the file in Drive."""
+    responses.post(
+        f"{API}/items/{FILE_ID}/batch-share/",
+        status=status,
+        json={"accesses_created": 1, "invitations_created": 0, "skipped": []},
     )
-    responses.post(f"{API}/items/{FILE_ID}/accesses/", status=status, json={})
 
 
 def calls_to(method, url):
@@ -154,8 +146,8 @@ def calls_to(method, url):
 
 
 @responses.activate
-def test_push_to_drive_success(delivery, mock_send_email, audit_events):
-    """The recording is streamed to a new folder, shared, and the starter emailed."""
+def test_push_to_drive_success(delivery, audit_events):
+    """The recording is streamed to a new folder, then shared."""
     mock_upload()
     mock_share()
 
@@ -166,6 +158,7 @@ def test_push_to_drive_success(delivery, mock_send_email, audit_events):
     assert str(delivery.drive_item_id) == FILE_ID
     assert delivery.token is None
     assert delivery.error == ""
+    assert delivery.drive_url == f"{FRONTEND}/explorer/items/files/{FILE_ID}"
 
     [create_file] = calls_to("POST", f"{API}/items/{FOLDER_ID}/children/")
     body = json.loads(create_file.request.body)
@@ -181,20 +174,10 @@ def test_push_to_drive_success(delivery, mock_send_email, audit_events):
     assert upload.request.headers["Content-Length"] == "5"
 
     # Only the room administrator is shared with: not the starter, a member or a team
-    [share] = calls_to("POST", f"{API}/items/{FILE_ID}/accesses/")
+    [share] = calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
     assert json.loads(share.request.body) == {
-        "user_id": "drive-admin-id",
-        "role": "owner",
+        "rows": [{"email": "admin@example.com", "role": "owner"}],
     }
-
-    mock_send_email.delay.assert_called_once()
-    kwargs = mock_send_email.delay.call_args.kwargs
-    assert kwargs["template"] == "recording_saved_to_drive"
-    assert kwargs["recipients"] == ["starter@example.com"]
-    assert kwargs["language"] == "fr-fr"
-    assert kwargs["context"]["room_name"] == "Weekly"
-    assert kwargs["context"]["folder_name"] == "Visio-Recordings"
-    assert kwargs["context"]["link"] == f"{FRONTEND}/explorer/items/files/{FILE_ID}"
 
     [event] = find_events(audit_events, "recording.drive.push")
     assert event["lasuite"]["outcome"] == "success"
@@ -214,24 +197,72 @@ def test_push_to_drive_existing_folder(delivery):
 
 
 @responses.activate
-def test_push_to_drive_invites_unknown_email(delivery):
-    """An administrator with no Drive account yet is invited."""
+def test_push_to_drive_no_one_to_share_with(delivery):
+    """Without other owners, Drive is not asked to share."""
+    models.RecordingAccess.objects.filter(user__email="admin@example.com").delete()
     mock_upload()
-    responses.get(f"{API}/users/", json=[])
-    responses.post(f"{API}/items/{FILE_ID}/invitations/", status=201, json={})
 
     assert push_recording_to_drive(str(delivery.recording_id)) is True
 
-    [invitation] = calls_to("POST", f"{API}/items/{FILE_ID}/invitations/")
-    assert json.loads(invitation.request.body) == {
-        "email": "admin@example.com",
-        "role": "owner",
-    }
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert not calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
 
 
 @responses.activate
-def test_push_to_drive_share_failure(delivery, mock_send_email):
-    """A file that could not be shared with everyone stays uploaded, starter emailed."""
+def test_push_to_drive_already_shared(delivery):
+    """If Drive skips emails for a valid reason, they count as shared."""
+    mock_upload()
+    responses.post(
+        f"{API}/items/{FILE_ID}/batch-share/",
+        json={
+            "accesses_created": 0,
+            "invitations_created": 0,
+            "skipped": [{"email": "admin@example.com", "reason": "already_shared"}],
+        },
+    )
+
+    assert push_recording_to_drive(str(delivery.recording_id)) is True
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert delivery.error == ""
+
+
+@responses.activate
+def test_push_to_drive_share_in_batches(delivery, settings):
+    """Owners are shared with in batches Drive accepts, a failed one only fails its emails."""
+    settings.LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS = 2
+    emails = ["owner-1@example.com", "owner-2@example.com"]
+    for email in emails:
+        factories.UserRecordingAccessFactory(
+            recording=delivery.recording,
+            user__email=email,
+            role=models.RoleChoices.OWNER,
+        )
+    mock_upload()
+    mock_share()
+    mock_share(status=403)
+
+    assert push_recording_to_drive(str(delivery.recording_id)) is True
+
+    first, second = calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
+    assert [row["email"] for row in json.loads(first.request.body)["rows"]] == [
+        "admin@example.com",
+        "owner-1@example.com",
+    ]
+    assert [row["email"] for row in json.loads(second.request.body)["rows"]] == [
+        "owner-2@example.com",
+    ]
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.UPLOADED
+    assert delivery.error == "Could not share with: owner-2@example.com"
+
+
+@responses.activate
+def test_push_to_drive_share_failure(delivery):
+    """A file that could not be shared with everyone stays uploaded."""
     mock_upload()
     mock_share(status=403)
 
@@ -241,11 +272,10 @@ def test_push_to_drive_share_failure(delivery, mock_send_email):
     assert delivery.status == Status.UPLOADED
     assert delivery.error == "Could not share with: admin@example.com"
     assert delivery.token is None
-    mock_send_email.delay.assert_called_once()
 
 
 @responses.activate
-def test_push_to_drive_failure_retries(delivery, mock_send_email):
+def test_push_to_drive_failure_retries(delivery):
     """A failed push is tried again later, the incomplete file deleted."""
     mock_upload()
     responses.replace(responses.PUT, POLICY_URL, status=503)
@@ -262,12 +292,11 @@ def test_push_to_drive_failure_retries(delivery, mock_send_email):
     assert delivery.status == Status.PUSHING
     assert delivery.get_token() == EXCHANGED_TOKEN
     assert "503" in delivery.error
-    mock_send_email.delay.assert_not_called()
 
 
 @responses.activate
-def test_push_to_drive_failure_last_attempt(delivery, mock_send_email, audit_events):
-    """After the last attempt, the push fails, and nobody is emailed."""
+def test_push_to_drive_failure_last_attempt(delivery, audit_events):
+    """After the last attempt, the push fails."""
     mock_upload()
     responses.replace(responses.GET, S3_URL, status=503)
 
@@ -278,7 +307,6 @@ def test_push_to_drive_failure_last_attempt(delivery, mock_send_email, audit_eve
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert delivery.token is None
-    mock_send_email.delay.assert_not_called()
 
     [event] = find_events(audit_events, "recording.drive.push")
     assert event["lasuite"]["outcome"] == "failure"
@@ -286,8 +314,8 @@ def test_push_to_drive_failure_last_attempt(delivery, mock_send_email, audit_eve
 
 
 @responses.activate
-def test_push_to_drive_empty_recording(delivery, mock_send_email, audit_events):
-    """An empty recording is not sent to Drive, and nobody is emailed."""
+def test_push_to_drive_empty_recording(delivery, audit_events):
+    """An empty recording is not sent to Drive."""
     mock_upload()
     responses.replace(responses.GET, S3_URL, body=b"", headers={"Content-Length": "0"})
 
@@ -301,14 +329,13 @@ def test_push_to_drive_empty_recording(delivery, mock_send_email, audit_events):
     assert delivery.status == Status.FAILED
     assert "empty" in delivery.error
     assert delivery.token is None
-    mock_send_email.delay.assert_not_called()
 
     [event] = find_events(audit_events, "recording.drive.push")
     assert event["lasuite"]["outcome"] == "failure"
 
 
 @responses.activate
-def test_push_to_drive_unexpected_error(delivery, mock_send_email, audit_events):
+def test_push_to_drive_unexpected_error(delivery, audit_events):
     """An unexpected error fails the push at once and drops the token."""
     mock_upload()
     responses.replace(
@@ -324,14 +351,13 @@ def test_push_to_drive_unexpected_error(delivery, mock_send_email, audit_events)
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert delivery.token is None
-    mock_send_email.delay.assert_not_called()
 
     [event] = find_events(audit_events, "recording.drive.push")
     assert event["lasuite"]["outcome"] == "failure"
 
 
 @responses.activate
-def test_push_to_drive_unexpected_error_after_upload(delivery, mock_send_email):
+def test_push_to_drive_unexpected_error_after_upload(delivery):
     """A recording already in Drive stays uploaded when sharing it crashes."""
     mock_upload()
 
@@ -345,11 +371,10 @@ def test_push_to_drive_unexpected_error_after_upload(delivery, mock_send_email):
     assert str(delivery.drive_item_id) == FILE_ID
     assert delivery.token is None
     assert delivery.error == "boom"
-    mock_send_email.delay.assert_not_called()
 
 
 @responses.activate
-def test_push_to_drive_refused(delivery, mock_send_email, audit_events):
+def test_push_to_drive_refused(delivery, audit_events):
     """A refused token is audited as an authentication failure."""
     responses.get(f"{API}/items/", status=401)
 
@@ -360,7 +385,6 @@ def test_push_to_drive_refused(delivery, mock_send_email, audit_events):
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert "401" in delivery.error
-    mock_send_email.delay.assert_not_called()
 
     [event] = find_events(audit_events, "recording.drive.push")
     assert event["event"]["reason"] == "authentication_failed"
