@@ -226,7 +226,7 @@
     },
     "roomFull": {
       "heading": "Deze vergadering is vol",
-      "body": "De vergadering heeft het maximale aantal deelnemers bereikt. Probeer het later opnieuw."
+      "body": "De vergadering heeft het maximale aantal deelnemers bereikt. Ze is weer toegankelijk zodra iemand vertrekt."
     },
     "screenShare": {
       "title": "Kan uw scherm niet delen",

@@ -226,7 +226,7 @@
     },
     "roomFull": {
       "heading": "Cette réunion est complète",
-      "body": "La réunion a atteint son nombre maximum de participants. Réessayez plus tard."
+      "body": "La réunion a atteint son nombre maximum de participants. Elle sera de nouveau accessible dès qu'une personne la quittera."
     },
     "screenShare": {
       "title": "Impossible de partager votre écran",

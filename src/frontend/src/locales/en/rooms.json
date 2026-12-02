@@ -226,7 +226,7 @@
     },
     "roomFull": {
       "heading": "This meeting is full",
-      "body": "The meeting has reached its maximum number of participants. Try again later."
+      "body": "The meeting has reached its maximum number of participants. It will be accessible again once someone leaves."
     },
     "screenShare": {
       "title": "Unable to share your screen",

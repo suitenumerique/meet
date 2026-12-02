@@ -226,7 +226,7 @@
     },
     "roomFull": {
       "heading": "Dieses Meeting ist voll",
-      "body": "Das Meeting hat die maximale Anzahl an Teilnehmenden erreicht. Versuche es später erneut."
+      "body": "Das Meeting hat die maximale Anzahl an Teilnehmenden erreicht. Es ist wieder zugänglich, sobald jemand es verlässt."
     },
     "screenShare": {
       "title": "Bildschirmfreigabe nicht möglich",
