@@ -20,6 +20,7 @@ and this project adheres to
 - 🔒️(frontend) upgrade busybox to 1.37.0-r32 to fix CVE-2026-140044
 - ♿️(frontend) keep focus on the speaker test button while it plays
 - ♿️(frontend) turn the speaker test button into a toggle that stops the test
+- 🔒️(backend) upgrade django to 5.2.20 to fix security issues
 
 ## [1.39.0] - 2026-11-29
 
