@@ -16,7 +16,7 @@ import requests
 from celery.exceptions import OperationalError as CeleryOperationalError
 
 from core import audit, auditing, models, utils
-from core.services.drive import API_TIMEOUT, DriveClient, DriveError
+from core.services.drive import API_TIMEOUT, DriveError, LasuiteDriveClient
 from core.tasks.mail import send_email
 
 logger = logging.getLogger(__name__)
@@ -86,14 +86,16 @@ def build_filename(recording: models.Recording, user) -> str:
     return f"{recording.room.slug}-{created_at:%Y-%m-%d-%H-%M}.{recording.extension}"
 
 
-def get_or_create_folder(drive: DriveClient) -> dict:
+def get_or_create_folder(drive: LasuiteDriveClient) -> dict:
     """Return the user's recordings folder, at the root of their Drive."""
 
     name = settings.RECORDING_DRIVE_FOLDER_NAME
     return drive.find_root_folder(name) or drive.create_folder(name)
 
 
-def upload(drive: DriveClient, recording: models.Recording, filename, parent_id) -> str:
+def upload(
+    drive: LasuiteDriveClient, recording: models.Recording, filename, parent_id
+) -> str:
     """Stream the recording from the object storage to a new file, return its ID.
 
     The recording is never held as a whole in memory or on disk. A file left
@@ -175,7 +177,7 @@ def get_share_recipients(delivery: models.RecordingDelivery) -> list[str]:
     return [access.user.email for access in accesses if access.user.email]
 
 
-def share(drive: DriveClient, delivery: models.RecordingDelivery) -> list[str]:
+def share(drive: LasuiteDriveClient, delivery: models.RecordingDelivery) -> list[str]:
     """Share the file with the recording owners, return the emails it failed for."""
 
     failures = []
@@ -243,7 +245,7 @@ def push(delivery: models.RecordingDelivery) -> None:
 
     recording = delivery.recording
 
-    with DriveClient(token) as drive:
+    with LasuiteDriveClient(token) as drive:
         folder = get_or_create_folder(drive)
         delivery.drive_item_id = upload(
             drive, recording, build_filename(recording, delivery.user), folder["id"]

@@ -42,7 +42,7 @@ class DriveError(Exception):
         return cls(f"{message} ({status_code})", status_code=status_code)
 
 
-class DriveClient:
+class LasuiteDriveClient:
     """Access Drive's external API on behalf of a user.
 
     The client is bound to a single user token: every call is performed as that

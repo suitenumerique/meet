@@ -9,7 +9,7 @@ import pytest
 import requests
 import responses
 
-from core.services.drive import DriveClient, DriveError
+from core.services.drive import DriveError, LasuiteDriveClient
 
 API = "https://drive.example.com/external_api/v1.0"
 ITEM_ID = "6f0b2b43-bf2b-4c4f-9a35-7f34f3c1d0a1"
@@ -25,7 +25,7 @@ def drive_settings(settings):
 @pytest.fixture
 def drive():
     """Return a client calling Drive with a user token."""
-    with DriveClient("user-token") as client:
+    with LasuiteDriveClient("user-token") as client:
         yield client
 
 
@@ -45,13 +45,13 @@ def test_drive_client_requires_configuration(settings):
     settings.DRIVE_API_BASE_URL = None
 
     with pytest.raises(DriveError, match="DRIVE_API_BASE_URL"):
-        DriveClient("user-token")
+        LasuiteDriveClient("user-token")
 
 
 def test_drive_client_requires_token():
     """Drive is always called on behalf of a user."""
     with pytest.raises(DriveError, match="token"):
-        DriveClient("")
+        LasuiteDriveClient("")
 
 
 @pytest.mark.parametrize("status_code", [401, 403, 429, 500])
