@@ -1297,3 +1297,30 @@ def test_clear_participants_by_livekit_identity_no_match(lobby_service):
 
     assert lobby_service._get_participant(room_id, entry.id) == entry
     assert lobby_service._index_members(room_id) == frozenset([entry.id])
+
+
+def test_clear_participants_by_livekit_identity_without_room_index(lobby_service):
+    """An anonymous admission is revoked even if the room index was lost."""
+    room_id = uuid.uuid4()
+    anonymous = _accept_entry(lobby_service, room_id, AnonymousUser())
+    lobby_service._redis().delete(lobby_service._get_index_key(room_id))
+
+    lobby_service.clear_participants_by_livekit_identity(room_id, anonymous.id)
+
+    assert lobby_service._get_participant(room_id, anonymous.id) is None
+
+
+def test_clear_participants_by_livekit_identity_skips_corrupted_entry(
+    lobby_service,
+):
+    """A corrupted entry in the room index does not prevent revocation."""
+    room_id = uuid.uuid4()
+    user = UserFactory()
+    cache.set(lobby_service._get_cache_key(room_id, "corrupted"), {"id": "corrupted"})
+    lobby_service._index_add(room_id, "corrupted")
+    entry = _accept_entry(lobby_service, room_id, user)
+
+    lobby_service.clear_participants_by_livekit_identity(room_id, str(user.sub))
+
+    assert lobby_service._get_participant(room_id, entry.id) is None
+    assert entry.id not in lobby_service._index_members(room_id)

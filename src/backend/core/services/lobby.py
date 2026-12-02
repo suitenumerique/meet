@@ -432,7 +432,14 @@ class LobbyService:
     def clear_participants_by_livekit_identity(
         self, room_id: UUID, livekit_identity: str
     ) -> None:
-        """Clear every lobby entry whose token is issued under a LiveKit identity."""
+        """Clear every lobby entry whose token is issued under a LiveKit identity.
+
+        The entry keyed by the identity itself is cleared without going through
+        the room index, so an anonymous participant's admission is revoked even
+        if the index was lost.
+        """
+        self.clear_participant_cache(room_id, livekit_identity)
+
         member_ids = self._index_members(room_id)
         if not member_ids:
             return
@@ -443,12 +450,18 @@ class LobbyService:
         }
         data = cache.get_many(list(keys_by_id.values()))
 
-        matched_ids = [
-            participant_id
-            for participant_id, cache_key in keys_by_id.items()
-            if (data.get(cache_key) or {}).get("livekit_identity", participant_id)
-            == livekit_identity
-        ]
+        matched_ids = []
+        for participant_id, cache_key in keys_by_id.items():
+            raw_participant = data.get(cache_key)
+            if raw_participant is None:
+                continue
+            try:
+                participant = LobbyParticipant.from_dict(raw_participant)
+            except LobbyParticipantParsingError:
+                continue
+            if participant.livekit_identity == livekit_identity:
+                matched_ids.append(participant_id)
+
         if not matched_ids:
             return
 
