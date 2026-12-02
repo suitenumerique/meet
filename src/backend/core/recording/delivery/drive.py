@@ -10,14 +10,11 @@ import logging
 import time
 
 from django.conf import settings
-from django.utils.translation import get_language, gettext_noop
 
 import requests
-from celery.exceptions import OperationalError as CeleryOperationalError
 
 from core import audit, auditing, models, utils
 from core.services.drive import API_TIMEOUT, DriveError, LasuiteDriveClient
-from core.tasks.mail import send_email
 
 logger = logging.getLogger(__name__)
 
@@ -197,37 +194,6 @@ def share(drive: LasuiteDriveClient, delivery: models.RecordingDelivery) -> list
     return failures
 
 
-def notify_starter(delivery: models.RecordingDelivery) -> None:
-    """Email the user who started the recording a link to the file in Drive."""
-
-    user = delivery.user
-    if user is None or not user.email:
-        logger.warning("No one to tell recording %s is in Drive", delivery.recording_id)
-        return
-
-    recording = delivery.recording
-    local_created_at = recording.created_at.astimezone(user.timezone)
-
-    try:
-        send_email.delay(
-            template="recording_saved_to_drive",
-            subject=gettext_noop("Your recording is in your Drive"),
-            recipients=[user.email],
-            language=user.language or get_language(),
-            context={
-                "room_name": recording.room.name,
-                "recording_date": local_created_at.strftime("%Y-%m-%d"),
-                "recording_time": local_created_at.strftime("%H:%M"),
-                "folder_name": settings.RECORDING_DRIVE_FOLDER_NAME,
-                "link": delivery.drive_url,
-            },
-        )
-    except (OSError, CeleryOperationalError):
-        logger.exception(
-            "Could not email the starter of recording %s", delivery.recording_id
-        )
-
-
 def push(delivery: models.RecordingDelivery) -> None:
     """Push the recording to Drive, share it, then email the starter.
 
@@ -273,4 +239,3 @@ def push(delivery: models.RecordingDelivery) -> None:
         drive_item_id=str(delivery.drive_item_id),
         share_failures=len(share_failures) or None,
     )
-    notify_starter(delivery)
