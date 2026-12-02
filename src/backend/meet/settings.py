@@ -990,7 +990,7 @@ class Base(Configuration):
         environ_name="RECORDING_DRIVE_SIGNED_URL_EXPIRY_SECONDS",
         environ_prefix=None,
     )
-    # Base URL of Drive's external API, e.g. https://fichiers.numerique.gouv.fr/external_api/v1.0
+    # Base URL of Drive's external API
     DRIVE_API_BASE_URL = values.Value(
         None, environ_name="DRIVE_API_BASE_URL", environ_prefix=None
     )
