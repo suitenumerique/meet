@@ -12,6 +12,7 @@ from django.conf import settings
 
 import requests
 from requests_toolbelt import StreamingIterator
+from utils import normalize_email
 
 logger = logging.getLogger(__name__)
 
@@ -228,7 +229,7 @@ class LasuiteDriveClient:
         """
 
         users = self._request("GET", "/users/", params={"q": email}) or []
-        expected = email.casefold()
+        expected = normalize_email(email)
 
         return next(
             (
