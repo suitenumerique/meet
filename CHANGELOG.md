@@ -21,6 +21,7 @@ and this project adheres to
 - ♿️(frontend) keep focus on the speaker test button while it plays
 - ♿️(frontend) turn the speaker test button into a toggle that stops the test
 - 🔒️(backend) upgrade django to 5.2.20 to fix security issues
+- ⬆️(frontend) bump livekit-client to 2.26.0
 
 ## [1.39.0] - 2026-11-29
 
