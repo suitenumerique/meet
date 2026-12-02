@@ -61,7 +61,10 @@ RUN npx webpack --mode production
 FROM nginx/nginx-unprivileged:1.31.9-alpine3.24 AS frontend-production
 
 USER root
-RUN apk add --no-cache --upgrade 'libxml2>=2.13.9-r3' && \
+RUN apk add --no-cache --upgrade 'libxml2>=2.13.9-r3' \
+    'busybox>=1.37.0-r32' \
+    'busybox-binsh>=1.37.0-r32' \
+    'ssl_client>=1.37.0-r32' && \
     apk del curl && \
     rm -f /usr/share/nginx/html/50x.html
 USER nginx

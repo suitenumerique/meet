@@ -17,6 +17,7 @@ and this project adheres to
 - 🐛(frontend) collect metadata for transcribed screen recordings
 - 🐛(summary) clean up interrupted recording downloads
 - 🐛(frontend) ignore notifications from people not allowed to send them
+- 🔒️(frontend) upgrade busybox to 1.37.0-r32 to fix CVE-2026-140044
 
 ## [1.39.0] - 2026-11-29
 
