@@ -1,4 +1,4 @@
-import { Button } from '@/primitives'
+import { ToggleButton } from '@/primitives'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMediaDeviceSelect } from '@livekit/components-react'
@@ -34,29 +34,34 @@ export const SoundTester = () => {
 
   return (
     <>
-      <Button
+      <ToggleButton
         variant="secondaryText"
-        onPress={async () => {
-          if (isPlaying) return
+        isSelected={isPlaying}
+        onChange={async (shouldPlay) => {
+          const audio = audioRef.current
+          if (!shouldPlay) {
+            if (audio) {
+              audio.pause()
+              audio.currentTime = 0
+            }
+            setIsPlaying(false)
+            return
+          }
           try {
-            await audioRef?.current?.play()
+            await audio?.play()
             setIsPlaying(true)
           } catch {
             setIsPlaying(false)
           }
         }}
         size="sm"
-        // Not `isDisabled`: a natively disabled button drops keyboard focus,
-        // which then restarts from the browser chrome (RGAA 12.8).
-        aria-disabled={isPlaying}
         fullWidth
         style={{
           color: isPlaying ? 'var(--colors-primary)' : undefined,
-          cursor: isPlaying ? 'default' : undefined,
         }}
       >
         {isPlaying ? t('audio.speakers.ongoingTest') : t('audio.speakers.test')}
-      </Button>
+      </ToggleButton>
       {/* eslint-disable jsx-a11y/media-has-caption */}
       <audio
         ref={audioRef}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RiVolumeUpLine } from '@remixicon/react'
 import { styled } from '@/styled-system/jsx'
-import { Button } from '@/primitives'
+import { ToggleButton } from '@/primitives'
 import { canTestAudioOutput } from '@/features/rooms/utils/canTestAudioOutput'
 import { resolveAudioOutputDeviceId } from '@/features/rooms/utils/resolveAudioOutputDeviceId'
 import upriseSoundSrc from '@/assets/sounds/uprise.mp3'
@@ -100,17 +100,18 @@ export const OutputSoundTester = ({
 
   return (
     <StyledContainer theme={variant}>
-      <Button
+      <ToggleButton
         variant={BUTTON_VARIANT[variant]}
         size="sm"
         fullWidth
-        // Not `isDisabled`: a natively disabled button drops keyboard focus,
-        // which then restarts from the browser chrome (RGAA 12.8).
-        aria-disabled={isPlaying}
-        style={isPlaying ? { cursor: 'default' } : undefined}
-        onPress={async () => {
+        isSelected={isPlaying}
+        onChange={async (shouldPlay) => {
+          if (!shouldPlay) {
+            stopPlayback()
+            return
+          }
           const audio = audioRef.current
-          if (!audio || isPlaying) return
+          if (!audio) return
           try {
             // Confirm routing before starting: a no-op when already routed,
             // but rejects on a stale device id, so the test never plays
@@ -129,7 +130,7 @@ export const OutputSoundTester = ({
           <RiVolumeUpLine size={18} aria-hidden />
           {isPlaying ? t('audiooutput.testing') : t('audiooutput.test')}
         </StyledButtonContent>
-      </Button>
+      </ToggleButton>
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio
         ref={audioRef}
