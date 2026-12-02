@@ -25,6 +25,7 @@ from core.factories import (
     UserFactory,
     UserResourceAccessFactory,
 )
+from core.models import RoomAccessLevel
 from core.services.lobby import LobbyParticipant, LobbyParticipantStatus, LobbyService
 from core.tests.utils import generate_user_access_token
 
@@ -908,6 +909,52 @@ def test_remove_participant_success_lobby_cache(mock_livekit_client):
     # Verify lobby cache was cleared - participant should no longer exist
     participant = LobbyService()._get_participant(room.id, participant_identity)
     assert participant is None
+
+
+def test_remove_authenticated_participant_revokes_lobby_admission(
+    mock_livekit_client,
+):
+    """Removing an authenticated participant revokes their lobby admission.
+
+    Authenticated users join LiveKit under their `sub`, while their lobby entry
+    is keyed by a random participant id. Without finding the entry through the
+    identity it is bound to, the removed user could rejoin without approval.
+    """
+    client = APIClient()
+    room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
+    host = UserFactory()
+    UserResourceAccessFactory(
+        resource=room, user=host, role=random.choice(["administrator", "owner"])
+    )
+    client.force_authenticate(user=host)
+
+    removed_user = UserFactory()
+    lobby = LobbyService()
+    with mock.patch.object(utils, "notify_participants"):
+        entry, _ = lobby.request_entry(room, removed_user, "Jane Doe")
+    lobby.handle_participant_entry(room.id, entry.id, allow_entry=True)
+    assert (
+        lobby._get_participant(room.id, entry.id).status
+        == LobbyParticipantStatus.ACCEPTED
+    )
+
+    url = reverse("rooms-remove-participant", kwargs={"pk": room.id})
+    response = client.post(
+        url, {"participant_identity": str(removed_user.sub)}, format="json"
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    mock_livekit_client.room.remove_participant.assert_called_once()
+    assert lobby._get_participant(room.id, entry.id) is None
+
+    # Echoing the old participant id now starts a request awaiting approval
+    with mock.patch.object(utils, "notify_participants"):
+        participant, livekit_config = lobby.request_entry(
+            room, removed_user, "Jane Doe", participant_id=entry.id
+        )
+    assert participant.id != entry.id
+    assert participant.status == LobbyParticipantStatus.WAITING
+    assert livekit_config is None
 
 
 def test_remove_participant_success(mock_livekit_client):

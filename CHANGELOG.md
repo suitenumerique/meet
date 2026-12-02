@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🔒️(backend) revoke lobby admission of removed authenticated participants
+
 ## [1.39.0] - 2026-11-29
 
 ### Added

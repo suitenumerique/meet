@@ -146,6 +146,29 @@ def test_lobby_participant_from_dict_invalid_status():
         LobbyParticipant.from_dict(invalid_data)
 
 
+def test_lobby_participant_livekit_identity_is_cached_but_not_public():
+    """The LiveKit identity (a user's `sub`) is cached but never exposed."""
+    participant = LobbyParticipant(
+        status=LobbyParticipantStatus.WAITING,
+        username="test-username",
+        id="test-participant-id",
+        color="#123456",
+        entered_at="2025-01-01T10:00:00+00:00",
+        livekit_identity="user-sub",
+    )
+
+    assert "livekit_identity" not in participant.to_dict()
+    assert participant.to_cache_dict()["livekit_identity"] == "user-sub"
+    assert LobbyParticipant.from_dict(participant.to_cache_dict()) == participant
+
+
+def test_lobby_participant_from_dict_without_livekit_identity(participant_dict):
+    """Entries cached before `livekit_identity` existed default to the participant id."""
+    participant = LobbyParticipant.from_dict(participant_dict)
+
+    assert participant.livekit_identity == "test-participant-id"
+
+
 def test_get_cache_key(lobby_service, participant_id):
     """Test cache key generation."""
     room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
@@ -276,6 +299,7 @@ def test_request_entry_trusted_room(
             "status": "waiting",
             "color": "#123456",
             "entered_at": "2025-01-01T10:00:00+00:00",
+            "livekit_identity": str(user.sub),
         },
     )
 
@@ -332,7 +356,7 @@ def test_request_entry_new_participant(
     # The provided identifier was looked up, found unknown, and replaced
     # by a freshly minted participant
     lobby_service._get_participant.assert_called_once_with(room.id, forged_id)
-    mock_create.assert_called_once_with(username)
+    mock_create.assert_called_once_with(username, user)
     mock_notify.assert_called_once_with(str(room.id))
 
 
@@ -462,6 +486,7 @@ def test_request_entry_participant_with_role(
             "status": "accepted",
             "color": "#123456",
             "entered_at": "2025-01-01T10:00:00+00:00",
+            "livekit_identity": str(user.sub),
         },
     )
 
@@ -515,7 +540,7 @@ def test_create_participant_not_persisted_until_saved(
     lobby_service._get_cache_key = mock.Mock(return_value="mocked_cache_key")
 
     room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
-    participant = lobby_service._create_participant(username)
+    participant = lobby_service._create_participant(username, AnonymousUser())
 
     # The identifier is minted server-side
     uuid.UUID(participant.id)
@@ -524,6 +549,8 @@ def test_create_participant_not_persisted_until_saved(
     assert participant.username == username
     assert participant.color == "#123456"
     assert participant.entered_at == "2025-01-01T10:00:00+00:00"
+    # Anonymous participants join LiveKit under their participant id
+    assert participant.livekit_identity == participant.id
 
     mock_cache.set.assert_not_called()
     mock_index_add.assert_not_called()
@@ -533,7 +560,7 @@ def test_create_participant_not_persisted_until_saved(
 
     mock_cache.set.assert_called_once_with(
         "mocked_cache_key",
-        participant.to_dict(),
+        participant.to_cache_dict(),
         timeout=django_settings.LOBBY_WAITING_TIMEOUT,
     )
     mock_index_add.assert_called_once_with(room.id, participant.id)
@@ -868,6 +895,7 @@ def test_update_participant_status_success(mock_cache, lobby_service, participan
         "id": participant_id,
         "color": "#123456",
         "entered_at": "2025-01-01T10:00:00+00:00",
+        "livekit_identity": participant_id,
     }
     mock_cache.set.assert_called_once_with(
         "mocked_cache_key", expected_data, timeout=60
@@ -1005,7 +1033,7 @@ def test_enter_registers_participant_in_room_index(
     """Entering the lobby must index the participant id for the room."""
     room_id = uuid.uuid4()
 
-    participant = lobby_service._create_participant(username)
+    participant = lobby_service._create_participant(username, AnonymousUser())
     lobby_service._save_participant(room_id, participant)
 
     assert lobby_service._index_members(room_id) == frozenset([participant.id])
@@ -1124,3 +1152,148 @@ def test_bypass_clears_lobby_admission_before_room_becomes_restricted(
         assert cached is not None
         assert cached.status == LobbyParticipantStatus.WAITING
         assert waiting.id in lobby_service._index_members(room.id)
+
+
+def _accept_entry(lobby_service, room_id, user, username="Guest"):
+    """Create, save and accept a lobby entry for `user`, as the real flow does."""
+    participant = lobby_service._create_participant(username, user)
+    lobby_service._save_participant(room_id, participant)
+    return lobby_service.handle_participant_entry(
+        room_id, participant.id, allow_entry=True
+    )
+
+
+def test_create_participant_binds_authenticated_user_sub(lobby_service, username):
+    """Authenticated users join LiveKit under their `sub`, not their participant id."""
+    user = UserFactory()
+
+    participant = lobby_service._create_participant(username, user)
+
+    assert participant.livekit_identity == str(user.sub)
+    assert participant.id != str(user.sub)
+
+
+@pytest.mark.parametrize("presenter", ["another_user", "anonymous"])
+@mock.patch("core.services.lobby.LobbyService._notify_entry_request")
+@mock.patch("core.utils.generate_livekit_config")
+def test_request_entry_ignores_entry_bound_to_another_identity(
+    mock_generate_config, mock_notify, lobby_service, presenter
+):
+    """An admission is bound to the LiveKit identity it was granted to.
+
+    Presenting someone else's participant id, even an accepted one, starts a
+    fresh request instead of joining under the other person's admission.
+    """
+    room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
+    admitted = _accept_entry(lobby_service, room.id, UserFactory())
+    user = UserFactory() if presenter == "another_user" else AnonymousUser()
+
+    participant, livekit_config = lobby_service.request_entry(
+        room, user, "Guest", participant_id=admitted.id
+    )
+
+    assert participant.id != admitted.id
+    assert participant.status == LobbyParticipantStatus.WAITING
+    assert livekit_config is None
+    mock_generate_config.assert_not_called()
+    mock_notify.assert_called_once_with(str(room.id))
+    # The other person's admission is left untouched
+    assert lobby_service._get_participant(room.id, admitted.id) == admitted
+
+
+@mock.patch("core.services.lobby.LobbyService._notify_entry_request")
+@mock.patch("core.utils.generate_livekit_config")
+def test_request_entry_ignores_legacy_entry_of_authenticated_user(
+    mock_generate_config, mock_notify, lobby_service, participant_id
+):
+    """Entries cached before `livekit_identity` existed are assumed anonymous.
+
+    An authenticated user presenting one starts a fresh request, so every
+    admission they can use is bound to their `sub` and revocable by it.
+    """
+    room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
+    user = UserFactory()
+    cache.set(
+        lobby_service._get_cache_key(room.id, participant_id),
+        {
+            "id": participant_id,
+            "username": "Guest",
+            "status": "accepted",
+            "color": "#123456",
+            "entered_at": "2025-01-01T10:00:00+00:00",
+        },
+    )
+
+    participant, livekit_config = lobby_service.request_entry(
+        room, user, "Guest", participant_id=participant_id
+    )
+
+    assert participant.id != participant_id
+    assert participant.status == LobbyParticipantStatus.WAITING
+    assert participant.livekit_identity == str(user.sub)
+    assert livekit_config is None
+    mock_generate_config.assert_not_called()
+
+
+def test_clear_participants_by_livekit_identity_authenticated_user(lobby_service):
+    """Every entry bound to a user's `sub` is revoked, whatever its participant id.
+
+    Regression test: removal used to clear the entry keyed by the LiveKit
+    identity, which only matches anonymous users. An authenticated user's
+    entry, keyed by a random participant id, survived and kept its admission.
+    """
+    room_id = uuid.uuid4()
+    user = UserFactory()
+
+    # One entry per device, each with its own participant id
+    laptop = _accept_entry(lobby_service, room_id, user)
+    phone = _accept_entry(lobby_service, room_id, user)
+    other_user = _accept_entry(lobby_service, room_id, UserFactory())
+    anonymous = _accept_entry(lobby_service, room_id, AnonymousUser())
+
+    lobby_service.clear_participants_by_livekit_identity(room_id, str(user.sub))
+
+    assert lobby_service._get_participant(room_id, laptop.id) is None
+    assert lobby_service._get_participant(room_id, phone.id) is None
+    assert lobby_service._get_participant(room_id, other_user.id) == other_user
+    assert lobby_service._get_participant(room_id, anonymous.id) == anonymous
+    assert lobby_service._index_members(room_id) == frozenset(
+        [other_user.id, anonymous.id]
+    )
+
+
+def test_clear_participants_by_livekit_identity_legacy_entry(
+    lobby_service, participant_id
+):
+    """Entries cached before `livekit_identity` existed match on their participant id."""
+    room_id = uuid.uuid4()
+    cache.set(
+        lobby_service._get_cache_key(room_id, participant_id),
+        {
+            "id": participant_id,
+            "username": "Guest",
+            "status": "accepted",
+            "color": "#123456",
+            "entered_at": "2025-01-01T10:00:00+00:00",
+        },
+    )
+    lobby_service._index_add(room_id, participant_id)
+
+    lobby_service.clear_participants_by_livekit_identity(room_id, participant_id)
+
+    assert lobby_service._get_participant(room_id, participant_id) is None
+    assert lobby_service._index_members(room_id) == frozenset()
+
+
+def test_clear_participants_by_livekit_identity_no_match(lobby_service):
+    """Nothing is cleared when no entry is bound to the identity."""
+    room_id = uuid.uuid4()
+
+    # Empty room
+    lobby_service.clear_participants_by_livekit_identity(room_id, "unknown")
+
+    entry = _accept_entry(lobby_service, room_id, UserFactory())
+    lobby_service.clear_participants_by_livekit_identity(room_id, "unknown")
+
+    assert lobby_service._get_participant(room_id, entry.id) == entry
+    assert lobby_service._index_members(room_id) == frozenset([entry.id])
