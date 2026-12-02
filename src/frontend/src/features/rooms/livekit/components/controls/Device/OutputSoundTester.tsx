@@ -104,10 +104,13 @@ export const OutputSoundTester = ({
         variant={BUTTON_VARIANT[variant]}
         size="sm"
         fullWidth
-        isDisabled={isPlaying}
+        // Not `isDisabled`: a natively disabled button drops keyboard focus,
+        // which then restarts from the browser chrome (RGAA 12.8).
+        aria-disabled={isPlaying}
+        style={isPlaying ? { cursor: 'default' } : undefined}
         onPress={async () => {
           const audio = audioRef.current
-          if (!audio) return
+          if (!audio || isPlaying) return
           try {
             // Confirm routing before starting: a no-op when already routed,
             // but rejects on a stale device id, so the test never plays

@@ -37,6 +37,7 @@ export const SoundTester = () => {
       <Button
         variant="secondaryText"
         onPress={async () => {
+          if (isPlaying) return
           try {
             await audioRef?.current?.play()
             setIsPlaying(true)
@@ -45,10 +46,13 @@ export const SoundTester = () => {
           }
         }}
         size="sm"
-        isDisabled={isPlaying}
+        // Not `isDisabled`: a natively disabled button drops keyboard focus,
+        // which then restarts from the browser chrome (RGAA 12.8).
+        aria-disabled={isPlaying}
         fullWidth
         style={{
           color: isPlaying ? 'var(--colors-primary)' : undefined,
+          cursor: isPlaying ? 'default' : undefined,
         }}
       >
         {isPlaying ? t('audio.speakers.ongoingTest') : t('audio.speakers.test')}

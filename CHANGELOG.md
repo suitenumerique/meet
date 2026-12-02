@@ -18,6 +18,7 @@ and this project adheres to
 - 🐛(summary) clean up interrupted recording downloads
 - 🐛(frontend) ignore notifications from people not allowed to send them
 - 🔒️(frontend) upgrade busybox to 1.37.0-r32 to fix CVE-2026-140044
+- ♿️(frontend) keep focus on the speaker test button while it plays
 
 ## [1.39.0] - 2026-11-29
 
