@@ -119,6 +119,16 @@ docker build \
   -t my-org/meet-frontend:latest .
 ```
 
+## Default language
+
+The interface follows the visitor's browser language when it is one of the supported languages, and falls back to the [`DJANGO_LANGUAGE_CODE`](../../reference/env-variables.md#DJANGO_LANGUAGE_CODE) environment variable otherwise:
+
+```bash
+DJANGO_LANGUAGE_CODE=en-us
+```
+
+Only the language part of the value is used (`en-us` → `en`); an unsupported value falls back to French. Users keep control: an explicit language choice in the settings, or a supported browser language, always wins over the configured default.
+
 ## Footer
 
 The only footer is the French government one, shown with [`FRONTEND_USE_FRENCH_GOV_FOOTER`](../../reference/env-variables.md#FRONTEND_USE_FRENCH_GOV_FOOTER)`=True`.
