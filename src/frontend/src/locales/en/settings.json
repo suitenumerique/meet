@@ -124,7 +124,6 @@
     "heading": "Language",
     "label": "Language"
   },
-  "settingsButtonLabel": "Settings",
   "accessibility": {
     "announceReactions": {
       "label": "Announce reactions aloud"

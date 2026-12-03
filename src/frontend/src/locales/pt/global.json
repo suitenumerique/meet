@@ -26,6 +26,7 @@
     "body": "Verifique se você digitou corretamente o código da reunião na URL. Exemplo:"
   },
   "selected": "selecionado",
+  "settingsButtonLabel": "Configurações",
   "submit": "OK",
   "support": {
     "buttonLabel": "Contatar suporte",

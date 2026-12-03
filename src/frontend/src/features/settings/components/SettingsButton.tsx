@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { DialogTrigger } from 'react-aria-components'
 import { RiSettings3Line } from '@remixicon/react'
@@ -10,8 +11,13 @@ const SettingsDialog = lazy(() =>
   loadSettingsDialog().then((m) => ({ default: m.SettingsDialog }))
 )
 
+const preloadSettingsDialog = () => {
+  void loadSettingsDialog()
+  void i18n.loadNamespaces('settings')
+}
+
 export const SettingsButton = () => {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation()
   const [hasOpened, setHasOpened] = useState(false)
   const [isOpen, setIsOpen] = useState(false)
   return (
@@ -27,8 +33,8 @@ export const SettingsButton = () => {
         variant="secondaryText"
         aria-label={t('settingsButtonLabel')}
         tooltip={t('settingsButtonLabel')}
-        onHoverStart={() => void loadSettingsDialog()}
-        onFocus={() => void loadSettingsDialog()}
+        onHoverStart={preloadSettingsDialog}
+        onFocus={preloadSettingsDialog}
       >
         <RiSettings3Line />
       </Button>

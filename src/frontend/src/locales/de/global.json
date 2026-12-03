@@ -26,6 +26,7 @@
     "body": "Stelle sicher, dass du den richtigen Meeting-Code in der URL eingegeben haben. Beispiel:"
   },
   "selected": "ausgewählt",
+  "settingsButtonLabel": "Einstellungen",
   "submit": "OK",
   "support": {
     "buttonLabel": "Support kontaktieren",

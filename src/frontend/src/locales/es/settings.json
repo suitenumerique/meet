@@ -124,7 +124,6 @@
     "heading": "Idioma",
     "label": "Idioma de la aplicación"
   },
-  "settingsButtonLabel": "Configuración",
   "accessibility": {
     "announceReactions": {
       "label": "Vocalizar las reacciones"
