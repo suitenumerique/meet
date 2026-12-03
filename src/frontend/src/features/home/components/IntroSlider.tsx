@@ -183,6 +183,10 @@ export const IntroSlider = () => {
   const { t } = useTranslation('home', { keyPrefix: 'introSlider' })
   const announce = useScreenReaderAnnounce()
 
+  // Fetch subsequent slide images only on hover or focus of the next button.
+  const [loadHiddenSlides, setLoadHiddenSlides] = useState(false)
+  const preloadHiddenSlides = () => setLoadHiddenSlides(true)
+
   const NUMBER_SLIDES = SLIDES.length
 
   const goPrev = () => {
@@ -199,6 +203,7 @@ export const IntroSlider = () => {
   const goNext = () => {
     if (slideIndex === NUMBER_SLIDES - 1) return
     const newIndex = slideIndex + 1
+    preloadHiddenSlides()
     setSlideIndex(newIndex)
     announce(
       t('slidePosition', { current: newIndex + 1, total: NUMBER_SLIDES }),
@@ -248,13 +253,15 @@ export const IntroSlider = () => {
               visible={index === slideIndex}
               key={index}
             >
-              <Picture
-                src={slide.src}
-                webp
-                alt=""
-                role="presentation"
-                className={image}
-              />
+              {(index === 0 || loadHiddenSlides) && (
+                <Picture
+                  src={slide.src}
+                  webp
+                  alt=""
+                  role="presentation"
+                  className={image}
+                />
+              )}
               <TextAnimation visible={index == slideIndex}>
                 <Heading>{t(`${slide.key}.title`)}</Heading>
                 <Body>{t(`${slide.key}.body`)}</Body>
@@ -270,6 +277,8 @@ export const IntroSlider = () => {
               className={carouselNavButton}
               aria-label={nextAriaLabel}
               aria-disabled={slideIndex === NUMBER_SLIDES - 1}
+              onHoverStart={preloadHiddenSlides}
+              onFocus={preloadHiddenSlides}
               onPress={goNext}
             >
               <RiArrowRightSLine />

@@ -15,6 +15,7 @@ and this project adheres to
 ### Changed
 
 - ⚡️(frontend) request the config and the user ahead of the bundle
+- ⚡️(frontend) load hidden intro slides on hover of the next button
 
 ### Fixed
 
