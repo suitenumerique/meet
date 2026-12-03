@@ -1,12 +1,13 @@
 import { css } from '@/styled-system/css'
 import { Button, Text } from '@/primitives'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { screenSharePreferenceStore } from '@/stores/screenSharePreferences'
 import { useSnapshot } from 'valtio'
 import type { TrackReferenceOrPlaceholder } from '@livekit/components-core'
 import { useTranslation } from 'react-i18next'
 import { useSize } from '@/features/rooms/livekit/hooks/useResizeObserver'
 import { LocalParticipant } from 'livekit-client'
+import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 
 export const FullScreenShareWarning = ({
   trackReference,
@@ -54,6 +55,17 @@ export const FullScreenShareWarning = ({
 
   const shouldShowWarning =
     screenSharePreferences.enabled && isFullScreenSharing
+
+  const announce = useScreenReaderAnnounce()
+  const message = t('message')
+
+  // The warning mounts together with its text and moves focus to the stop
+  // button, so a live region of its own is not announced. Use the announcer
+  // that is already in the page instead.
+  useEffect(() => {
+    if (!shouldShowWarning) return
+    announce(message, 'assertive')
+  }, [shouldShowWarning, message, announce])
 
   const handleStopScreenShare = async () => {
     const participant = trackReference.participant
@@ -109,7 +121,6 @@ export const FullScreenShareWarning = ({
             })}
           >
             <Text
-              role="alert"
               style={{
                 color: 'white',
                 flexBasis: '55%',
@@ -118,7 +129,7 @@ export const FullScreenShareWarning = ({
               margin={false}
               wrap={'pretty'}
             >
-              {t('message')}
+              {message}
             </Text>
             <div
               className={css({
