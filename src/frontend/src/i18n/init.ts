@@ -5,6 +5,14 @@ import LanguageDetector from 'i18next-browser-languagedetector'
 const i18nDefaultNamespace = 'global'
 const fallbackLng = 'fr'
 
+const getStartupNamespaces = () => {
+  const { pathname } = window.location
+  if (pathname === '/') return [i18nDefaultNamespace, 'home']
+  if (pathname.startsWith('/sdk/')) return [i18nDefaultNamespace]
+  // Most other paths are room links.
+  return [i18nDefaultNamespace, 'rooms', 'recording']
+}
+
 i18n.setDefaultNamespace(i18nDefaultNamespace)
 i18n
   .use(
@@ -17,7 +25,8 @@ i18n
   .init({
     supportedLngs: ['en', 'fr', 'nl', 'de', 'es', 'pt'],
     fallbackLng,
-    ns: i18nDefaultNamespace,
+    ns: getStartupNamespaces(),
+    defaultNS: i18nDefaultNamespace,
     detection: {
       order: ['localStorage', 'navigator'],
     },
