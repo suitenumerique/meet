@@ -1526,6 +1526,49 @@ def test_api_rooms_update_encryption_mode_while_recording(
     mock_sync_dispatch_rule.assert_not_called()
 
 
+@mock.patch.object(RoomManagement, "sync_dispatch_rule")
+@mock.patch.object(RoomManagement, "update_metadata")
+def test_api_rooms_update_encryption_mode_recording_started_after_load(
+    mock_update_metadata, mock_sync_dispatch_rule, settings
+):
+    """A recording started while an update is in flight should keep the room
+    from being encrypted."""
+    settings.ENCRYPTION_ENABLED = True
+
+    user = UserFactory()
+    room = RoomFactory(users=[(user, RoleChoices.OWNER)])
+
+    original_is_valid = RoomSerializer.is_valid
+
+    def start_recording_while_validating(self, **kwargs):
+        is_valid = original_is_valid(self, **kwargs)
+        RecordingFactory(room=room, status="initiated")
+        return is_valid
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_UPDATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    with mock.patch.object(
+        RoomSerializer, "is_valid", start_recording_while_validating
+    ):
+        response = client.patch(
+            f"/external-api/v1.0/rooms/{room.id}/",
+            {"encryption_mode": "basic"},
+            format="json",
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "encryption_mode": ["A room cannot be encrypted while it is being recorded."]
+    }
+    room.refresh_from_db()
+    assert room.encryption_mode == "none"
+    mock_update_metadata.assert_not_called()
+    mock_sync_dispatch_rule.assert_not_called()
+
+
 @mock.patch.object(RoomManagement, "update_metadata")
 def test_api_rooms_update_rejects_invalid_configuration(mock_update_metadata):
     """Updating a room with unsupported configuration keys should fail."""

@@ -26,6 +26,7 @@ from core import analytics, api, audit, auditing, models
 from core.api.exceptions import ensure_room_not_deleted
 from core.api.feature_flag import FeatureFlag
 from core.api.locks import room_locked_for_update
+from core.api.serializers import revalidate_room_encryption_mode
 from core.services.jwt_token import JwtTokenService
 from core.services.room_management import RoomManagement, RoomManagementException
 from core.services.transit_code import TransitCodeService
@@ -323,6 +324,7 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
 
         with room_locked_for_update(serializer.instance) as locked_room:
             serializer.instance = locked_room
+            revalidate_room_encryption_mode(serializer)
 
             previous_values = {
                 "access_level": locked_room.access_level,

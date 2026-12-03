@@ -448,6 +448,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
 
         with room_locked_for_update(serializer.instance) as locked_room:
             serializer.instance = locked_room
+            serializers.revalidate_room_encryption_mode(serializer)
 
             previous_values = {
                 "access_level": locked_room.access_level,
@@ -518,7 +519,12 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             )
 
         try:
-            with transaction.atomic():
+            with room_locked_for_update(room) as locked_room:
+                if not locked_room.is_recording_available:
+                    raise drf_exceptions.ValidationError(
+                        {"detail": "Recording is not available for this room."}
+                    )
+
                 recording = models.Recording.objects.create(
                     room=room,
                     mode=mode,

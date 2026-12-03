@@ -10,9 +10,10 @@ import pytest
 from livekit import api as livekit_api
 from rest_framework.test import APIClient
 
+from ...api.viewsets import RoomViewSet
 from ...audit.testing import capture_audit, find_events
 from ...factories import RoomFactory, UserFactory
-from ...models import Recording, RoomAccessLevel
+from ...models import Recording, Room, RoomAccessLevel
 from ...recording.worker.exceptions import RecordingStartError
 
 pytestmark = pytest.mark.django_db
@@ -1058,6 +1059,37 @@ def test_start_recording_encrypted_room(
     response = client.post(
         f"/api/v1.0/rooms/{room.id}/start-recording/", {"mode": mode}
     )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Recording is not available for this room."}
+    assert Recording.objects.count() == 0
+    mock_worker_service_factory.assert_not_called()
+    mock_worker_manager.start.assert_not_called()
+
+
+def test_start_recording_room_encrypted_after_load(
+    settings, mock_worker_service_factory, mock_worker_manager
+):
+    """A room encrypted while a start is in flight should not be recorded."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    original_get_object = RoomViewSet.get_object
+
+    def encrypt_after_load(self):
+        loaded_room = original_get_object(self)
+        Room.objects.filter(pk=loaded_room.pk).update(encryption_mode="basic")
+        return loaded_room
+
+    with mock.patch.object(RoomViewSet, "get_object", encrypt_after_load):
+        response = client.post(
+            f"/api/v1.0/rooms/{room.id}/start-recording/",
+            {"mode": "screen_recording"},
+        )
 
     assert response.status_code == 400
     assert response.json() == {"detail": "Recording is not available for this room."}

@@ -72,6 +72,24 @@ def validate_room_encryption_mode(room, encryption_mode):
     return encryption_mode
 
 
+def revalidate_room_encryption_mode(serializer):
+    """Repeat the encryption mode check on a room that has just been locked.
+
+    The check run with the other validators reads the room before it is locked,
+    so a recording started meanwhile would go unnoticed. Call it with the locked
+    room as the serializer's instance.
+    """
+    if "encryption_mode" not in serializer.validated_data:
+        return
+
+    try:
+        validate_room_encryption_mode(
+            serializer.instance, serializer.validated_data["encryption_mode"]
+        )
+    except serializers.ValidationError as e:
+        raise serializers.ValidationError({"encryption_mode": e.detail}) from e
+
+
 class UserSerializer(serializers.ModelSerializer):
     """Serialize users."""
 
