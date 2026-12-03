@@ -17,6 +17,7 @@ and this project adheres to
 - ⚡️(frontend) request the config and the user ahead of the bundle
 - ⚡️(frontend) load hidden intro slides on hover of the next button
 - ⚡️(frontend) show the page without waiting for settings translations
+- ⚡️(frontend) optimize the government brand SVGs of the DINUM image
 
 ### Fixed
 
