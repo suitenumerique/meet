@@ -25,11 +25,11 @@ import { ShortcutTab } from './tabs/ShortcutTab'
 import { useRef } from 'react'
 import { useMediaQuery } from '@/features/rooms/livekit/hooks/useMediaQuery'
 import { SettingsDialogExtendedKey } from '@/features/settings/type'
-import { useIsAdminOrOwner } from '@/features/rooms/livekit/hooks/useIsAdminOrOwner'
 import { AccessibilityTab } from './tabs/AccessibilityTab'
 import { RecordingTab } from './tabs/RecordingTab'
 import {
   RecordingMode,
+  useCanRecord,
   useIsRecordingModeEnabled,
   useRecordingEncoding,
 } from '@/features/recording'
@@ -73,13 +73,13 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
   const dialogEl = useRef<HTMLDivElement>(null)
   const isWideScreen = useMediaQuery('(min-width: 800px)') // fixme - hardcoded 50rem in pixel
 
-  const isAdminOrOwner = useIsAdminOrOwner()
+  const canRecord = useCanRecord()
   const isScreenRecordingEnabled = useIsRecordingModeEnabled(
     RecordingMode.ScreenRecording
   )
   const { isCustomEncodingEnabled } = useRecordingEncoding()
   const showRecordingTab =
-    isAdminOrOwner && !!isScreenRecordingEnabled && isCustomEncodingEnabled
+    canRecord && !!isScreenRecordingEnabled && isCustomEncodingEnabled
 
   return (
     <Dialog innerRef={dialogEl} {...props} role="dialog" type="flex">
@@ -159,7 +159,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               <RiKeyboardBoxLine />
               {isWideScreen && t(`tabs.${SettingsDialogExtendedKey.SHORTCUTS}`)}
             </Tab>
-            {isAdminOrOwner && (
+            {canRecord && (
               <Tab
                 icon
                 highlight
