@@ -40,6 +40,11 @@ COPY ./docker/dinum-frontend/assets/ \
 COPY ./docker/dinum-frontend/fonts/ \
     ./dist/assets/fonts/
 
+# Load the DINUM stylesheet and the Marianne Regular font from the HTML head,
+# along with the bundle. home.html is the copy of index.html served on "/".
+RUN sed -i 's|</head>|<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/fonts/Marianne-Regular-subset.woff2"><link rel="stylesheet" href="/assets/dinum-styles.css"></head>|' \
+    ./dist/index.html ./dist/home.html
+
 # ---- Addons builder image ----
 FROM --platform=$BUILDPLATFORM node:22.23.4-alpine AS addons-builder
 

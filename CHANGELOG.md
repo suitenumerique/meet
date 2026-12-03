@@ -19,6 +19,7 @@ and this project adheres to
 - ⚡️(frontend) show the page without waiting for settings translations
 - ⚡️(frontend) optimize the government brand SVGs of the DINUM image
 - ⚡️(frontend) shorten the homepage fade-in from 500ms to 300ms
+- ⚡️(docker) load DINUM styles and Marianne font from the HTML head
 
 ### Fixed
 
