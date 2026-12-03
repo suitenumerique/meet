@@ -18,6 +18,7 @@ and this project adheres to
 - ⚡️(frontend) load hidden intro slides on hover of the next button
 - ⚡️(frontend) show the page without waiting for settings translations
 - ⚡️(frontend) optimize the government brand SVGs of the DINUM image
+- ⚡️(frontend) shorten the homepage fade-in from 500ms to 300ms
 
 ### Fixed
 

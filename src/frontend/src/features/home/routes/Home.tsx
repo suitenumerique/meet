@@ -36,7 +36,7 @@ const Columns = ({ children }: { children?: ReactNode }) => {
         },
         _motionSafe: {
           opacity: 0,
-          animation: '.5s ease-in fade 0s forwards',
+          animation: '.3s ease-in fade 0s forwards',
         },
         lg: {
           flexDirection: 'row',
