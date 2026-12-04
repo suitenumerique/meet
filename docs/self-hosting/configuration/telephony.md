@@ -98,3 +98,4 @@ Join a room from a browser, call [`ROOM_TELEPHONY_PHONE_NUMBER`](../../reference
 - Dial-in only: Meet does not implement calling out.
 - Meet displays a single dial-in number, [`ROOM_TELEPHONY_PHONE_NUMBER`](../../reference/env-variables.md#ROOM_TELEPHONY_PHONE_NUMBER).
 - Callers other than [Roomkit](../../reference/env-variables.md#roomkit-meeting-room-sip-devices) devices join only while someone is connected from a browser, since Meet creates and deletes each room's [dispatch rule](../../overview/how-meet-works.md#agents-and-phone-calls) itself.
+- Nobody dials in to a room whose [end-to-end encryption](../../reference/env-variables.md#ENCRYPTION_ENABLED) is on, Roomkit devices included. The room keeps its PIN, which the API stops returning and which works again once the encryption is off.

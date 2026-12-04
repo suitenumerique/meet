@@ -202,6 +202,7 @@ class LobbyService:
                 configuration=room.configuration,
                 participant_id=participant.id,
                 role=user_role,
+                encryption_mode=room.encryption_mode,
             )
             return participant, livekit_config
 
@@ -224,6 +225,7 @@ class LobbyService:
                 configuration=room.configuration,
                 participant_id=participant.id,
                 role=user_role,
+                encryption_mode=room.encryption_mode,
             )
 
         return participant, livekit_config

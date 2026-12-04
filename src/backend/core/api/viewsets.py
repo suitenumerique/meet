@@ -334,6 +334,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             "id": None,
             "slug": slug,
             "access_level": RoomAccessLevel.PUBLIC,
+            "encryption_mode": models.EncryptionMode.NONE,
         }
 
     def retrieve(self, request, *args, **kwargs):
@@ -391,8 +392,8 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
     def perform_create(self, serializer):
         """Set the current user as owner of the newly created room.
 
-        Apply the user's default room preferences (access level and configuration)
-        unless the request explicitly provides its own values.
+        Apply the user's default room preferences (access level, configuration
+        and encryption mode) unless the request explicitly provides its own values.
         """
         user = self.request.user
         save_kwargs = {}
@@ -408,6 +409,13 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             "configuration"
         ) and user_default_configuration not in (None, {}):
             save_kwargs["configuration"] = user.default_room_configuration
+
+        # A default saved before encryption was disabled no longer applies
+        if (
+            "encryption_mode" not in serializer.validated_data
+            and settings.ENCRYPTION_ENABLED
+        ):
+            save_kwargs["encryption_mode"] = user.default_room_encryption_mode
 
         room = serializer.save(**save_kwargs)
         self.audit_target = room
@@ -431,7 +439,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         )
 
     def perform_update(self, serializer):
-        """Persist the room update under a row lock, then sync metadata to LiveKit.
+        """Persist the room update under a row lock, then sync it to LiveKit.
 
         The lock is what keeps a concurrent soft delete from being undone: the
         full-row write of `save()` would otherwise carry back the `deleted_at`
@@ -440,10 +448,12 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
 
         with room_locked_for_update(serializer.instance) as locked_room:
             serializer.instance = locked_room
+            serializers.revalidate_room_encryption_mode(serializer)
 
             previous_values = {
                 "access_level": locked_room.access_level,
                 "configuration": copy.deepcopy(locked_room.configuration),
+                "encryption_mode": locked_room.encryption_mode,
             }
 
             room = serializer.save()
@@ -458,10 +468,14 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         self.audit_details = {
             "updated_fields": updated_fields,
             "previous_access_level": previous_values["access_level"],
+            "previous_encryption_mode": previous_values["encryption_mode"],
         }
 
         if updated_fields:
-            RoomManagement.sync_room_metadata(room)
+            is_live = RoomManagement.sync_room_metadata(room)
+
+            if "encryption_mode" in updated_fields:
+                RoomManagement.sync_dispatch_rule(room, is_live=is_live)
 
     @decorators.action(
         detail=True,
@@ -491,6 +505,11 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         options = serializer.validated_data.get("options")
         room = self.get_object()
 
+        if not room.is_recording_available:
+            raise drf_exceptions.ValidationError(
+                {"detail": "Recording is not available for this room."}
+            )
+
         options_data = options.model_dump(exclude_none=True) if options else {}
         if options is not None and options.encoding is not None:
             # Persist the resolved encoding (concrete width/height/framerate/
@@ -500,7 +519,12 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             )
 
         try:
-            with transaction.atomic():
+            with room_locked_for_update(room) as locked_room:
+                if not locked_room.is_recording_available:
+                    raise drf_exceptions.ValidationError(
+                        {"detail": "Recording is not available for this room."}
+                    )
+
                 recording = models.Recording.objects.create(
                     room=room,
                     mode=mode,
@@ -619,7 +643,10 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                 {
                     **self._get_unregistered_room_data(slug),
                     "livekit": utils.generate_livekit_config(
-                        room_id=slug, user=request.user, username=username
+                        room_id=slug,
+                        user=request.user,
+                        username=username,
+                        encryption_mode=models.EncryptionMode.NONE,
                     ),
                 }
             )
@@ -636,6 +663,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                 username=username,
                 configuration=data["configuration"],
                 role=role,
+                encryption_mode=room.encryption_mode,
             )
 
         return drf_response.Response(data)
@@ -878,6 +906,11 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         """
 
         room = self.get_object()
+
+        if not room.is_subtitle_available:
+            raise drf_exceptions.ValidationError(
+                {"detail": "Subtitles are not available for this room."}
+            )
 
         try:
             SubtitleService().start_subtitle(room)

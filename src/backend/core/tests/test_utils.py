@@ -26,6 +26,7 @@ from core.services.sip_management import SIPException, SIPManagement
 from core.utils import (
     NotificationError,
     create_livekit_client,
+    generate_livekit_config,
     generate_token,
     get_publish_sources,
     normalize_email,
@@ -163,6 +164,41 @@ def test_generate_token_publish_sources_depend_on_role(role, expected, settings)
     )
 
     assert decode_token(token)["video"]["canPublishSources"] == expected
+
+
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+def test_generate_token_advertises_encryption_mode(encryption_mode):
+    """
+    The token should set the encryption mode in the metadata of the room it
+    creates, whichever the mode, so that clients never have to guess it.
+    """
+    token = generate_token(
+        room="my-room", user=UserFactory(), encryption_mode=encryption_mode
+    )
+
+    room_config = decode_token(token)["roomConfig"]
+    assert json.loads(room_config["metadata"]) == {"encryption_mode": encryption_mode}
+
+
+def test_generate_token_without_encryption_mode():
+    """A token given no encryption mode should not configure the room it creates."""
+    token = generate_token(room="my-room", user=UserFactory())
+
+    assert "roomConfig" not in decode_token(token)
+
+
+@mock.patch("core.utils.generate_token", return_value="test-token")
+def test_generate_livekit_config_forwards_encryption_mode(mock_generate_token):
+    """The LiveKit configuration should carry a token made for the room's
+    encryption mode."""
+    user = UserFactory()
+
+    config = generate_livekit_config(
+        room_id="my-room", user=user, username="Jane", encryption_mode="basic"
+    )
+
+    assert config["token"] == "test-token"
+    assert mock_generate_token.call_args.kwargs["encryption_mode"] == "basic"
 
 
 @pytest.fixture

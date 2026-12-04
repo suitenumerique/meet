@@ -288,6 +288,8 @@ sequenceDiagram
 
 Meeting-room video systems dial in over SIP the same way, through Roomkit. For them, LiveKit SIP first sends the PIN to the backend, at `POST /api/v1.0/roomkit/join/`. The backend finds the room with that PIN and, if the room has no rule yet, creates one on the spot. The device can then open a meeting nobody has joined yet.
 
+A phone or a meeting-room system cannot read end-to-end encrypted media, so a room has no rule while its encryption is on: the backend deletes the rule when the encryption is turned on, creates it again when it is turned off during a meeting, and refuses Roomkit's request in between.
+
 Setup is in [Telephony](../self-hosting/configuration/telephony.md).
 
 ## What happens when a meeting ends? { #when-the-meeting-ends }

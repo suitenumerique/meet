@@ -172,15 +172,19 @@ class RoomManagement:
 
     @classmethod
     def sync_room_metadata(cls, room):
-        """Push a room's configuration and access level to its LiveKit room metadata.
+        """Push a room's configuration, access level and encryption mode to its
+        LiveKit room metadata.
 
         Failures are swallowed: a room that is not live yet, or a LiveKit hiccup,
         should never fail the request that triggered the update.
+
+        Returns whether the metadata of a live room was updated.
         """
 
         metadata = {
             "configuration": room.configuration,
             "access_level": room.access_level,
+            "encryption_mode": room.encryption_mode,
         }
 
         try:
@@ -193,8 +197,30 @@ class RoomManagement:
                 "LiveKit room %s does not exist yet, skipping metadata sync",
                 room.id,
             )
+            return False
         except RoomManagementException:
             logger.warning(
                 "Failed to sync metadata to LiveKit for room %s",
                 room.id,
             )
+            return False
+
+        return True
+
+    @classmethod
+    def sync_dispatch_rule(cls, room, is_live):
+        """Align a room's SIP dispatch rule with whether SIP devices can join it.
+
+        The rule is deleted when they no longer can. A live room gets it back
+        when they can again: it is otherwise only created when the room starts.
+
+        Failures are swallowed, as for the metadata.
+        """
+
+        try:
+            if not room.is_sip_available:
+                cls._delete_dispatch_rule(room)
+            elif is_live:
+                SIPManagement().ensure_dispatch_rule(room)
+        except (SIPException, RoomManagementException):
+            logger.error("Failed to sync the dispatch rule of room %s", room.id)

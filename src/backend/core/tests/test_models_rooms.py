@@ -14,7 +14,7 @@ from django.core.exceptions import ValidationError
 import pytest
 
 from core.factories import RoomFactory, UserFactory
-from core.models import Room, RoomAccessLevel
+from core.models import EncryptionMode, Room, RoomAccessLevel
 
 pytestmark = pytest.mark.django_db
 
@@ -90,6 +90,79 @@ def test_models_rooms_access_level_default():
     """A room should be public by default."""
     room = Room.objects.create(name="room")
     assert room.access_level == RoomAccessLevel.PUBLIC
+
+
+def test_models_rooms_encryption_mode_default():
+    """A room should not be encrypted by default."""
+    room = Room.objects.create(name="room")
+    assert room.encryption_mode == EncryptionMode.NONE
+    assert room.is_encrypted is False
+
+
+def test_models_rooms_encryption_mode_unknown():
+    """A room should not accept an encryption mode that does not exist."""
+    with pytest.raises(ValidationError) as excinfo:
+        Room.objects.create(name="room", encryption_mode="advanced")
+
+    assert "encryption_mode" in excinfo.value.message_dict
+
+
+def test_models_rooms_is_encrypted_property():
+    """The is_encrypted property should be true for any mode but none."""
+    assert RoomFactory(encryption_mode=EncryptionMode.NONE).is_encrypted is False
+    assert RoomFactory(encryption_mode=EncryptionMode.BASIC).is_encrypted is True
+
+
+@pytest.mark.parametrize(
+    ("enabled", "encryption_mode", "expected"),
+    [(True, "none", True), (True, "basic", False), (False, "none", False)],
+)
+def test_models_rooms_is_recording_available(
+    enabled, encryption_mode, expected, settings
+):
+    """A room can be recorded when recording is enabled and it is not encrypted."""
+    settings.RECORDING_ENABLE = enabled
+    room = RoomFactory.build(encryption_mode=encryption_mode)
+
+    assert room.is_recording_available is expected
+
+
+@pytest.mark.parametrize(
+    ("enabled", "encryption_mode", "expected"),
+    [(True, "none", True), (True, "basic", False), (False, "none", False)],
+)
+def test_models_rooms_is_subtitle_available(
+    enabled, encryption_mode, expected, settings
+):
+    """A room can be subtitled when subtitles are enabled and it is not encrypted."""
+    settings.ROOM_SUBTITLE_ENABLED = enabled
+    room = RoomFactory.build(encryption_mode=encryption_mode)
+
+    assert room.is_subtitle_available is expected
+
+
+@pytest.mark.parametrize(
+    ("telephony", "roomkit", "encryption_mode", "sip", "by_phone"),
+    [
+        (True, False, "none", True, True),
+        (False, True, "none", True, False),
+        (False, False, "none", False, False),
+        (True, True, "basic", False, False),
+    ],
+)
+def test_models_rooms_is_sip_and_telephony_available(  # noqa: PLR0913, PLR0917
+    telephony, roomkit, encryption_mode, sip, by_phone, settings
+):  # pylint: disable=too-many-arguments, too-many-positional-arguments
+    """
+    A room that is not encrypted can be joined from a SIP device when telephony
+    or Roomkit is enabled, and by phone only with telephony.
+    """
+    settings.ROOM_TELEPHONY_ENABLED = telephony
+    settings.ROOMKIT_ENABLED = roomkit
+    room = RoomFactory.build(encryption_mode=encryption_mode)
+
+    assert room.is_sip_available is sip
+    assert room.is_telephony_available is by_phone
 
 
 def test_models_rooms_last_started_at_default():

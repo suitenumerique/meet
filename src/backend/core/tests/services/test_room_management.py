@@ -280,20 +280,143 @@ def test_soft_delete_restore_failure_raises_original_error(
     assert Room.objects.filter(id=room.id).exists()
 
 
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
 @mock.patch.object(RoomManagement, "update_metadata")
-def test_sync_room_metadata_pushes_configuration_and_access_level(mock_update_metadata):
-    """The room's configuration and access level are forwarded to LiveKit."""
+def test_sync_room_metadata_pushes_room_settings(mock_update_metadata, encryption_mode):
+    """The room's configuration, access level and encryption mode are forwarded
+    to LiveKit."""
     room = RoomFactory.build(
         access_level=RoomAccessLevel.RESTRICTED,
         configuration={"everyone_can_mute": True},
+        encryption_mode=encryption_mode,
     )
 
-    RoomManagement.sync_room_metadata(room)
+    assert RoomManagement.sync_room_metadata(room) is True
 
     mock_update_metadata.assert_called_once_with(
         room_name=str(room.id),
         metadata={
             "configuration": {"everyone_can_mute": True},
             "access_level": RoomAccessLevel.RESTRICTED,
+            "encryption_mode": encryption_mode,
         },
     )
+
+
+@pytest.mark.parametrize("exception", [RoomNotFoundException, RoomManagementException])
+@mock.patch.object(RoomManagement, "update_metadata")
+def test_sync_room_metadata_reports_unsynced_room(mock_update_metadata, exception):
+    """A room that is not live, or that LiveKit fails to update, is reported
+    without raising."""
+    mock_update_metadata.side_effect = exception
+    room = RoomFactory.build()
+
+    assert RoomManagement.sync_room_metadata(room) is False
+
+    mock_update_metadata.assert_called_once()
+
+
+@pytest.mark.parametrize("is_live", [True, False])
+@pytest.mark.parametrize(
+    ("telephony_enabled", "roomkit_enabled"), [(True, False), (False, True)]
+)
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_sync_dispatch_rule_encrypted_room(  # noqa: PLR0913, PLR0917
+    mock_delete_dispatch_rule,
+    mock_ensure_dispatch_rule,
+    telephony_enabled,
+    roomkit_enabled,
+    is_live,
+    settings,
+):  # pylint: disable=too-many-arguments, too-many-positional-arguments
+    """The dispatch rule of an encrypted room is deleted, live or not, so that
+    its PIN no longer lets a SIP device in."""
+    settings.ROOM_TELEPHONY_ENABLED = telephony_enabled
+    settings.ROOMKIT_ENABLED = roomkit_enabled
+    room = RoomFactory.build(encryption_mode="basic")
+
+    RoomManagement.sync_dispatch_rule(room, is_live=is_live)
+
+    mock_delete_dispatch_rule.assert_called_once_with(room.id)
+    mock_ensure_dispatch_rule.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("telephony_enabled", "roomkit_enabled"), [(True, False), (False, True)]
+)
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_sync_dispatch_rule_live_room_not_encrypted(
+    mock_delete_dispatch_rule,
+    mock_ensure_dispatch_rule,
+    telephony_enabled,
+    roomkit_enabled,
+    settings,
+):
+    """A live room that is not encrypted gets its dispatch rule, without waiting
+    to be started again."""
+    settings.ROOM_TELEPHONY_ENABLED = telephony_enabled
+    settings.ROOMKIT_ENABLED = roomkit_enabled
+    room = RoomFactory.build()
+
+    RoomManagement.sync_dispatch_rule(room, is_live=True)
+
+    mock_ensure_dispatch_rule.assert_called_once_with(room)
+    mock_delete_dispatch_rule.assert_not_called()
+
+
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_sync_dispatch_rule_idle_room_not_encrypted(
+    mock_delete_dispatch_rule, mock_ensure_dispatch_rule, settings
+):
+    """A room that is not live gets no dispatch rule: it is created when it starts."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room = RoomFactory.build()
+
+    RoomManagement.sync_dispatch_rule(room, is_live=False)
+
+    mock_ensure_dispatch_rule.assert_not_called()
+    mock_delete_dispatch_rule.assert_not_called()
+
+
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_sync_dispatch_rule_sip_disabled(
+    mock_delete_dispatch_rule, mock_ensure_dispatch_rule, encryption_mode, settings
+):
+    """Without telephony nor roomkit, no dispatch rule is touched."""
+    settings.ROOM_TELEPHONY_ENABLED = False
+    settings.ROOMKIT_ENABLED = False
+    room = RoomFactory.build(encryption_mode=encryption_mode)
+
+    RoomManagement.sync_dispatch_rule(room, is_live=True)
+
+    mock_ensure_dispatch_rule.assert_not_called()
+    mock_delete_dispatch_rule.assert_not_called()
+
+
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+@mock.patch.object(
+    SIPManagement, "ensure_dispatch_rule", side_effect=SIPException("LiveKit down")
+)
+@mock.patch.object(
+    SIPManagement, "delete_dispatch_rule", side_effect=SIPException("LiveKit down")
+)
+def test_sync_dispatch_rule_failure_is_swallowed(
+    mock_delete_dispatch_rule,
+    mock_ensure_dispatch_rule,
+    encryption_mode,
+    settings,
+    caplog,
+):
+    """A dispatch rule that cannot be synced is logged, without raising."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room = RoomFactory.build(encryption_mode=encryption_mode)
+
+    RoomManagement.sync_dispatch_rule(room, is_live=True)
+
+    assert mock_delete_dispatch_rule.called or mock_ensure_dispatch_rule.called
+    assert f"Failed to sync the dispatch rule of room {room.id}" in caplog.text
