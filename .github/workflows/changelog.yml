@@ -15,5 +15,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changelog:
-    uses: suitenumerique/ci/.github/workflows/_changelog.yml@ca6401ac83e981e5b0a94f06f68baaa6e6d0a436 # v0.0.1
+  check-fragment:
+    runs-on: ubuntu-slim
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'noChangeLog')
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check that a news fragment has been added in the current branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          fragment='^changelog\.d/[^/]+\.(added|changed|fixed)(\.[0-9]+)?\.md$'
+          if git diff --name-only --diff-filter=A "$BASE_SHA"..HEAD | grep -Eq "$fragment"; then
+            exit 0
+          fi
+          # A release gathers the fragments into CHANGELOG.md and deletes them
+          if git diff --name-only --diff-filter=D "$BASE_SHA"..HEAD | grep -Eq "$fragment" &&
+            git diff --name-only "$BASE_SHA"..HEAD | grep -qxF CHANGELOG.md; then
+            exit 0
+          fi
+          echo "ERROR: no news fragment was added to changelog.d/. Add one, as changelog.d/README.md describes, or the 'noChangeLog' label."
+          exit 1
+
+  lint-changelog:
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check news fragments names
+        run: |
+          status=0
+          for file in changelog.d/*; do
+            [ -e "$file" ] || continue
+            name=$(basename "$file")
+            [ "$name" = "README.md" ] && continue
+            if ! echo "$name" | grep -Eq '^(\+[^.]+|[0-9]+)(\.[^.]+)*\.(added|changed|fixed)(\.[0-9]+)?\.md$'; then
+              echo "ERROR: $file is not named <pull request number>.<type>.md or +<short-name>.<type>.md, with added, changed or fixed as type."
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: Check changelog max line length
+        env:
+          MAX_LINE_LENGTH: 80
+        run: |
+          status=0
+          line_length=$(grep -Ev "^\[.*\]: https://github.com" CHANGELOG.md | wc -L)
+          if [ "$line_length" -ge "$MAX_LINE_LENGTH" ]; then
+            echo "ERROR: CHANGELOG.md has lines of $MAX_LINE_LENGTH characters or more."
+            status=1
+          fi
+          for file in changelog.d/*.*.md; do
+            [ -e "$file" ] || continue
+            # A fragment becomes "- <content>", then " #<number>" when it is
+            # named after a pull request
+            issue=$(basename "$file" | cut -d. -f1)
+            suffix=0
+            case "$issue" in
+              +*) ;;
+              *) suffix=$((${#issue} + 2)) ;;
+            esac
+            line_length=$(($(wc -L <"$file") + 2 + suffix))
+            if [ "$line_length" -ge "$MAX_LINE_LENGTH" ]; then
+              echo "ERROR: $file makes a changelog line of $MAX_LINE_LENGTH characters or more."
+              status=1
+            fi
+          done
+          exit "$status"

@@ -6,33 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Added
-
-- ✨(frontend) auto-open picture-in-picture on tab switch and screen share
-
-### Changed
-
-- ⚡️(frontend) request the config and the user ahead of the bundle
-- ⚡️(frontend) load hidden intro slides on hover of the next button
-- ⚡️(frontend) show the page without waiting for settings translations
-- ⚡️(frontend) optimize the government brand SVGs of the DINUM image
-- ⚡️(frontend) shorten the homepage fade-in from 500ms to 300ms
-- ⚡️(docker) load DINUM styles and Marianne font from the HTML head
-- ⚡️(frontend) request relevant translations with the global ones
-
-### Fixed
-
-- 🐛(frontend) collect metadata for transcribed screen recordings
-- 🐛(summary) clean up interrupted recording downloads
-- 🐛(frontend) ignore notifications from people not allowed to send them
-- 🔒️(frontend) upgrade busybox to 1.37.0-r32 to fix CVE-2026-140044
-- ♿️(frontend) keep focus on the speaker test button while it plays
-- ♿️(frontend) turn the speaker test button into a toggle that stops the test
-- 🔒️(backend) upgrade django to 5.2.20 to fix security issues
-- ⬆️(frontend) bump livekit-client to 2.26.0
-- 🐛(frontend) show recording settings tabs to participants allowed to
+<!-- towncrier release notes start -->
 
 ## [1.39.0] - 2026-11-29
 

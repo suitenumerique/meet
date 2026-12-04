@@ -30,7 +30,9 @@ meet/
 ├── compose.yml       The development stack
 ├── Dockerfile        The backend image, development and production stages
 ├── Makefile          Every development command
-├── CHANGELOG.md      One line per change, written in each pull request
+├── changelog.d/      One news fragment per change, written in each pull request
+├── towncrier.toml    How towncrier builds CHANGELOG.md from the fragments
+├── CHANGELOG.md      One line per change, built from the fragments at each release
 └── UPGRADE.md        What an operator does when upgrading
 ```
 

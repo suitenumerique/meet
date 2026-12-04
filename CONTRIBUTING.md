@@ -42,7 +42,7 @@ When creating an issue, please provide the following details:
     ```
 
 3. Commit in steps, each one change that builds and passes the tests on its own: maintainers may merge commits as they are.
-4. Add a line to `CHANGELOG.md`, as [Changelog Update](#changelog-update) describes.
+4. Add a news fragment to `changelog.d/`, as [Changelog Update](#changelog-update) describes.
 5. Go through the [Checklist](#checklist).
 6. Push to your fork and open the pull request against `main`.
 7. To bring the branch up to date, rebase it rather than merging `main` into it:
@@ -95,21 +95,30 @@ Implemented login and signup features, and integrated OAuth2 for social login.
 
 ## Changelog Update
 
-Please add a line to the [changelog](https://github.com/suitenumerique/meet/blob/main/CHANGELOG.md) describing your development, under `## [Unreleased]`, in the `### Added`, `### Changed` or `### Fixed` section. The changelog entry should include a brief summary of the changes, this helps in tracking changes effectively and keeping everyone informed. The line is usually the commit title, sometimes ended with the pull request number.
+Please describe your development in a news fragment, a small file of [`changelog.d/`](https://github.com/suitenumerique/meet/tree/main/changelog.d). Do not edit [`CHANGELOG.md`](https://github.com/suitenumerique/meet/blob/main/CHANGELOG.md): [towncrier](https://towncrier.readthedocs.io/) builds it from the fragments when a release is prepared, so two pull requests never conflict on it.
+
+Name the fragment `<pull request number>.<type>.md`, where the type is `added`, `changed` or `fixed`, the section of the changelog the line goes to. When the line should not end with a pull request number, name it `+<short-name>.<type>.md` instead. The fragment holds a brief summary of the changes, usually the commit title, without a leading dash: this helps in tracking changes effectively and keeping everyone informed.
 
 CI fails the pull request when:
 
-- `CHANGELOG.md` is unchanged, unless a maintainer adds the `noChangeLog` label.
-- A line other than a link reference is 80 characters or more. The `wc -L` command in [What CI Checks](#what-ci-checks) checks it: in a UTF-8 terminal it counts most gitmojis as two columns, so it can read more than CI does, and a line under 80 there passes.
+- It adds no news fragment, unless a maintainer adds the `noChangeLog` label.
+- The fragment makes a changelog line of 80 characters or more. The `wc -L` command in [What CI Checks](#what-ci-checks) checks it: in a UTF-8 terminal it counts most gitmojis as two columns, so it can read more than CI does, and a line under 78 there passes, or under 72 for a fragment named after a pull request.
 
 ### Example Changelog Message
-```
-## [Unreleased]
 
+```bash
+echo "✨(frontend) add AI to the project" > changelog.d/321.added.md
+```
+
+or `uvx towncrier create --content "✨(frontend) add AI to the project" 321.added.md`, which gives in the next release:
+
+```
 ### Added
 
 - ✨(frontend) add AI to the project #321
 ```
+
+Preview the next release notes with `uvx towncrier build --draft --version X.Y.Z`.
 
 ## What CI Checks
 
@@ -120,7 +129,7 @@ These jobs run on each pull request to `main`, most through shared workflows fro
 | [Project quality](https://github.com/suitenumerique/meet/blob/main/.github/workflows/code-quality.yml), commits | `git diff upstream/main..HEAD -- src/backend src/summary src/agents \| grep -E '^\+.*\bprint\('` must print nothing, then the gitlint command of [Commit Message Format](#commit-message-format) and the `fixup!` check of [Code Review](#code-review) |
 | Project quality, spelling | `uvx codespell`, which reads [`.codespellrc`](https://github.com/suitenumerique/meet/blob/main/.codespellrc) |
 | Project quality, shell scripts | `shellcheck --external-sources <file>.sh` |
-| [Changelog](https://github.com/suitenumerique/meet/blob/main/.github/workflows/changelog.yml) | `grep -Ev '^\[.*\]: https://github.com' CHANGELOG.md \| wc -L` must print less than 80 |
+| [Changelog](https://github.com/suitenumerique/meet/blob/main/.github/workflows/changelog.yml) | `uvx towncrier check --compare-with upstream/main` must find a news fragment, and `cat changelog.d/*.*.md \| wc -L` must print less than 78 |
 | [CI](https://github.com/suitenumerique/meet/blob/main/.github/workflows/ci.yml), Python lint | `make lint`, then commit what it changed |
 | CI, backend tests | `make test-back-parallel` |
 | CI, summary tests | `make test-summary` |

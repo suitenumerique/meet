@@ -8,6 +8,9 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
+# Version of towncrier that builds CHANGELOG.md, run with uvx
+TOWNCRIER_VERSION="26.9.0"
+
 # Function to print colored output
 print_info() {
   echo -e "${GREEN}[INFO]${NC} $1"
@@ -124,8 +127,8 @@ cd "src/agents"
 uv lock
 cd -
 
-# Update CHANGELOG
-print_info "Updating CHANGELOG..."
+# Build CHANGELOG from the news fragments
+print_info "Building CHANGELOG with towncrier..."
 
 if [ ! -f "CHANGELOG.md" ]; then
   print_error "CHANGELOG.md not found in project root!"
@@ -135,22 +138,15 @@ fi
 # Get current date in YYYY-MM-DD format
 CURRENT_DATE=$(date +%Y-%m-%d)
 
-# Replace [Unreleased] with [version number] - YYYY-MM-DD
-if grep -q '\[Unreleased\]' CHANGELOG.md; then
-  sed -i.bak "s/\[Unreleased\]/[$VERSION] - $CURRENT_DATE/" CHANGELOG.md
-
-  # Add new [Unreleased] section after the header
-  # This adds it after the line containing "Semantic Versioning"
-  sed -i.bak "/Semantic Versioning/a\\
-\\
-## [Unreleased]
-" CHANGELOG.md
-
-  rm CHANGELOG.md.bak
-  print_info "Updated CHANGELOG.md"
-else
-  print_warning "Could not find [Unreleased] section in CHANGELOG.md"
+if ! find changelog.d -name '*.*.md' | grep -q .; then
+  print_warning "No news fragment in changelog.d: the release notes will be empty"
 fi
+
+# Gather changelog.d/*.md into a "[version] - YYYY-MM-DD" section of
+# CHANGELOG.md, then delete them. The configuration is in towncrier.toml.
+uvx "towncrier==$TOWNCRIER_VERSION" build --yes \
+  --version "$VERSION" --date "$CURRENT_DATE"
+print_info "Updated CHANGELOG.md"
 
 # Summary
 echo ""
@@ -170,6 +166,7 @@ echo "      - src/summary/uv.lock"
 echo "      - src/agents/pyproject.toml"
 echo "      - src/agents/uv.lock"
 echo "      - CHANGELOG.md"
+echo "      - changelog.d/ (news fragments deleted)"
 echo ""
 print_warning "Next steps:"
 echo "  1. Review the changes: git status"
