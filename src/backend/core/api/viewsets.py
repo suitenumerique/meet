@@ -12,7 +12,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.files.storage import default_storage
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import FETCH_PEERS, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -513,7 +513,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                 "collect_metadata": bool(recording.options.get("collect_metadata")),
             }
 
-        except (DjangoValidationError, IntegrityError):
+        except DjangoValidationError, IntegrityError:
             # DjangoValidationError covers the Python-level check (full_clean);
             # IntegrityError covers the race where two concurrent requests both
             # pass that check and the DB-level UNIQUE constraint catches the loser.
@@ -919,7 +919,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                     room_name=str(room.pk),
                     identity=caller_identity,
                 )
-            except (ParticipantNotFoundException, ParticipantsManagementException):
+            except ParticipantNotFoundException, ParticipantsManagementException:
                 logger.warning(
                     "Failed to verify caller presence for mute in room %s; denying",
                     room.pk,
@@ -1209,6 +1209,7 @@ class RecordingViewSet(
             super()
             .get_queryset()
             .filter(Q(accesses__user=user) | Q(accesses__team__in=user.get_teams()))
+            .fetch_mode(FETCH_PEERS)
         )
 
     @decorators.action(

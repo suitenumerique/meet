@@ -11,6 +11,17 @@ and this project adheres to
 ### Added
 
 - ✨(frontend) auto-open picture-in-picture on tab switch and screen share
+- ✨(backend) adopt django 6.1 features
+
+### Changed
+
+- ⬆️(backend) upgrade to django 6.1.4
+- ⬆️(all) upgrade python to 3.15
+- ⬆️(summary) upgrade fastapi to 0.165.0
+- ♻️(all) adopt python 3.14 and 3.15 features
+- ♻️(summary) adopt fastapi 0.165 features
+- ⬆️(all) upgrade uv to 0.13.9
+- ⬆️(summary) update ffmpeg to 8.1.4-r0
 
 ### Fixed
 
@@ -23,6 +34,7 @@ and this project adheres to
 - 🔒️(backend) upgrade django to 5.2.20 to fix security issues
 - ⬆️(frontend) bump livekit-client to 2.26.0
 - 🐛(frontend) show recording settings tabs to participants allowed to
+- 🔒️(summary) upgrade dnspython to 2.9.2 to fix security issues
 
 ## [1.39.0] - 2026-11-29
 
