@@ -467,8 +467,19 @@
       "screenRecording": {
         "title": "Enregistrer",
         "body": "Enregistrer la réunion en vidéo."
+      },
+      "app": {
+        "body": "L'ouvrir pour vous, les autres sont invités.",
+        "inUse": "Ouvert par {{count}} en ce moment. Les rejoindre."
       }
     }
+  },
+  "apps": {
+    "join": "Rejoindre {{label}}, ouvert par {{count}}",
+    "popOut": "Ouvrir dans un nouvel onglet",
+    "reload": "Recharger",
+    "close": "Quitter l'application",
+    "notResponding": "L'application ne répond pas. Rechargez-la ou fermez-la."
   },
   "info": {
     "roomInformation": {

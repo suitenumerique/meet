@@ -1,4 +1,9 @@
-import { FocusLayoutContainer, useTracks } from '@livekit/components-react'
+import {
+  FocusLayoutContainer,
+  useParticipantAttribute,
+  useRoomContext,
+  useTracks,
+} from '@livekit/components-react'
 import { CarouselLayout } from '@/features/layout/components/CarouselLayout'
 import { FocusLayout } from '@/features/layout/components/FocusLayout'
 import { ParticipantTile } from '@/features/participantTile/components/ParticipantTile'
@@ -13,6 +18,8 @@ import { Track } from 'livekit-client'
 import { useSnapshot } from 'valtio'
 import { clearPinnedTrack, layoutStore, setPinnedTrack } from '@/stores/layout'
 import { useEffect, useRef } from 'react'
+import { useConfig } from '@/api/useConfig'
+import { AppStage } from '@/features/apps/components/AppStage'
 
 export const StageLayout = () => {
   const lastAutoFocusedScreenShareTrack =
@@ -31,6 +38,13 @@ export const StageLayout = () => {
     .filter((track) => track.publication.source === Track.Source.ScreenShare)
 
   const { pinnedTrackRef } = useSnapshot(layoutStore)
+  // The app this participant has open, which no one else's stage shows.
+  const { data: config } = useConfig()
+  const room = useRoomContext()
+  const localAppId = useParticipantAttribute('app', {
+    participant: room.localParticipant,
+  })
+  const appOnStage = config?.apps?.find((app) => app.id === localAppId)
 
   const carouselTracks = tracks.filter(
     (track) => !isEqualTrackRef(track, pinnedTrackRef)
@@ -87,7 +101,7 @@ export const StageLayout = () => {
 
   return (
     <>
-      {!pinnedTrackRef ? (
+      {!pinnedTrackRef && !appOnStage ? (
         <div className="lk-grid-layout-wrapper" style={{ height: 'auto' }}>
           <GridLayout tracks={tracks} style={{ padding: 0 }}>
             <ParticipantTile />
@@ -96,15 +110,20 @@ export const StageLayout = () => {
       ) : (
         <div className="lk-focus-layout-wrapper" style={{ height: 'auto' }}>
           <FocusLayoutContainer style={{ padding: 0 }}>
+            {/* An open app takes the focus spot, and every track the carousel. */}
             <CarouselLayout
-              tracks={carouselTracks}
+              tracks={appOnStage ? tracks : carouselTracks}
               style={{
                 minWidth: '200px',
               }}
             >
               <ParticipantTile />
             </CarouselLayout>
-            <FocusLayout trackRef={pinnedTrackRef} />
+            {appOnStage ? (
+              <AppStage app={appOnStage} />
+            ) : (
+              <FocusLayout trackRef={pinnedTrackRef} />
+            )}
           </FocusLayoutContainer>
         </div>
       )}

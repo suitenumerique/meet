@@ -466,8 +466,19 @@
       "screenRecording": {
         "title": "Grabar",
         "body": "Grabar la reunión en vídeo."
+      },
+      "app": {
+        "body": "Abrirla para ti, los demás quedan invitados.",
+        "inUse": "Abierta por {{count}} ahora. Únete."
       }
     }
+  },
+  "apps": {
+    "join": "Unirse a {{label}}, abierta por {{count}}",
+    "popOut": "Abrir en una pestaña nueva",
+    "reload": "Recargar",
+    "close": "Salir de la aplicación",
+    "notResponding": "La aplicación no responde. Recárgala o ciérrala."
   },
   "info": {
     "roomInformation": {

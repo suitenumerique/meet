@@ -7,6 +7,10 @@
     "description": "{{name}} heeft een hand opgestoken.",
     "cta": "Open wachtlijst"
   },
+  "appOpened": {
+    "description": "{{name}} heeft {{label}} geopend",
+    "cta": "Deelnemen"
+  },
   "muted": "{{name}} heeft uw microfoon gedempt. Deelnemers kunnen u niet horen.",
   "openChat": "Open chat",
   "chatMessageReceived": "{{name}} zegt: {{message}}",

@@ -7,6 +7,10 @@
     "description": "{{name}} has raised their hand.",
     "cta": "Open waiting list"
   },
+  "appOpened": {
+    "description": "{{name}} opened {{label}}",
+    "cta": "Join"
+  },
   "muted": "{{name}} has muted your microphone. No participant can hear you.",
   "openChat": "Open chat",
   "chatMessageReceived": "{{name}} says: {{message}}",

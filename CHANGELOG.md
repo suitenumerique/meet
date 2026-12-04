@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - ✨(frontend) auto-open picture-in-picture on tab switch and screen share
+- ✨(fullstack) open web apps an operator lists on the meeting's stage
 
 ### Fixed
 

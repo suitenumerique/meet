@@ -15,4 +15,5 @@ export const NotificationDuration = {
   REACTION_RECEIVED: ToastDuration.SHORT,
   RECORDING_REQUESTED: ToastDuration.LONG,
   ROLE_CHANGED: ToastDuration.LONG,
+  APP_OPENED: ToastDuration.EXTRA_LONG,
 } as const

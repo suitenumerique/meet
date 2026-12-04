@@ -7,6 +7,12 @@ import type { ApiAccessLevel } from '@/features/rooms/api/ApiRoom'
 import type { Track, VideoCodec } from 'livekit-client'
 type Source = Track.Source
 
+export interface ApiApp {
+  id: string
+  label: string
+  icon: string
+}
+
 export interface ApiConfig {
   analytics?: {
     id: string
@@ -33,6 +39,7 @@ export interface ApiConfig {
   use_french_gov_footer?: boolean
   use_proconnect_button?: boolean
   allow_unregistered_rooms?: boolean
+  apps?: ApiApp[]
   idle_disconnect_warning_delay?: number
   recording?: {
     is_enabled?: boolean

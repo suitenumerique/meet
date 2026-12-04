@@ -175,6 +175,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `REQUEST_ENTRY_THROTTLE_RATES`{#REQUEST_ENTRY_THROTTLE_RATES} | No | `150/minute` | Rate limit for room entry requests |
 | `CREATION_CALLBACK_THROTTLE_RATES`{#CREATION_CALLBACK_THROTTLE_RATES} | No | `600/minute` | Rate limit for creation callback requests |
 | `ROOM_CREATION_CALLBACK_CACHE_TIMEOUT`{#ROOM_CREATION_CALLBACK_CACHE_TIMEOUT} | No | `600` | Seconds to cache room creation callbacks, 10 minutes by default |
+| `APPS`{#APPS} | No | `{}` | Web apps anyone in a meeting can open on their own stage, the others invited to join, as a JSON object keyed by app id, an id holding only letters, digits, `_` and `-`. Each value holds `label`, `icon`, a file name under `src/frontend/src/assets/icons` without its extension, and `url`, which must hold `{key}` and may hold `{room}`, each replaced by a secret derived per meeting. The app's server has to let Meet's origin frame it |
 
 ### Room purge
 

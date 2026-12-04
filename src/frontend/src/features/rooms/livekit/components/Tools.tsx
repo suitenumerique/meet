@@ -12,12 +12,17 @@ import {
   ScreenRecordingSidePanel,
 } from '@/features/recording'
 import { useConfig } from '@/api/useConfig'
+import { reportError } from '@/features/analytics/telemetry'
+import { useAppsApi } from '@/features/apps/api/useAppsApi'
+import { useAppParticipantCounts } from '@/features/apps/hooks/useAppParticipantCounts'
 
 export interface ToolsButtonProps {
   icon: ReactNode
   title: string
   description: string
   onPress: () => void
+  // How many people use the tool now; above zero, the button is highlighted.
+  count?: number
 }
 
 const ToolButton = ({
@@ -25,12 +30,14 @@ const ToolButton = ({
   title,
   description,
   onPress,
+  count = 0,
 }: ToolsButtonProps) => {
   const descriptionId = useId()
   return (
     <RACButton
       aria-label={title}
       aria-describedby={descriptionId}
+      data-highlighted={count > 0 || undefined}
       className={css({
         display: 'flex',
         flexDirection: 'row',
@@ -45,6 +52,9 @@ const ToolButton = ({
         '&[data-hovered]': {
           backgroundColor: 'primary.50',
           cursor: 'pointer',
+        },
+        '&[data-highlighted]': {
+          backgroundColor: 'primary.100',
         },
       })}
       onPress={onPress}
@@ -89,8 +99,11 @@ const ToolButton = ({
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
+          gap: '0.25rem',
+          fontWeight: 'semibold',
         })}
       >
+        {count > 0 && <span aria-hidden="true">{count}</span>}
         <Icon name="chevron_forward" />
       </div>
     </RACButton>
@@ -107,6 +120,8 @@ export const Tools = () => {
     isSidePanelOpen,
   } = useSidePanel()
   const { t } = useTranslation('rooms', { keyPrefix: 'moreTools' })
+  const { openApp } = useAppsApi()
+  const appCounts = useAppParticipantCounts()
 
   // Restore focus to the element that opened the Tools panel
   // following the same pattern as Chat.
@@ -206,6 +221,25 @@ export const Tools = () => {
             />
           </li>
         )}
+        {data?.apps?.map((app) => (
+          <li key={app.id}>
+            <ToolButton
+              icon={<Icon name={app.icon} />}
+              title={app.label}
+              count={appCounts.get(app.id)}
+              description={
+                appCounts.get(app.id)
+                  ? t('tools.app.inUse', { count: appCounts.get(app.id) })
+                  : t('tools.app.body')
+              }
+              onPress={() =>
+                openApp(app.id).catch((e) =>
+                  reportError('generic_failure', e, { context: 'open_app' })
+                )
+              }
+            />
+          </li>
+        ))}
       </ul>
     </Div>
   )

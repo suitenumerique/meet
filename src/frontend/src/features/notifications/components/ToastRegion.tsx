@@ -6,6 +6,7 @@ import { NotificationType } from '../NotificationType'
 import { ToastJoined } from './ToastJoined'
 import { ToastData } from './ToastProvider'
 import { ToastRaised } from './ToastRaised'
+import { ToastAppOpened } from './ToastAppOpened'
 import { ToastMuted } from './ToastMuted'
 import { ToastMessageReceived } from './ToastMessageReceived'
 import { ToastLowerHand } from './ToastLowerHand'
@@ -30,6 +31,9 @@ const renderToast = (
 
     case NotificationType.HandRaised:
       return <ToastRaised key={toast.key} toast={toast} state={state} />
+
+    case NotificationType.AppOpened:
+      return <ToastAppOpened key={toast.key} toast={toast} state={state} />
 
     case NotificationType.ParticipantMuted:
       return <ToastMuted key={toast.key} toast={toast} state={state} />

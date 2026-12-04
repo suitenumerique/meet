@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/3.1/ref/settings/
 
 # pylint: disable=too-many-lines
 
+import re
 import tomllib
 import warnings
 from os import path
@@ -96,8 +97,19 @@ class ProfileSpec(BaseModel):
     kbps: dict[str, PositiveInt]
 
 
+class AppSpec(BaseModel):
+    """A value of APPS."""
+
+    label: str
+    icon: str
+    url: str
+
+
 RESOLUTION_MAP_ADAPTER = TypeAdapter(dict[str, ResolutionSpec])
 PROFILE_MAP_ADAPTER = TypeAdapter(dict[str, ProfileSpec])
+APPS_ADAPTER = TypeAdapter(dict[str, AppSpec])
+APP_URL_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+APP_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class Base(Configuration):
@@ -869,6 +881,9 @@ class Base(Configuration):
     ALLOW_UNREGISTERED_ROOMS = values.BooleanValue(
         True, environ_name="ALLOW_UNREGISTERED_ROOMS", environ_prefix=None
     )
+    # Web apps a meeting can open, keyed by app id: {"label", "icon", "url"}. The url
+    # holds {room} and {key}, filled with secret values derived per app and per meeting.
+    APPS = values.DictValue({}, environ_name="APPS", environ_prefix=None)
     ROOM_INACTIVITY_DELETION_DAYS = values.PositiveIntegerValue(
         None, environ_name="ROOM_INACTIVITY_DELETION_DAYS", environ_prefix=None
     )
@@ -1513,6 +1528,30 @@ class Base(Configuration):
         }
 
     @classmethod
+    def _check_apps(cls):
+        """Refuse an app missing a field, lacking {key}, or holding another placeholder."""
+        try:
+            APPS_ADAPTER.validate_python(cls.APPS, strict=True)
+        except PydanticValidationError as exc:
+            raise ValueError(f"APPS is malformed: {exc}") from exc
+
+        for app_id, app in cls.APPS.items():  # pylint: disable=no-member
+            # The apps routes match only these characters in an app id.
+            if not APP_ID_PATTERN.fullmatch(app_id):
+                raise ValueError(
+                    f"APPS['{app_id}'] id may hold only letters, digits, _ and -."
+                )
+            placeholders = set(APP_URL_PLACEHOLDER.findall(app["url"]))
+            if "key" not in placeholders:
+                raise ValueError(f"APPS['{app_id}'] url must hold {{key}}.")
+            unknown = placeholders - {"room", "key"}
+            if unknown:
+                raise ValueError(
+                    f"APPS['{app_id}'] url holds unknown placeholders: "
+                    f"{', '.join(sorted(unknown))}."
+                )
+
+    @classmethod
     def _check_recording_encoding_maps(cls):
         """Ensure the per-recording encoding maps are well-formed and consistent.
 
@@ -1662,6 +1701,7 @@ class Base(Configuration):
             )
 
         cls._check_recording_encoding_maps()
+        cls._check_apps()
         cls._check_audit_log_data_stream_namespace()
         cls._configure_database_pool()
 

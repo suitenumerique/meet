@@ -7,6 +7,10 @@
     "description": "{{name}} a levé la main.",
     "cta": "Ouvrir la file d'attente"
   },
+  "appOpened": {
+    "description": "{{name}} a ouvert {{label}}",
+    "cta": "Rejoindre"
+  },
   "muted": "{{name}} a coupé votre micro. Aucun participant ne peut l'entendre.",
   "openChat": "Ouvrir le chat",
   "chatMessageReceived": "{{name}} dit : {{message}}",
