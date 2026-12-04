@@ -10,7 +10,6 @@ import { css } from '@/styled-system/css'
 import { Button, LinkButton, Text } from '@/primitives'
 import { keys } from '@/api/queryKeys'
 import type { ApiApp } from '@/api/useConfig'
-import { reportError } from '@/features/analytics/telemetry'
 import { useSyncAfterDelay } from '@/hooks/useSyncAfterDelay'
 import { useAppsApi } from '../api/useAppsApi'
 
@@ -90,12 +89,6 @@ export const AppStage = ({ app }: { app: ApiApp }) => {
     if (isError) void refetch()
   }
 
-  const close = () => {
-    closeApp(app.id).catch((e) =>
-      reportError('generic_failure', e, { context: 'close_app' })
-    )
-  }
-
   return (
     <div
       className={css({
@@ -150,7 +143,7 @@ export const AppStage = ({ app }: { app: ApiApp }) => {
           variant="primaryTextDark"
           aria-label={t('close')}
           tooltip={t('close')}
-          onPress={close}
+          onPress={() => closeApp(app.id)}
         >
           <RiCloseLine />
         </Button>

@@ -279,7 +279,8 @@ export const MainNotificationToast = () => {
       const previousAppId = openAppByIdentity.current.get(participant.identity)
       openAppByIdentity.current.set(participant.identity, appId)
       if (previousAppId || !appId) return
-      // Someone already in the app needs no invitation to it.
+      // Someone already in the app needs no invitation to it. The live
+      // attribute, since this event can arrive before React re-renders.
       if (room.localParticipant.attributes.app === appId) return
 
       const app = data?.apps?.find((candidate) => candidate.id === appId)
@@ -295,9 +296,16 @@ export const MainNotificationToast = () => {
       )
     }
 
+    // Someone who leaves and rejoins starts with no app open.
+    const forgetOpenApp = (participant: RemoteParticipant) => {
+      openAppByIdentity.current.delete(participant.identity)
+    }
+
     room.on(RoomEvent.ParticipantAttributesChanged, handleAppOpened)
+    room.on(RoomEvent.ParticipantDisconnected, forgetOpenApp)
     return () => {
       room.off(RoomEvent.ParticipantAttributesChanged, handleAppOpened)
+      room.off(RoomEvent.ParticipantDisconnected, forgetOpenApp)
     }
   }, [room, data?.apps])
 

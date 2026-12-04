@@ -5,7 +5,6 @@ import { RiCloseLine } from '@remixicon/react'
 import { HStack } from '@/styled-system/jsx'
 import { css } from '@/styled-system/css'
 import { Button, Div } from '@/primitives'
-import { reportError } from '@/features/analytics/telemetry'
 import { useAppsApi } from '@/features/apps/api/useAppsApi'
 import { type ToastProps } from './Toast'
 import { StyledToastContainer } from './StyledToastContainer'
@@ -45,9 +44,7 @@ export function ToastAppOpened({ state, ...props }: Readonly<ToastProps>) {
             color: 'primary.300',
           })}
           onPress={(e) => {
-            openApp(appId).catch((error) =>
-              reportError('generic_failure', error, { context: 'join_app' })
-            )
+            void openApp(appId)
             closeButtonProps.onPress?.(e)
           }}
         >

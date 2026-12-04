@@ -1,9 +1,4 @@
-import {
-  FocusLayoutContainer,
-  useParticipantAttribute,
-  useRoomContext,
-  useTracks,
-} from '@livekit/components-react'
+import { FocusLayoutContainer, useTracks } from '@livekit/components-react'
 import { CarouselLayout } from '@/features/layout/components/CarouselLayout'
 import { FocusLayout } from '@/features/layout/components/FocusLayout'
 import { ParticipantTile } from '@/features/participantTile/components/ParticipantTile'
@@ -18,8 +13,8 @@ import { Track } from 'livekit-client'
 import { useSnapshot } from 'valtio'
 import { clearPinnedTrack, layoutStore, setPinnedTrack } from '@/stores/layout'
 import { useEffect, useRef } from 'react'
-import { useConfig } from '@/api/useConfig'
 import { AppStage } from '@/features/apps/components/AppStage'
+import { useLocalApp } from '@/features/apps/hooks/useLocalApp'
 
 export const StageLayout = () => {
   const lastAutoFocusedScreenShareTrack =
@@ -39,12 +34,7 @@ export const StageLayout = () => {
 
   const { pinnedTrackRef } = useSnapshot(layoutStore)
   // The app this participant has open, which no one else's stage shows.
-  const { data: config } = useConfig()
-  const room = useRoomContext()
-  const localAppId = useParticipantAttribute('app', {
-    participant: room.localParticipant,
-  })
-  const appOnStage = config?.apps?.find((app) => app.id === localAppId)
+  const appOnStage = useLocalApp()
 
   const carouselTracks = tracks.filter(
     (track) => !isEqualTrackRef(track, pinnedTrackRef)

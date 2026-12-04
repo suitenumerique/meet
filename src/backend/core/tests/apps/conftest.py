@@ -3,15 +3,18 @@
 # pylint: disable=redefined-outer-name,no-name-in-module
 
 from unittest import mock
+from uuid import uuid4
 
 from django.contrib.auth.models import AnonymousUser
 
 import pytest
 from livekit.api import ListRoomsResponse
 from livekit.protocol.models import Room as LiveKitRoom
+from rest_framework.test import APIClient
 
 from core import utils
 
+ROOM = str(uuid4())
 BOARD = {
     "label": "Whiteboard",
     "icon": "article",
@@ -21,11 +24,8 @@ BOARD = {
 
 @pytest.fixture
 def apps_setting(settings):
-    """List two apps, the second one serving another origin."""
-    settings.APPS = {
-        "board": BOARD,
-        "notes": {**BOARD, "url": "https://notes.example.org/{room}#{key}"},
-    }
+    """List two apps under the same link pattern."""
+    settings.APPS = {"board": BOARD, "notes": {**BOARD}}
     return settings.APPS
 
 
@@ -53,3 +53,17 @@ def livekit_token_header():
         return f"X-LiveKit-Token {token}"
 
     return make
+
+
+@pytest.fixture
+def app_request(livekit_token_header):
+    """Return a function sending an apps action with a LiveKit token for a room."""
+
+    def send(action, app_id="board", room_name=ROOM):
+        method = APIClient().get if action == "link" else APIClient().post
+        return method(
+            f"/api/v1.0/apps/{app_id}/{action}/",
+            HTTP_AUTHORIZATION=livekit_token_header(room_name),
+        )
+
+    return send

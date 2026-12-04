@@ -12,7 +12,6 @@ import {
   ScreenRecordingSidePanel,
 } from '@/features/recording'
 import { useConfig } from '@/api/useConfig'
-import { reportError } from '@/features/analytics/telemetry'
 import { useAppsApi } from '@/features/apps/api/useAppsApi'
 import { useAppParticipantCounts } from '@/features/apps/hooks/useAppParticipantCounts'
 
@@ -221,25 +220,22 @@ export const Tools = () => {
             />
           </li>
         )}
-        {data?.apps?.map((app) => (
-          <li key={app.id}>
-            <ToolButton
-              icon={<Icon name={app.icon} />}
-              title={app.label}
-              count={appCounts.get(app.id)}
-              description={
-                appCounts.get(app.id)
-                  ? t('tools.app.inUse', { count: appCounts.get(app.id) })
-                  : t('tools.app.body')
-              }
-              onPress={() =>
-                openApp(app.id).catch((e) =>
-                  reportError('generic_failure', e, { context: 'open_app' })
-                )
-              }
-            />
-          </li>
-        ))}
+        {data?.apps?.map((app) => {
+          const count = appCounts.get(app.id)
+          return (
+            <li key={app.id}>
+              <ToolButton
+                icon={<Icon name={app.icon} />}
+                title={app.label}
+                count={count}
+                description={
+                  count ? t('tools.app.inUse', { count }) : t('tools.app.body')
+                }
+                onPress={() => openApp(app.id)}
+              />
+            </li>
+          )
+        })}
       </ul>
     </Div>
   )

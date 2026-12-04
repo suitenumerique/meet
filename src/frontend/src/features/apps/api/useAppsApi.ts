@@ -1,4 +1,5 @@
 import { fetchApi } from '@/api/fetchApi'
+import { reportError } from '@/features/analytics/telemetry'
 import { useRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
 import { getLiveKitAuthHeaders } from '@/features/rooms/utils/getLiveKitAuthHeaders'
 
@@ -18,9 +19,25 @@ export const useAppsApi = () => {
     })
   }
 
+  const openApp = async (appId: string) => {
+    try {
+      await request(appId, 'open')
+    } catch (e) {
+      reportError('generic_failure', e, { context: 'open_app' })
+    }
+  }
+
+  const closeApp = async (appId: string) => {
+    try {
+      await request(appId, 'close')
+    } catch (e) {
+      reportError('generic_failure', e, { context: 'close_app' })
+    }
+  }
+
   return {
     fetchLink: (appId: string) => request<{ url: string }>(appId, 'link'),
-    openApp: (appId: string) => request(appId, 'open'),
-    closeApp: (appId: string) => request(appId, 'close'),
+    openApp,
+    closeApp,
   }
 }

@@ -30,9 +30,10 @@ def test_api_config_apps_default():
     assert response.json()["apps"] == []
 
 
-def test_settings_apps_accepted(apps_setting):
-    """Urls holding {room} and {key} load."""
-    with mock.patch.object(Test, "APPS", apps_setting):
+@pytest.mark.parametrize("app_id", ["board", "white_board-2"])
+def test_settings_apps_accepted(apps_setting, app_id):
+    """A url holding {room} and {key}, under an id of letters, digits, _ and -, loads."""
+    with mock.patch.object(Test, "APPS", {app_id: apps_setting["board"]}):
         Test.post_setup()
 
 
@@ -56,12 +57,6 @@ def test_settings_apps_refused(url, message):
     with mock.patch.object(Test, "APPS", {"board": app}):
         with pytest.raises(ValueError, match=message):
             Test.post_setup()
-
-
-def test_settings_apps_id_with_dash_and_underscore_accepted(apps_setting):
-    """An app id of letters, digits, _ and - loads."""
-    with mock.patch.object(Test, "APPS", {"white_board-2": apps_setting["board"]}):
-        Test.post_setup()
 
 
 @pytest.mark.parametrize("app_id", ["board.v2", "board/v2", "board v2", ""])
