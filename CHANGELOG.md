@@ -21,6 +21,7 @@ and this project adheres to
 - ♻️(all) adopt python 3.14 and 3.15 features
 - ♻️(summary) adopt fastapi 0.165 features
 - ⬆️(all) upgrade uv to 0.13.9
+- ⬆️(summary) update ffmpeg to 8.1.4-r0
 
 ### Fixed
 
