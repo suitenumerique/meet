@@ -148,6 +148,43 @@ uvx "towncrier==$TOWNCRIER_VERSION" build --yes \
   --version "$VERSION" --date "$CURRENT_DATE"
 print_info "Updated CHANGELOG.md"
 
+# Update UPGRADE
+print_info "Updating UPGRADE..."
+
+if [ ! -f "UPGRADE.md" ]; then
+  print_error "UPGRADE.md not found in project root!"
+  exit 1
+fi
+
+# Upgrade notes are written under [Unreleased] in each pull request. Move them
+# under a "v<version> - YYYY-MM-DD" heading and leave [Unreleased] empty for
+# the next release. A release without upgrade notes gets no heading.
+UPGRADE_UPDATED=false
+if ! grep -q '^## \[Unreleased\]' UPGRADE.md; then
+  print_warning "Could not find [Unreleased] section in UPGRADE.md"
+elif awk '
+  /^```/ { in_code = !in_code }
+  !in_code && /^## / { in_unreleased = /^## \[Unreleased\]/; next }
+  in_unreleased && NF { found = 1 }
+  END { exit !found }
+' UPGRADE.md; then
+  awk -v heading="## v$VERSION - $CURRENT_DATE" '
+    !done && /^## \[Unreleased\]/ {
+      print
+      print ""
+      print heading
+      done = 1
+      next
+    }
+    { print }
+  ' UPGRADE.md >UPGRADE.md.tmp
+  mv UPGRADE.md.tmp UPGRADE.md
+  UPGRADE_UPDATED=true
+  print_info "Updated UPGRADE.md"
+else
+  print_info "No upgrade notes for this release, UPGRADE.md left unchanged"
+fi
+
 # Summary
 echo ""
 print_info "Release preparation complete!"
@@ -167,6 +204,9 @@ echo "      - src/agents/pyproject.toml"
 echo "      - src/agents/uv.lock"
 echo "      - CHANGELOG.md"
 echo "      - changelog.d/ (news fragments deleted)"
+if [ "$UPGRADE_UPDATED" = true ]; then
+  echo "      - UPGRADE.md"
+fi
 echo ""
 print_warning "Next steps:"
 echo "  1. Review the changes: git status"

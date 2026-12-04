@@ -151,7 +151,7 @@ It is nice to add information about the purpose of the pull request to help revi
 - [ ] Every new or changed string is translated in the five frontend languages, and in the backend catalogs when it is a backend string, see [Translations](https://documentation-meet.beta.numerique.gouv.fr/contributing/develop/#translations).
 - [ ] An interface change works with the keyboard alone, every control has a name a screen reader reads, and the description shows it with screenshots.
 - [ ] A new or changed setting is documented in [Environment variables](https://documentation-meet.beta.numerique.gouv.fr/reference/env-variables/), and a user-visible change on the page that describes the feature.
-- [ ] A change that asks operators to do something when they upgrade is described in [`UPGRADE.md`](https://github.com/suitenumerique/meet/blob/main/UPGRADE.md).
+- [ ] A change that asks operators to do something when they upgrade is described in [`UPGRADE.md`](https://github.com/suitenumerique/meet/blob/main/UPGRADE.md), under `## [Unreleased]`: the release gives the section its version and date.
 - [ ] No secret, password or key is committed.
 
 Once all the required tests have passed, you can request a review from the project maintainers.
