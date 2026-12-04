@@ -103,6 +103,13 @@ class HasLiveKitRoomAccess(permissions.BasePermission):
         return request.auth.video.room == str(obj.id)
 
 
+class HasLiveKitRoomGrant(permissions.BasePermission):
+    """Check the request carries a LiveKit token naming a room."""
+
+    def has_permission(self, request, view):
+        return bool(getattr(getattr(request.auth, "video", None), "room", None))
+
+
 class FilePermission(IsAuthenticated):
     """
     Permissions applying to the file API endpoint.

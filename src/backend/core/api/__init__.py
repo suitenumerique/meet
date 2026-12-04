@@ -95,6 +95,10 @@ def get_frontend_configuration(request):
             },
         },
         "allow_unregistered_rooms": settings.ALLOW_UNREGISTERED_ROOMS,
+        "apps": [
+            {"id": app_id, "label": app["label"], "icon": app["icon"]}
+            for app_id, app in settings.APPS.items()
+        ],
         "authenticated_users_can_edit_display_name": (
             settings.AUTHENTICATED_PARTICIPANTS_CAN_EDIT_DISPLAY_NAME
         ),

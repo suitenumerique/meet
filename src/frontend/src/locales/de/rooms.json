@@ -467,8 +467,19 @@
       "screenRecording": {
         "title": "Aufnehmen",
         "body": "Speichert Meetings als Video."
+      },
+      "app": {
+        "body": "Für Sie öffnen, die anderen werden eingeladen.",
+        "inUse": "Gerade bei {{count}} geöffnet. Beitreten."
       }
     }
+  },
+  "apps": {
+    "join": "{{label}} beitreten, bei {{count}} geöffnet",
+    "popOut": "In neuem Tab öffnen",
+    "reload": "Neu laden",
+    "close": "App verlassen",
+    "notResponding": "Die App antwortet nicht. Laden Sie sie neu oder schließen Sie sie."
   },
   "info": {
     "roomInformation": {

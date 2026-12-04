@@ -30,6 +30,7 @@ router.register(
     addons_viewsets.SessionViewSet,
     basename="addons_sessions",
 )
+router.register("apps", viewsets.AppViewSet, basename="apps")
 router.register(
     "diagnostics",
     viewsets.DiagnosticsViewSet,

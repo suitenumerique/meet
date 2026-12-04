@@ -467,8 +467,19 @@
       "screenRecording": {
         "title": "Opnemen",
         "body": "Sla vergaderingen op als video."
+      },
+      "app": {
+        "body": "Open het voor jezelf, de anderen worden uitgenodigd.",
+        "inUse": "Nu geopend door {{count}}. Doe mee."
       }
     }
+  },
+  "apps": {
+    "join": "Deelnemen aan {{label}}, geopend door {{count}}",
+    "popOut": "Openen in een nieuw tabblad",
+    "reload": "Opnieuw laden",
+    "close": "App verlaten",
+    "notResponding": "De app reageert niet. Laad hem opnieuw of sluit hem."
   },
   "info": {
     "roomInformation": {

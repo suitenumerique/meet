@@ -3,6 +3,7 @@ import { useRoomContext } from '@livekit/components-react'
 import { type LocalTrackPublication, RoomEvent, Track } from 'livekit-client'
 import { useSnapshot } from 'valtio'
 import { userPreferencesStore } from '@/stores/userPreferences'
+import { useLocalApp } from '@/features/apps/hooks/useLocalApp'
 import { IS_PIP_SUPPORTED, usePictureInPicture } from './usePictureInPicture'
 
 const AUTO_PIP_ACTION = 'enterpictureinpicture' as MediaSessionAction
@@ -26,9 +27,16 @@ export const useAutoPictureInPicture = () => {
   const { is_auto_picture_in_picture_enabled: isEnabled } =
     useSnapshot(userPreferencesStore)
   const { open } = usePictureInPicture()
+  // Picture-in-picture unmounts the stage, which would reload an open app.
+  const hasLocalApp = !!useLocalApp()
 
   useEffect(() => {
-    if (!isEnabled || !IS_PIP_SUPPORTED || !('mediaSession' in navigator)) {
+    if (
+      !isEnabled ||
+      !IS_PIP_SUPPORTED ||
+      !('mediaSession' in navigator) ||
+      hasLocalApp
+    ) {
       return
     }
 
@@ -48,7 +56,7 @@ export const useAutoPictureInPicture = () => {
         // The browser does not know this action, ignore.
       }
     }
-  }, [isEnabled, open])
+  }, [isEnabled, open, hasLocalApp])
 
   useEffect(() => {
     if (!isEnabled || !IS_PIP_SUPPORTED) return

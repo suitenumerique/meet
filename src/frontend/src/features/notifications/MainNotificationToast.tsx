@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useRoomContext } from '@livekit/components-react'
 import { Participant, RemoteParticipant, RoomEvent } from 'livekit-client'
 import { type ChatMessage, isMobileBrowser } from '@livekit/components-core'
@@ -262,6 +262,52 @@ export const MainNotificationToast = () => {
       )
     }
   }, [room, triggerNotificationSound])
+
+  // The app each remote participant had open, so only opening one from none
+  // raises a notice, and switching from one app to another does not.
+  const openAppByIdentity = useRef(new Map<string, string>())
+
+  useEffect(() => {
+    const handleAppOpened = (
+      changedAttributes: Record<string, string>,
+      participant: Participant
+    ) => {
+      if (!participant || participant.isLocal) return
+      if (!('app' in changedAttributes)) return
+
+      const appId = changedAttributes.app
+      const previousAppId = openAppByIdentity.current.get(participant.identity)
+      openAppByIdentity.current.set(participant.identity, appId)
+      if (previousAppId || !appId) return
+      // Someone already in the app needs no invitation to it. The live
+      // attribute, since this event can arrive before React re-renders.
+      if (room.localParticipant.attributes.app === appId) return
+
+      const app = data?.apps?.find((candidate) => candidate.id === appId)
+      if (!app) return
+      toastQueue.add(
+        {
+          participant,
+          type: NotificationType.AppOpened,
+          appId: app.id,
+          appLabel: app.label,
+        },
+        { timeout: NotificationDuration.APP_OPENED }
+      )
+    }
+
+    // Someone who leaves and rejoins starts with no app open.
+    const forgetOpenApp = (participant: RemoteParticipant) => {
+      openAppByIdentity.current.delete(participant.identity)
+    }
+
+    room.on(RoomEvent.ParticipantAttributesChanged, handleAppOpened)
+    room.on(RoomEvent.ParticipantDisconnected, forgetOpenApp)
+    return () => {
+      room.off(RoomEvent.ParticipantAttributesChanged, handleAppOpened)
+      room.off(RoomEvent.ParticipantDisconnected, forgetOpenApp)
+    }
+  }, [room, data?.apps])
 
   useEffect(() => {
     const closeAllToasts = () => {

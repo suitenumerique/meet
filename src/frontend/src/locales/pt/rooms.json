@@ -467,8 +467,19 @@
       "screenRecording": {
         "title": "Gravar",
         "body": "Salve reuniões como vídeo."
+      },
+      "app": {
+        "body": "Abra-o para você, os outros são convidados.",
+        "inUse": "Aberto por {{count}} agora. Entre também."
       }
     }
+  },
+  "apps": {
+    "join": "Entrar em {{label}}, aberto por {{count}}",
+    "popOut": "Abrir numa nova aba",
+    "reload": "Recarregar",
+    "close": "Sair do aplicativo",
+    "notResponding": "O aplicativo não está respondendo. Recarregue-o ou feche-o."
   },
   "info": {
     "roomInformation": {

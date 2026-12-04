@@ -64,6 +64,7 @@ from core.recording.worker.factories import (
 from core.recording.worker.mediator import (
     WorkerServiceMediator,
 )
+from core.services.apps import build_link
 from core.services.invitation import InvitationService
 from core.services.jwt_token import JwtTokenService
 from core.services.livekit_events import (
@@ -80,7 +81,11 @@ from core.services.participants_management import (
     ParticipantsManagementException,
 )
 from core.services.room_creation import RoomCreation
-from core.services.room_management import RoomManagement, RoomManagementException
+from core.services.room_management import (
+    RoomManagement,
+    RoomManagementException,
+    RoomNotFoundException,
+)
 from core.services.room_roles import (
     RoomRoleError,
     RoomRoleService,
@@ -1796,3 +1801,69 @@ class DiagnosticsViewSet(viewsets.ViewSet):
                 },
             }
         )
+
+
+class AppViewSet(viewsets.ViewSet):
+    """Return an app's link, and open or close the app for the caller alone.
+
+    The meeting is the room named in the caller's LiveKit token, so an
+    unregistered room works the same as a registered one.
+    """
+
+    authentication_classes = [LiveKitTokenAuthentication]
+    permission_classes = [permissions.HasLiveKitRoomGrant]
+    # The app ids the APPS setting accepts.
+    lookup_value_regex = r"[A-Za-z0-9_-]+"
+
+    def handle_exception(self, exc):
+        """Answer 409 for a room not live, 404 for a caller not in it, 500 otherwise."""
+        if isinstance(exc, RoomNotFoundException):
+            return drf_response.Response(
+                {"error": "Room is not live"}, status=drf_status.HTTP_409_CONFLICT
+            )
+        if isinstance(exc, ParticipantNotFoundException):
+            return drf_response.Response(
+                {"error": "Participant not found"},
+                status=drf_status.HTTP_404_NOT_FOUND,
+            )
+        if isinstance(exc, (RoomManagementException, ParticipantsManagementException)):
+            return drf_response.Response(
+                {"error": "LiveKit request failed"},
+                status=drf_status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return super().handle_exception(exc)
+
+    @staticmethod
+    def _check_app_is_listed(app_id):
+        """Answer 404 when no app is listed under that id."""
+        if app_id not in settings.APPS:
+            raise Http404
+
+    @decorators.action(detail=True, methods=["get"], url_path="link")
+    def link(self, request, pk=None):
+        """Return the app's link for the meeting the caller is in."""
+        self._check_app_is_listed(pk)
+        return drf_response.Response({"url": build_link(pk, request.auth.video.room)})
+
+    def _set_open_app(self, request, app_id, value):
+        """Write the caller's `app` attribute, which everyone in the meeting reads.
+
+        An empty value removes the attribute.
+        """
+        self._check_app_is_listed(app_id)
+        ParticipantsManagement().update(
+            room_name=request.auth.video.room,
+            identity=request.auth.identity,
+            attributes={"app": value},
+        )
+        return drf_response.Response({"status": "success"})
+
+    @decorators.action(detail=True, methods=["post"], url_path="open")
+    def open(self, request, pk=None):
+        """Open the app on the caller's stage and count them among its users."""
+        return self._set_open_app(request, pk, pk)
+
+    @decorators.action(detail=True, methods=["post"], url_path="close")
+    def close(self, request, pk=None):
+        """Close the app for the caller alone."""
+        return self._set_open_app(request, pk, "")

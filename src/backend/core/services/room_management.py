@@ -39,6 +39,38 @@ class RoomManagement:
 
     @classmethod
     @async_to_sync
+    async def get_live_room_sid(cls, room_name: str) -> str:
+        """Return LiveKit's id for the meeting now running in the room.
+
+        LiveKit gives a room a new id each time it is created after emptying.
+
+        Raises:
+            RoomNotFoundException: the room does not exist in LiveKit.
+            RoomManagementException: the lookup otherwise fails.
+        """
+
+        lkapi = utils.create_livekit_client()
+
+        try:
+            response = await lkapi.room.list_rooms(ListRoomsRequest(names=[room_name]))
+
+        except (TwirpError, TimeoutError) as e:
+            if isinstance(e, TwirpError) and e.code == TwirpErrorCode.NOT_FOUND:
+                raise RoomNotFoundException("Room does not exist") from e
+
+            logger.exception("Unexpected error looking up room %s", room_name)
+            raise RoomManagementException("Could not look up room") from e
+
+        finally:
+            await lkapi.aclose()
+
+        if not response.rooms:
+            raise RoomNotFoundException("Room does not exist")
+
+        return response.rooms[0].sid
+
+    @classmethod
+    @async_to_sync
     async def update_metadata(
         cls,
         room_name: str,

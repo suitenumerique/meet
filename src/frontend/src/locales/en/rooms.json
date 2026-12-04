@@ -467,8 +467,19 @@
       "screenRecording": {
         "title": "Record",
         "body": "Save meetings as video."
+      },
+      "app": {
+        "body": "Open it for yourself, and the others are invited.",
+        "inUse": "Open for {{count}} now. Join them."
       }
     }
+  },
+  "apps": {
+    "join": "Join {{label}}, open for {{count}}",
+    "popOut": "Open in a new tab",
+    "reload": "Reload",
+    "close": "Leave the app",
+    "notResponding": "The app is not responding. Reload it or close it."
   },
   "info": {
     "roomInformation": {
