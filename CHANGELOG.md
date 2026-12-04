@@ -34,6 +34,7 @@ and this project adheres to
 - 🔒️(backend) upgrade django to 5.2.20 to fix security issues
 - ⬆️(frontend) bump livekit-client to 2.26.0
 - 🐛(frontend) show recording settings tabs to participants allowed to
+- 🔒️(summary) upgrade dnspython to 2.9.2 to fix security issues
 
 ## [1.39.0] - 2026-11-29
 
