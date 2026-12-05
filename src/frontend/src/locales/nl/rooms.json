@@ -486,8 +486,8 @@
   },
   "transcript": {
     "heading": "Transcribeer uw vergadering met de AI-assistent",
-    "body": "Transcribeer tot {{max_duration}} aan vergadertijd.",
-    "bodyWithoutMaxDuration": "Transcribeer uw vergadering zonder limiet.",
+    "body": "Transcribeer tot {{max_duration}} van je vergadering, inclusief audio-opname.",
+    "bodyWithoutMaxDuration": "Transcribeer je vergadering zonder tijdslimiet, inclusief audio-opname.",
     "details": {
       "receiver": "Het transcript wordt verzonden naar de host en de co-host.",
       "destination": "Er wordt een nieuw document aangemaakt op",
@@ -503,8 +503,8 @@
       "starting": "Wordt gestart…",
       "anotherModeStarted": "Er loopt een opname. <br/> Ga naar het menu en stop deze."
     },
-    "linkMore": "Documentatie openen",
-    "linkAriaLabel": "Documentatie over transcriptie openen - opent in nieuw venster",
+    "linkMore": "Lees de documentatie",
+    "linkAriaLabel": "Lees de documentatie over transcriptie - opent in nieuw venster",
     "notAdminOrOwner": {
       "heading": "Toegang beperkt",
       "body": "Om veiligheidsredenen kan alleen de maker of een beheerder van de vergadering een transcriptie starten (beta).",

@@ -486,8 +486,8 @@
   },
   "transcript": {
     "heading": "Transcribe your meeting with the AI Assistant",
-    "body": "Transcribe up to {{max_duration}} of meeting time.",
-    "bodyWithoutMaxDuration": "Transcribe your meeting without limits.",
+    "body": "Transcribe up to {{max_duration}} of meeting time, audio recording included.",
+    "bodyWithoutMaxDuration": "Transcribe your meeting without a time limit, audio recording included.",
     "details": {
       "receiver": "The transcript will be sent to the host and co-hosts.",
       "destination": "A new document will be created on",
@@ -503,8 +503,8 @@
       "starting": "Starting…",
       "anotherModeStarted": "Screen recording is running. Switch panels and stop it."
     },
-    "linkMore": "Open documentation",
-    "linkAriaLabel": "Open documentation about transcription - opens in new window",
+    "linkMore": "Read the documentation",
+    "linkAriaLabel": "Read the documentation about transcription - opens in new window",
     "notAdminOrOwner": {
       "heading": "Restricted Access",
       "body": "For security reasons, only the meeting creator or an admin can start a transcription (beta).",

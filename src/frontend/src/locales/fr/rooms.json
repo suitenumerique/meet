@@ -486,8 +486,8 @@
   },
   "transcript": {
     "heading": "Transcrivez votre réunion avec l'Assistant IA",
-    "body": "Transcrivez jusqu'à {{max_duration}} de réunion.",
-    "bodyWithoutMaxDuration": "Transcrivez votre réunion sans limite.",
+    "body": "Transcrivez jusqu’à {{max_duration}} de réunion, avec enregistrement audio inclus.",
+    "bodyWithoutMaxDuration": "Transcrivez votre réunion sans limite de durée, avec enregistrement audio inclus.",
     "details": {
       "receiver": "La transcription sera envoyée à l'organisateur et aux coorganisateurs.",
       "destination": "Un nouveau document sera créé sur",
@@ -503,8 +503,8 @@
       "starting": "Démarrage…",
       "anotherModeStarted": "Un enregistrement est en cours. <br/> Changez de menu et arrêtez le."
     },
-    "linkMore": "Ouvrir la documentation",
-    "linkAriaLabel": "Ouvrir la documentation sur la transcription - ouvre dans une nouvelle fenêtre",
+    "linkMore": "Lire la documentation",
+    "linkAriaLabel": "Lire la documentation sur la transcription - ouvre dans une nouvelle fenêtre",
     "notAdminOrOwner": {
       "heading": "Accès restreint",
       "body": "Pour des raisons de sécurité, seul le créateur ou un administrateur de la réunion peut lancer une transcription (beta).",
