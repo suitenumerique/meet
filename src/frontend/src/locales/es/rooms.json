@@ -485,8 +485,8 @@
   },
   "transcript": {
     "heading": "Transcribe tu reunión con el Asistente de IA",
-    "body": "Transcribe hasta {{max_duration}} de reunión.",
-    "bodyWithoutMaxDuration": "Transcribe tu reunión sin límite.",
+    "body": "Transcribe hasta {{max_duration}} de reunión, con grabación de audio incluida.",
+    "bodyWithoutMaxDuration": "Transcribe tu reunión sin límite de tiempo, con grabación de audio incluida.",
     "details": {
       "receiver": "La transcripción se enviará al organizador y a los coorganizadores.",
       "destination": "Se creará un nuevo documento en",
@@ -502,8 +502,8 @@
       "starting": "Iniciando…",
       "anotherModeStarted": "Hay una grabación en curso. <br/> Cambia de menú y deténla."
     },
-    "linkMore": "Abrir la documentación",
-    "linkAriaLabel": "Abrir la documentación sobre la transcripción - se abre en una nueva ventana",
+    "linkMore": "Leer la documentación",
+    "linkAriaLabel": "Leer la documentación sobre la transcripción - se abre en una nueva ventana",
     "notAdminOrOwner": {
       "heading": "Acceso restringido",
       "body": "Por razones de seguridad, solo el creador o un administrador de la reunión puede iniciar una transcripción (beta).",
