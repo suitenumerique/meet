@@ -486,8 +486,8 @@
   },
   "transcript": {
     "heading": "Transkribiere dein Meeting mithilfe von KI",
-    "body": "Transkribiere bis zu {{max_duration}} Meetingdauer.",
-    "bodyWithoutMaxDuration": "Transkribieren dein Meeting ohne Zeitbegrenzung.",
+    "body": "Transkribiere bis zu {{max_duration}} Meetingdauer, inklusive Audioaufnahme.",
+    "bodyWithoutMaxDuration": "Transkribiere dein Meeting ohne Zeitbegrenzung, inklusive Audioaufnahme.",
     "details": {
       "receiver": "Das Transkript wird an den Host und die Co-Hosts gesendet.",
       "destination": "Ein neues Dokument wird erstellt auf",
@@ -503,8 +503,8 @@
       "starting": "Wird gestartet…",
       "anotherModeStarted": "Eine Aufnahme läuft. <br/> Wechsele das Menü und stoppe sie."
     },
-    "linkMore": "Dokumentation öffnen",
-    "linkAriaLabel": "Dokumentation zur Transkription öffnen – öffnet in neuem Tab",
+    "linkMore": "Dokumentation lesen",
+    "linkAriaLabel": "Dokumentation lesen: Transkription – öffnet in neuem Tab",
     "notAdminOrOwner": {
       "heading": "Zugriff eingeschränkt",
       "body": "Aus Sicherheitsgründen kann nur die*der Ersteller:in bzw. Admin des Meetings eine Transkription (Beta) starten.",
