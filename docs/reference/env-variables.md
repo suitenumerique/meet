@@ -52,7 +52,7 @@ their switch is set:
 |---|---|---|---|
 | `DJANGO_SETTINGS_MODULE`{#DJANGO_SETTINGS_MODULE} | No | `meet.settings` | The only value. `wsgi.py`, `manage.py` and the Celery app set it when it is missing. |
 | `DJANGO_CONFIGURATION`{#DJANGO_CONFIGURATION} | **Yes** | `Development` | `Production` on a server, `Development` or `Test` locally. The default needs development-only packages the published image does not include. |
-| `DJANGO_SECRET_KEY`{#DJANGO_SECRET_KEY} | **Yes** | -- | 50+ character random string for cryptographic signing. Rotating it signs everyone out |
+| `DJANGO_SECRET_KEY`{#DJANGO_SECRET_KEY} | **Yes** | -- | 50+ character random string for cryptographic signing. Rotating it signs everyone out, and gives every live meeting new [`APPS`](#APPS) links, so people who open an app after the rotation do not join those who opened it before |
 | `DJANGO_ALLOWED_HOSTS`{#DJANGO_ALLOWED_HOSTS} | **Yes** | -- | Comma-separated list of allowed hostnames |
 | `DJANGO_CSRF_TRUSTED_ORIGINS`{#DJANGO_CSRF_TRUSTED_ORIGINS} | No | -- | Comma-separated HTTPS origins allowed to send form posts from another domain. Requests from Meet's own domain, through the reverse proxy, need nothing here |
 | `NUM_PROXIES`{#NUM_PROXIES} | No | `1` | Proxies in front of the backend that append to `X-Forwarded-For`; rate limits and audit events read the client's address that many entries from the right. If it is too low, every client gets a proxy's address; if it is too high, a client can pick its own. The Docker Compose template sets `2`: the reverse proxy and the frontend's nginx |
@@ -175,7 +175,8 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `REQUEST_ENTRY_THROTTLE_RATES`{#REQUEST_ENTRY_THROTTLE_RATES} | No | `150/minute` | Rate limit for room entry requests |
 | `CREATION_CALLBACK_THROTTLE_RATES`{#CREATION_CALLBACK_THROTTLE_RATES} | No | `600/minute` | Rate limit for creation callback requests |
 | `ROOM_CREATION_CALLBACK_CACHE_TIMEOUT`{#ROOM_CREATION_CALLBACK_CACHE_TIMEOUT} | No | `600` | Seconds to cache room creation callbacks, 10 minutes by default |
-| `APPS`{#APPS} | No | `{}` | Web apps anyone in a meeting can open on their own stage, the others invited to join, as a JSON object keyed by app id, an id holding only letters, digits, `_` and `-`. Each value holds `label`, `icon`, a file name under `src/frontend/src/assets/icons` without its extension, and `url`, which must hold `{key}` and may hold `{room}`, each replaced by a secret derived per meeting. The app's server has to let Meet's origin frame it |
+| `APPS`{#APPS} | No | `{}` | Web apps anyone in a meeting can open on their own stage, the others invited to join, as a JSON object keyed by app id, an id holding only letters, digits, `_` and `-`. Each value holds `label`, `icon`, a file name under `src/frontend/src/assets/icons` without its extension, which startup does not check, so another name shows the app with a generic apps icon, and `url`, an absolute `http` or `https` URL, which must hold `{key}` and may hold `{room}`, each replaced by a secret derived per meeting. A meeting ends when LiveKit closes its room, once everyone has left for longer than its departure timeout or on a LiveKit restart, and the next meeting in the room gets new secrets, so it does not reach the app's earlier session. The app's server has to let Meet's origin frame it |
+| `APPS_THROTTLE_RATES`{#APPS_THROTTLE_RATES} | No | `30/minute` | Rate limit for a participant's app link, open and close requests |
 
 ### Room purge
 

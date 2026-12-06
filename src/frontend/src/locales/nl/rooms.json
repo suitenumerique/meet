@@ -470,16 +470,23 @@
       },
       "app": {
         "body": "Open het voor jezelf, de anderen worden uitgenodigd.",
-        "inUse": "Nu geopend door {{count}}. Doe mee."
+        "inUse_one": "Nu geopend door {{count}} persoon. Doe mee.",
+        "inUse_other": "Nu geopend door {{count}} personen. Doe mee.",
+        "open": "Je hebt het open."
       }
     }
   },
   "apps": {
-    "join": "Deelnemen aan {{label}}, geopend door {{count}}",
+    "join_one": "Deelnemen aan {{label}}, geopend door {{count}} persoon",
+    "join_other": "Deelnemen aan {{label}}, geopend door {{count}} personen",
     "popOut": "Openen in een nieuw tabblad",
     "reload": "Opnieuw laden",
     "close": "App verlaten",
-    "notResponding": "De app reageert niet. Laad hem opnieuw of sluit hem."
+    "notResponding": "De app reageert niet. Laad hem opnieuw of sluit hem.",
+    "openFailed": "De app kon niet worden geopend. Probeer het opnieuw.",
+    "closeFailed": "De app kon niet worden gesloten. Probeer het opnieuw.",
+    "opened": "{{label}} is geopend.",
+    "left": "U hebt {{label}} verlaten."
   },
   "info": {
     "roomInformation": {

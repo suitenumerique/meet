@@ -11,6 +11,7 @@ from ..services.participants_management import (
     ParticipantsManagement,
     ParticipantsManagementException,
 )
+from ..utils import is_uuid
 
 
 class IsAuthenticated(permissions.BasePermission):
@@ -104,10 +105,20 @@ class HasLiveKitRoomAccess(permissions.BasePermission):
 
 
 class HasLiveKitRoomGrant(permissions.BasePermission):
-    """Check the request carries a LiveKit token naming a room."""
+    """Check the request carries a LiveKit token naming a meeting's room.
+
+    A connection-test room is no meeting: the diagnostics endpoint signs its
+    token for anyone, so it opens no app. Only the name that endpoint mints,
+    the prefix then a UUID, is refused: an unregistered room is named by its
+    slug, and a meeting at /connection-test-standup is still a meeting.
+    """
 
     def has_permission(self, request, view):
-        return bool(getattr(getattr(request.auth, "video", None), "room", None))
+        room = getattr(getattr(request.auth, "video", None), "room", None)
+        if not room:
+            return False
+        prefix = f"{settings.CONNECTION_TEST_ROOM_PREFIX}-"
+        return not (room.startswith(prefix) and is_uuid(room.removeprefix(prefix)))
 
 
 class FilePermission(IsAuthenticated):

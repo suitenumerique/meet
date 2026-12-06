@@ -18,6 +18,8 @@ import { NotificationProvider } from './NotificationProvider'
 import { useConfig } from '@/api/useConfig'
 import { useParams } from 'wouter'
 import { getRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
+import { useAppParticipantCounts } from '@/features/apps/hooks/useAppParticipantCounts'
+import { useLocalApp } from '@/features/apps/hooks/useLocalApp'
 
 export const MainNotificationToast = () => {
   const room = useRoomContext()
@@ -205,6 +207,8 @@ export const MainNotificationToast = () => {
   useEffect(() => {
     const removeParticipantNotifications = (participant: Participant) => {
       toastQueue.visibleToasts.forEach((toast) => {
+        // An invitation to an app stands while anyone else is still in it.
+        if (toast.content.type === NotificationType.AppOpened) return
         if (toast.content.participant === participant) {
           toastQueue.close(toast.key)
         }
@@ -263,51 +267,42 @@ export const MainNotificationToast = () => {
     }
   }, [room, triggerNotificationSound])
 
-  // The app each remote participant had open, so only opening one from none
-  // raises a notice, and switching from one app to another does not.
-  const openAppByIdentity = useRef(new Map<string, string>())
+  // One invitation per app, derived from who has it open: raised when the
+  // first other person opens it, naming them, and withdrawn once nobody else
+  // has it open or this participant joins it.
+  const appCounts = useAppParticipantCounts()
+  const localAppId = useLocalApp()?.id
+  const previousAppCounts = useRef(new Map<string, number>())
+  const invitationKeyByAppId = useRef(new Map<string, string>())
 
   useEffect(() => {
-    const handleAppOpened = (
-      changedAttributes: Record<string, string>,
-      participant: Participant
-    ) => {
-      if (!participant || participant.isLocal) return
-      if (!('app' in changedAttributes)) return
-
-      const appId = changedAttributes.app
-      const previousAppId = openAppByIdentity.current.get(participant.identity)
-      openAppByIdentity.current.set(participant.identity, appId)
-      if (previousAppId || !appId) return
-      // Someone already in the app needs no invitation to it. The live
-      // attribute, since this event can arrive before React re-renders.
-      if (room.localParticipant.attributes.app === appId) return
-
-      const app = data?.apps?.find((candidate) => candidate.id === appId)
-      if (!app) return
-      toastQueue.add(
+    const previousCounts = previousAppCounts.current
+    previousAppCounts.current = appCounts
+    const invitations = invitationKeyByAppId.current
+    for (const [appId, key] of invitations) {
+      if (appCounts.has(appId) && appId !== localAppId) continue
+      toastQueue.close(key)
+      invitations.delete(appId)
+    }
+    for (const app of data?.apps ?? []) {
+      if (!appCounts.has(app.id) || previousCounts.has(app.id)) continue
+      if (app.id === localAppId) continue
+      const opener = Array.from(room.remoteParticipants.values()).find(
+        (participant) => participant.attributes.app === app.id
+      )
+      if (!opener) continue
+      const key = toastQueue.add(
         {
-          participant,
+          participant: opener,
           type: NotificationType.AppOpened,
           appId: app.id,
           appLabel: app.label,
         },
         { timeout: NotificationDuration.APP_OPENED }
       )
+      invitations.set(app.id, key)
     }
-
-    // Someone who leaves and rejoins starts with no app open.
-    const forgetOpenApp = (participant: RemoteParticipant) => {
-      openAppByIdentity.current.delete(participant.identity)
-    }
-
-    room.on(RoomEvent.ParticipantAttributesChanged, handleAppOpened)
-    room.on(RoomEvent.ParticipantDisconnected, forgetOpenApp)
-    return () => {
-      room.off(RoomEvent.ParticipantAttributesChanged, handleAppOpened)
-      room.off(RoomEvent.ParticipantDisconnected, forgetOpenApp)
-    }
-  }, [room, data?.apps])
+  }, [room, appCounts, localAppId, data?.apps])
 
   useEffect(() => {
     const closeAllToasts = () => {

@@ -59,7 +59,7 @@ export const useAutoPictureInPicture = () => {
   }, [isEnabled, open, hasLocalApp])
 
   useEffect(() => {
-    if (!isEnabled || !IS_PIP_SUPPORTED) return
+    if (!isEnabled || !IS_PIP_SUPPORTED || hasLocalApp) return
 
     const onTrackPublished = (publication: LocalTrackPublication) => {
       if (publication.source !== Track.Source.ScreenShare) return
@@ -77,5 +77,5 @@ export const useAutoPictureInPicture = () => {
     return () => {
       room.off(RoomEvent.LocalTrackPublished, onTrackPublished)
     }
-  }, [room, isEnabled, open])
+  }, [room, isEnabled, open, hasLocalApp])
 }

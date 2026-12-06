@@ -1812,6 +1812,7 @@ class AppViewSet(viewsets.ViewSet):
 
     authentication_classes = [LiveKitTokenAuthentication]
     permission_classes = [permissions.HasLiveKitRoomGrant]
+    throttle_classes = [throttling.AppsParticipantRateThrottle]
     # The app ids the APPS setting accepts.
     lookup_value_regex = r"[A-Za-z0-9_-]+"
 
@@ -1841,16 +1842,24 @@ class AppViewSet(viewsets.ViewSet):
 
     @decorators.action(detail=True, methods=["get"], url_path="link")
     def link(self, request, pk=None):
-        """Return the app's link for the meeting the caller is in."""
+        """Return the app's link for the meeting the caller is in.
+
+        A valid token outlives the caller's presence, after removal for one, so
+        the caller must still be in the meeting, as open and close require.
+        """
         self._check_app_is_listed(pk)
+        # Raises ParticipantNotFoundException, a 404, for a caller not in the room.
+        ParticipantsManagement().get_participant(
+            room_name=request.auth.video.room, identity=request.auth.identity
+        )
         return drf_response.Response({"url": build_link(pk, request.auth.video.room)})
 
-    def _set_open_app(self, request, app_id, value):
+    @staticmethod
+    def _set_open_app(request, value):
         """Write the caller's `app` attribute, which everyone in the meeting reads.
 
         An empty value removes the attribute.
         """
-        self._check_app_is_listed(app_id)
         ParticipantsManagement().update(
             room_name=request.auth.video.room,
             identity=request.auth.identity,
@@ -1861,9 +1870,13 @@ class AppViewSet(viewsets.ViewSet):
     @decorators.action(detail=True, methods=["post"], url_path="open")
     def open(self, request, pk=None):
         """Open the app on the caller's stage and count them among its users."""
-        return self._set_open_app(request, pk, pk)
+        self._check_app_is_listed(pk)
+        return self._set_open_app(request, pk)
 
     @decorators.action(detail=True, methods=["post"], url_path="close")
-    def close(self, request, pk=None):
-        """Close the app for the caller alone."""
-        return self._set_open_app(request, pk, "")
+    def close(self, request, pk=None):  # pylint: disable=unused-argument
+        """Close the app for the caller alone.
+
+        An app dropped from APPS while open is still closed, so it never sticks.
+        """
+        return self._set_open_app(request, "")

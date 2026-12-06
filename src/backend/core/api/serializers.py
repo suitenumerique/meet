@@ -489,6 +489,16 @@ class UpdateParticipantSerializer(BaseParticipantsManagementSerializer):
         help_text="Display name for the participant",
     )
 
+    def validate_attributes(self, attributes):
+        """Drop the app attribute: only its participant opens or closes an app.
+
+        Lowering a hand sends the participant's whole attributes back, so the
+        key is dropped rather than refused.
+        """
+        if attributes:
+            attributes.pop("app", None)
+        return attributes
+
     def validate_permission(self, permission):
         """Validate that the given permission does not include forbidden or unimplemented fields."""
 

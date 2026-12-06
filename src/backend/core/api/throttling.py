@@ -1,7 +1,11 @@
 """Throttling modules for the API."""
 
 from lasuite.drf.throttling import MonitoredThrottleMixin
-from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
+from rest_framework.throttling import (
+    AnonRateThrottle,
+    SimpleRateThrottle,
+    UserRateThrottle,
+)
 from sentry_sdk import capture_message
 
 from . import serializers
@@ -152,3 +156,22 @@ class ExchangeAccessTokenAnonRateThrottle(MonitoredAnonRateThrottle):
     """
 
     scope = "exchange_access_token"
+
+
+class AppsParticipantRateThrottle(MonitoredThrottleMixin, SimpleRateThrottle):
+    """Throttle the apps actions per participant of a meeting.
+
+    Each open or close is broadcast to everyone in the meeting and shows them
+    a notice, so one participant looping them would flood the others.
+    """
+
+    scope = "apps"
+
+    def get_cache_key(self, request, view):
+        """Key on the room and identity the caller's LiveKit token names."""
+        room = getattr(getattr(request.auth, "video", None), "room", None)
+        identity = getattr(request.auth, "identity", None)
+        if not room or not identity:
+            return None
+        ident = f"{room}:{identity}"
+        return self.cache_format % {"scope": self.scope, "ident": ident}

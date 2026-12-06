@@ -14,6 +14,9 @@ import {
 import { useConfig } from '@/api/useConfig'
 import { useAppsApi } from '@/features/apps/api/useAppsApi'
 import { useAppParticipantCounts } from '@/features/apps/hooks/useAppParticipantCounts'
+import { AppIcon } from '@/features/apps/components/AppIcon'
+import { useLocalApp } from '@/features/apps/hooks/useLocalApp'
+import { closeSidePanel } from '@/stores/layout'
 
 export interface ToolsButtonProps {
   icon: ReactNode
@@ -121,6 +124,7 @@ export const Tools = () => {
   const { t } = useTranslation('rooms', { keyPrefix: 'moreTools' })
   const { openApp } = useAppsApi()
   const appCounts = useAppParticipantCounts()
+  const localApp = useLocalApp()
 
   // Restore focus to the element that opened the Tools panel
   // following the same pattern as Chat.
@@ -225,13 +229,23 @@ export const Tools = () => {
           return (
             <li key={app.id}>
               <ToolButton
-                icon={<Icon name={app.icon} />}
+                icon={<AppIcon name={app.icon} />}
                 title={app.label}
                 count={count}
                 description={
-                  count ? t('tools.app.inUse', { count }) : t('tools.app.body')
+                  // The count is of the others: no invitation to the app
+                  // this participant already has open.
+                  app.id === localApp?.id
+                    ? t('tools.app.open')
+                    : count
+                      ? t('tools.app.inUse', { count })
+                      : t('tools.app.body')
                 }
-                onPress={() => openApp(app.id)}
+                onPress={async () => {
+                  // The panel would stay over the app, so it closes once the
+                  // app opens; a failed open keeps it, and says so.
+                  if (await openApp(app.id)) closeSidePanel()
+                }}
               />
             </li>
           )

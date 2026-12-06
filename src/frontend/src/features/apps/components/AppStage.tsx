@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import {
@@ -11,6 +11,8 @@ import { Button, LinkButton, Text } from '@/primitives'
 import { keys } from '@/api/queryKeys'
 import type { ApiApp } from '@/api/useConfig'
 import { useSyncAfterDelay } from '@/hooks/useSyncAfterDelay'
+import { CONTROL_BAR_REGION_ID } from '@/features/layout/components/ControlBarRegion'
+import { getFirstControlBarFocusable } from '@/utils/dom'
 import { useAppsApi } from '../api/useAppsApi'
 
 const NOT_RESPONDING_DELAY_MS = 10_000
@@ -24,6 +26,10 @@ type AppFrameProps = {
 const AppFrame = ({ url, title, hasLinkFailed }: AppFrameProps) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'apps' })
   const [isLoaded, setIsLoaded] = useState(false)
+  // The timer runs from mount, so a link request still pending after the delay
+  // shows the alert too. The load event fires for the browser's error page as
+  // well, when the app's server is down, answers an error or refuses to be
+  // framed, so this only covers a server that never answers.
   const isSlow = useSyncAfterDelay(!isLoaded, NOT_RESPONDING_DELAY_MS)
 
   return (
@@ -72,6 +78,18 @@ export const AppStage = ({ app }: { app: ApiApp }) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'apps' })
   const { fetchLink, closeApp } = useAppsApi()
   const [reloadCount, setReloadCount] = useState(0)
+  const stageRef = useRef<HTMLDivElement>(null)
+
+  // Leaving unmounts the button that had focus: hand focus to the control bar
+  // rather than let it fall to the page body.
+  useLayoutEffect(() => {
+    const stage = stageRef.current
+    return () => {
+      if (stage?.contains(document.activeElement)) {
+        getFirstControlBarFocusable(CONTROL_BAR_REGION_ID)?.focus()
+      }
+    }
+  }, [])
 
   const { data, isError, refetch } = useQuery({
     queryKey: [keys.appLink, app.id],
@@ -91,6 +109,7 @@ export const AppStage = ({ app }: { app: ApiApp }) => {
 
   return (
     <div
+      ref={stageRef}
       className={css({
         display: 'flex',
         flexDirection: 'column',

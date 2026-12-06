@@ -25,4 +25,5 @@ export enum NotificationType {
   PermissionsRemoved = 'permissionsRemoved',
   RoleChanged = 'roleChanged',
   AppOpened = 'appOpened',
+  AppFailed = 'appFailed',
 }

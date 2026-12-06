@@ -2,12 +2,15 @@
 
 # pylint: disable=unused-argument
 
+import json
 from unittest import mock
 
 import pytest
 from rest_framework.test import APIClient
 
-from meet.settings import Test
+from core.tests.apps.conftest import BOARD
+
+from meet.settings import JSONDictValue, Test
 
 pytestmark = pytest.mark.django_db
 
@@ -30,6 +33,16 @@ def test_api_config_apps_default():
     assert response.json()["apps"] == []
 
 
+def test_settings_apps_read_as_json(monkeypatch):
+    """An emoji a JSON writer escapes stays one character, not two lone surrogates."""
+    app = {**BOARD, "label": "\U0001f3a8 Whiteboard"}
+    monkeypatch.setenv("APPS", json.dumps({"board": app}))
+
+    apps = JSONDictValue({}, environ_name="APPS", environ_prefix=None)
+
+    assert apps == {"board": app}
+
+
 @pytest.mark.parametrize("app_id", ["board", "white_board-2"])
 def test_settings_apps_accepted(apps_setting, app_id):
     """A url holding {room} and {key}, under an id of letters, digits, _ and -, loads."""
@@ -46,10 +59,14 @@ def test_settings_apps_accepted(apps_setting, app_id):
             "unknown placeholders: name",
         ),
         (None, "APPS is malformed"),
+        ("/board/#{key}", "absolute http or https"),
+        ("board.example.org/#{key}", "absolute http or https"),
+        ("javascript:alert(1)//{key}", "absolute http or https"),
     ],
 )
 def test_settings_apps_refused(url, message):
-    """A url lacking {key} or holding another placeholder, or no url, is refused."""
+    """A url lacking {key}, holding another placeholder or not absolute, or no url,
+    is refused."""
     app = {"label": "Whiteboard", "icon": "article"}
     if url is not None:
         app["url"] = url

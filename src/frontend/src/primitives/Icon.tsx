@@ -1,5 +1,10 @@
 import { cva, RecipeVariantProps } from '@/styled-system/css'
-import { ComponentPropsWithoutRef, FunctionComponent, SVGProps } from 'react'
+import {
+  ComponentPropsWithoutRef,
+  FunctionComponent,
+  ReactNode,
+  SVGProps,
+} from 'react'
 
 // Eagerly import every .svg in the icons folder as a React component.
 // Drop a new file in /assets/icons and it's available immediately.
@@ -47,13 +52,16 @@ export type IconRecipeProps = RecipeVariantProps<typeof iconRecipe>
 export type IconProps = IconRecipeProps &
   Omit<ComponentPropsWithoutRef<'svg'>, 'name'> & {
     name: IconName
+    // Rendered in place of nothing where no bundled file has that name, for a name
+    // read from config at run time.
+    fallback?: ReactNode
   }
 
-export const Icon = ({ name, ...props }: IconProps) => {
+export const Icon = ({ name, fallback = null, ...props }: IconProps) => {
   const [variantProps, componentProps] = iconRecipe.splitVariantProps(props)
   const { className, ...rest } = componentProps
 
-  const SvgIcon = icons[name]
+  const SvgIcon = Object.hasOwn(icons, name) ? icons[name] : undefined
 
   if (!SvgIcon) {
     if (import.meta.env.NODE_ENV !== 'production') {
@@ -61,7 +69,7 @@ export const Icon = ({ name, ...props }: IconProps) => {
         `[Icon] Unknown icon name: "${name}". Available: ${Object.keys(icons).join(', ')}`
       )
     }
-    return null
+    return fallback
   }
 
   return (

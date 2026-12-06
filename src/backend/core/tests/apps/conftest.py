@@ -22,6 +22,18 @@ BOARD = {
 }
 
 
+@pytest.fixture(autouse=True)
+def isolated_throttle_cache(settings):
+    """Give each test a cache of its own, so the throttle history of the one
+    participant every test names never leaks from one test to the next."""
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": str(uuid4()),
+        }
+    }
+
+
 @pytest.fixture
 def apps_setting(settings):
     """List two apps under the same link pattern."""

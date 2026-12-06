@@ -12,11 +12,13 @@ https://docs.djangoproject.com/en/3.1/ref/settings/
 
 # pylint: disable=too-many-lines
 
+import json
 import re
 import tomllib
 import warnings
 from os import path
 from socket import gethostbyname, gethostname
+from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.translation import gettext_lazy as _
@@ -67,6 +69,26 @@ class VideoCodecValue(values.Value):
                 f"expected one of: {', '.join(sorted(self.codecs))}."
             )
         return codec
+
+
+class JSONDictValue(values.DictValue):
+    """A dict read as JSON, where DictValue reads a Python literal.
+
+    A Python literal keeps a JSON escaped surrogate pair as two lone surrogates,
+    which no response can then encode.
+    """
+
+    def to_python(self, value):
+        """Parse the value as a JSON object."""
+        if not value:
+            return {}
+        try:
+            parsed = json.loads(value)
+        except ValueError as exc:
+            raise ValueError(self.message.format(value)) from exc
+        if not isinstance(parsed, dict):
+            raise ValueError(self.message.format(value))
+        return parsed
 
 
 class StrictlyPositiveIntegerValue(values.PositiveIntegerValue):
@@ -479,6 +501,11 @@ class Base(Configuration):
                 environ_name="CONNECTION_TEST_THROTTLE_RATES",
                 environ_prefix=None,
             ),
+            "apps": values.Value(
+                default="30/minute",
+                environ_name="APPS_THROTTLE_RATES",
+                environ_prefix=None,
+            ),
         },
     }
     MONITORED_THROTTLE_FAILURE_CALLBACK = (
@@ -883,7 +910,7 @@ class Base(Configuration):
     )
     # Web apps a meeting can open, keyed by app id: {"label", "icon", "url"}. The url
     # holds {room} and {key}, filled with secret values derived per app and per meeting.
-    APPS = values.DictValue({}, environ_name="APPS", environ_prefix=None)
+    APPS = JSONDictValue({}, environ_name="APPS", environ_prefix=None)
     ROOM_INACTIVITY_DELETION_DAYS = values.PositiveIntegerValue(
         None, environ_name="ROOM_INACTIVITY_DELETION_DAYS", environ_prefix=None
     )
@@ -1529,7 +1556,8 @@ class Base(Configuration):
 
     @classmethod
     def _check_apps(cls):
-        """Refuse an app missing a field, lacking {key}, or holding another placeholder."""
+        """Refuse an app missing a field, lacking {key}, holding another placeholder,
+        or whose url is not an absolute http or https URL."""
         try:
             APPS_ADAPTER.validate_python(cls.APPS, strict=True)
         except PydanticValidationError as exc:
@@ -1540,6 +1568,13 @@ class Base(Configuration):
             if not APP_ID_PATTERN.fullmatch(app_id):
                 raise ValueError(
                     f"APPS['{app_id}'] id may hold only letters, digits, _ and -."
+                )
+            # The frame resolves any other url against Meet's own page, which
+            # the sandbox's allow-same-origin then leaves unisolated.
+            url = urlsplit(app["url"])
+            if url.scheme not in ("http", "https") or not url.netloc:
+                raise ValueError(
+                    f"APPS['{app_id}'] url must be an absolute http or https URL."
                 )
             placeholders = set(APP_URL_PLACEHOLDER.findall(app["url"]))
             if "key" not in placeholders:

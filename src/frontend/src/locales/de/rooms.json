@@ -470,16 +470,23 @@
       },
       "app": {
         "body": "Für Sie öffnen, die anderen werden eingeladen.",
-        "inUse": "Gerade bei {{count}} geöffnet. Beitreten."
+        "inUse_one": "Gerade bei {{count}} Person geöffnet. Beitreten.",
+        "inUse_other": "Gerade bei {{count}} Personen geöffnet. Beitreten.",
+        "open": "Bei Ihnen geöffnet."
       }
     }
   },
   "apps": {
-    "join": "{{label}} beitreten, bei {{count}} geöffnet",
+    "join_one": "{{label}} beitreten, bei {{count}} Person geöffnet",
+    "join_other": "{{label}} beitreten, bei {{count}} Personen geöffnet",
     "popOut": "In neuem Tab öffnen",
     "reload": "Neu laden",
     "close": "App verlassen",
-    "notResponding": "Die App antwortet nicht. Laden Sie sie neu oder schließen Sie sie."
+    "notResponding": "Die App antwortet nicht. Laden Sie sie neu oder schließen Sie sie.",
+    "openFailed": "Die App konnte nicht geöffnet werden. Versuchen Sie es erneut.",
+    "closeFailed": "Die App konnte nicht geschlossen werden. Versuchen Sie es erneut.",
+    "opened": "{{label}} ist geöffnet.",
+    "left": "Sie haben {{label}} verlassen."
   },
   "info": {
     "roomInformation": {

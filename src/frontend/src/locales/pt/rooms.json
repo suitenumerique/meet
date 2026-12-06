@@ -470,16 +470,23 @@
       },
       "app": {
         "body": "Abra-o para você, os outros são convidados.",
-        "inUse": "Aberto por {{count}} agora. Entre também."
+        "inUse_one": "Aberto por {{count}} pessoa agora. Entre também.",
+        "inUse_other": "Aberto por {{count}} pessoas agora. Entre também.",
+        "open": "Você está com ele aberto."
       }
     }
   },
   "apps": {
-    "join": "Entrar em {{label}}, aberto por {{count}}",
+    "join_one": "Entrar em {{label}}, aberto por {{count}} pessoa",
+    "join_other": "Entrar em {{label}}, aberto por {{count}} pessoas",
     "popOut": "Abrir numa nova aba",
     "reload": "Recarregar",
     "close": "Sair do aplicativo",
-    "notResponding": "O aplicativo não está respondendo. Recarregue-o ou feche-o."
+    "notResponding": "O aplicativo não está respondendo. Recarregue-o ou feche-o.",
+    "openFailed": "Não foi possível abrir o aplicativo. Tente novamente.",
+    "closeFailed": "Não foi possível fechar o aplicativo. Tente novamente.",
+    "opened": "{{label}} está aberto.",
+    "left": "Você saiu de {{label}}."
   },
   "info": {
     "roomInformation": {

@@ -7,6 +7,7 @@ import re
 from uuid import uuid4
 
 import pytest
+from livekit.api import TwirpError
 from rest_framework.test import APIClient
 
 from core.factories import UserFactory
@@ -39,6 +40,55 @@ def test_api_apps_without_token(apps_setting, livekit_client, make_client, actio
     assert response.status_code == 403
     livekit_client.room.list_rooms.assert_not_called()
     livekit_client.room.update_participant.assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["link", "open", "close"])
+def test_api_apps_connection_test_token(apps_setting, livekit_client, settings, action):
+    """The token the diagnostics endpoint signs for anyone opens no app."""
+    settings.CONNECTION_TEST_ENABLED = True
+    settings.CELERY_ENABLED = False
+    diagnostics = APIClient().post("/api/v1.0/diagnostics/connection/").json()
+    token = diagnostics["livekit"]["token"]
+    client = APIClient()
+    send = client.get if action == "link" else client.post
+
+    response = send(
+        f"/api/v1.0/apps/board/{action}/",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {token}",
+    )
+
+    assert response.status_code == 403
+    livekit_client.room.list_rooms.assert_not_called()
+    livekit_client.room.update_participant.assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["link", "open", "close"])
+def test_api_apps_unregistered_room_named_like_connection_test(
+    apps_setting, livekit_client, settings, action
+):
+    """A meeting in an unregistered room whose slug merely starts with the
+    connection-test prefix is still a meeting, and reaches every app."""
+    settings.ALLOW_UNREGISTERED_ROOMS = True
+    settings.CONNECTION_TEST_ROOM_PREFIX = "connection-test"
+    joined = (
+        APIClient()
+        .post(
+            "/api/v1.0/rooms/connection-test-standup/join/",
+            {"username": "alice"},
+            format="json",
+        )
+        .json()
+    )
+    assert joined["livekit"]["room"] == "connection-test-standup"
+    client = APIClient()
+    send = client.get if action == "link" else client.post
+
+    response = send(
+        f"/api/v1.0/apps/board/{action}/",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {joined['livekit']['token']}",
+    )
+
+    assert response.status_code == 200
 
 
 def test_api_apps_link_unknown_app(apps_setting, livekit_client, app_request):
@@ -80,6 +130,20 @@ def test_api_apps_link_reads_room_from_token(apps_setting, livekit_client, app_r
 
     request = livekit_client.room.list_rooms.call_args.args[0]
     assert list(request.names) == [ROOM]
+
+
+def test_api_apps_link_caller_not_in_room(apps_setting, livekit_client, app_request):
+    """A token whose participant LiveKit does not hold gets no link."""
+    livekit_client.room.get_participant.side_effect = TwirpError(
+        "not_found", "participant not found", status=404
+    )
+
+    response = app_request("link")
+
+    assert response.status_code == 404
+    assert "url" not in response.json()
+    request = livekit_client.room.get_participant.call_args.args[0]
+    assert (request.room, request.identity) == (ROOM, "participant")
 
 
 def test_api_apps_link_fills_pattern(apps_setting, livekit_client, app_request):

@@ -1,37 +1,50 @@
 import { useTranslation } from 'react-i18next'
+import { css } from '@/styled-system/css'
 import { useConfig } from '@/api/useConfig'
-import { Icon, ToggleButton } from '@/primitives'
+import { Button } from '@/primitives'
 import { useAppsApi } from '../api/useAppsApi'
 import { useAppParticipantCounts } from '../hooks/useAppParticipantCounts'
+import { useLocalApp } from '../hooks/useLocalApp'
+import { AppIcon } from './AppIcon'
+
+// The primaryDark selected look, without a pressed state: joining is a
+// one-shot action, so the button must not announce itself as pressed.
+const highlighted = css({
+  backgroundColor: 'primaryDark.700 !important',
+  color: 'primaryDark.100 !important',
+})
 
 /**
- * One highlighted button per app someone in the meeting has open, showing
- * how many have it open; pressing it opens the app for this participant.
+ * One highlighted button per app other people in the meeting have open,
+ * showing how many; pressing it opens the app for this participant. None for
+ * the app they already have open: its stage bar holds the way out.
  */
 export const AppsControlButtons = () => {
   const { t } = useTranslation('rooms', { keyPrefix: 'apps' })
   const { data } = useConfig()
   const counts = useAppParticipantCounts()
+  const localApp = useLocalApp()
   const { openApp } = useAppsApi()
 
   return (
     <>
       {data?.apps?.map((app) => {
         const count = counts.get(app.id)
-        if (!count) return null
+        if (!count || app.id === localApp?.id) return null
         const label = t('join', { label: app.label, count })
         return (
-          <ToggleButton
+          <Button
             key={app.id}
             variant="primaryDark"
+            className={highlighted}
             aria-label={label}
             tooltip={label}
-            isSelected
+            tooltipType="delayed"
             onPress={() => openApp(app.id)}
           >
-            <Icon name={app.icon} />
+            <AppIcon name={app.icon} />
             <span aria-hidden="true">{count}</span>
-          </ToggleButton>
+          </Button>
         )
       })}
     </>

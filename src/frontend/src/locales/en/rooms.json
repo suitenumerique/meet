@@ -470,16 +470,23 @@
       },
       "app": {
         "body": "Open it for yourself, and the others are invited.",
-        "inUse": "Open for {{count}} now. Join them."
+        "inUse_one": "Open for {{count}} person now. Join them.",
+        "inUse_other": "Open for {{count}} people now. Join them.",
+        "open": "You have it open."
       }
     }
   },
   "apps": {
-    "join": "Join {{label}}, open for {{count}}",
+    "join_one": "Join {{label}}, open for {{count}} person",
+    "join_other": "Join {{label}}, open for {{count}} people",
     "popOut": "Open in a new tab",
     "reload": "Reload",
     "close": "Leave the app",
-    "notResponding": "The app is not responding. Reload it or close it."
+    "notResponding": "The app is not responding. Reload it or close it.",
+    "openFailed": "The app could not be opened. Try again.",
+    "closeFailed": "The app could not be closed. Try again.",
+    "opened": "{{label}} is open.",
+    "left": "You left {{label}}."
   },
   "info": {
     "roomInformation": {

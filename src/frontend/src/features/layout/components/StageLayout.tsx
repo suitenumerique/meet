@@ -15,8 +15,11 @@ import { clearPinnedTrack, layoutStore, setPinnedTrack } from '@/stores/layout'
 import { useEffect, useRef } from 'react'
 import { AppStage } from '@/features/apps/components/AppStage'
 import { useLocalApp } from '@/features/apps/hooks/useLocalApp'
+import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
+import { useTranslation } from 'react-i18next'
 
 export const StageLayout = () => {
+  const { t } = useTranslation('rooms', { keyPrefix: 'apps' })
   const lastAutoFocusedScreenShareTrack =
     useRef<TrackReferenceOrPlaceholder | null>(null)
 
@@ -34,7 +37,31 @@ export const StageLayout = () => {
 
   const { pinnedTrackRef } = useSnapshot(layoutStore)
   // The app this participant has open, which no one else's stage shows.
-  const appOnStage = useLocalApp()
+  const localApp = useLocalApp()
+  const localAppId = localApp?.id
+  const localAppLabel = localApp?.label
+
+  // Opening an app clears the pin; a later pin of this participant's own takes
+  // the focus spot back from the app until it is unpinned, as it does from a pin.
+  // It also forgets the share it focused, so that share is focused again once
+  // the app is closed.
+  useEffect(() => {
+    if (!localAppId) return
+    clearPinnedTrack()
+    lastAutoFocusedScreenShareTrack.current = null
+  }, [localAppId])
+  const appOnStage = pinnedTrackRef ? undefined : localApp
+
+  // Say when the app opens or is left: the stage swaps with no other cue.
+  const announce = useScreenReaderAnnounce()
+  const previousApp = useRef({ id: localAppId, label: localAppLabel })
+  useEffect(() => {
+    const previous = previousApp.current
+    previousApp.current = { id: localAppId, label: localAppLabel }
+    if (previous.id === localAppId) return
+    if (localAppId) announce(t('opened', { label: localAppLabel }))
+    else announce(t('left', { label: previous.label }))
+  }, [announce, localAppId, localAppLabel, t])
 
   const carouselTracks = tracks.filter(
     (track) => !isEqualTrackRef(track, pinnedTrackRef)
@@ -44,7 +71,10 @@ export const StageLayout = () => {
   // Code duplicated from LiveKit; this warning will be addressed in the refactoring.
   useEffect(() => {
     // If screen share tracks are published, and no pin is set explicitly, auto set the screen share.
+    // An open app keeps the stage: only the participant's own pin takes it
+    // back, and the share is focused once the app is closed.
     if (
+      !localAppId &&
       screenShareTracks.some((track) => track.publication.isSubscribed) &&
       lastAutoFocusedScreenShareTrack.current === null
     ) {
@@ -86,6 +116,7 @@ export const StageLayout = () => {
       .join(),
     pinnedTrackRef?.publication?.trackSid,
     tracks,
+    localAppId,
   ])
   /* eslint-enable react-hooks/exhaustive-deps */
 

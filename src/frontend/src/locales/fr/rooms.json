@@ -470,16 +470,23 @@
       },
       "app": {
         "body": "L'ouvrir pour vous, les autres sont invités.",
-        "inUse": "Ouvert par {{count}} en ce moment. Les rejoindre."
+        "inUse_one": "Ouvert par {{count}} personne en ce moment. La rejoindre.",
+        "inUse_other": "Ouvert par {{count}} personnes en ce moment. Les rejoindre.",
+        "open": "Vous l'avez ouvert."
       }
     }
   },
   "apps": {
-    "join": "Rejoindre {{label}}, ouvert par {{count}}",
+    "join_one": "Rejoindre {{label}}, ouvert par {{count}} personne",
+    "join_other": "Rejoindre {{label}}, ouvert par {{count}} personnes",
     "popOut": "Ouvrir dans un nouvel onglet",
     "reload": "Recharger",
     "close": "Quitter l'application",
-    "notResponding": "L'application ne répond pas. Rechargez-la ou fermez-la."
+    "notResponding": "L'application ne répond pas. Rechargez-la ou fermez-la.",
+    "openFailed": "L'application n'a pas pu être ouverte. Réessayez.",
+    "closeFailed": "L'application n'a pas pu être fermée. Réessayez.",
+    "opened": "{{label}} est ouvert.",
+    "left": "Vous avez quitté {{label}}."
   },
   "info": {
     "roomInformation": {
