@@ -2,7 +2,9 @@ import type { LocalTrack, Track, TrackProcessor } from 'livekit-client'
 import { reportError } from '@/features/analytics/telemetry'
 
 let unavailable = false
-const listeners = new Set<() => void>()
+// Each listener learns whether the failure proves the browser cannot segment,
+// which drops the saved effect too, or only that this start failed.
+const listeners = new Set<(cannotSegment: boolean) => void>()
 
 // True once an effect failed to segment a frame in this page.
 export const isSegmentationUnavailable = () => unavailable
@@ -11,10 +13,10 @@ export const isSegmentationUnavailable = () => unavailable
  * Records that this browser cannot run background effects and tells each
  * listener; the settings store's listener drops the saved effect.
  */
-export const markSegmentationUnavailable = () => {
+export const markSegmentationUnavailable = (cannotSegment = true) => {
   if (unavailable) return
   unavailable = true
-  listeners.forEach((listener) => listener())
+  listeners.forEach((listener) => listener(cannotSegment))
 }
 
 /**
@@ -25,12 +27,13 @@ export const markSegmentationUnavailable = () => {
 export const dropUnavailableEffect = (
   effect: TrackProcessor<Track.Kind>,
   localTrack: LocalTrack | undefined,
-  error: unknown
+  error: unknown,
+  cannotSegment = true
 ) => {
   reportError('effects_processor_failure', error, {
     context: 'Background segmentation unavailable, effect dropped',
   })
-  markSegmentationUnavailable()
+  markSegmentationUnavailable(cannotSegment)
   // setProcessor holds the track until init returns, so this runs after it,
   // and leaves alone an effect chosen in the meantime.
   setTimeout(() => {
@@ -38,7 +41,9 @@ export const dropUnavailableEffect = (
   })
 }
 
-export const onSegmentationUnavailable = (listener: () => void) => {
+export const onSegmentationUnavailable = (
+  listener: (cannotSegment: boolean) => void
+) => {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)

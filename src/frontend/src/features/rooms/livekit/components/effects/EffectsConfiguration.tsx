@@ -293,6 +293,7 @@ export const EffectsConfiguration = ({
           saveProcessorConfig(config)
         } else {
           await processor?.update(config)
+          if (isSegmentationUnavailable()) return
           saveProcessorConfig(config)
         }
 
@@ -692,7 +693,7 @@ export const EffectsConfiguration = ({
             : {}
         )}
       >
-        {hasFunnyEffectsAccess && (
+        {hasFunnyEffectsAccess && !segmentationUnavailable && (
           <FunnyEffects
             videoTrack={videoTrack}
             isPending={processorPendingReveal}

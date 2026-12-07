@@ -109,20 +109,25 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
       throw new Error('unsupported shader version')
     })
     const { check, effect } = await load()
+    const cannotSegment = vi.fn()
+    check.onSegmentationUnavailable(cannotSegment)
     const { opts, stopProcessor, track } = options()
     const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
     track.current = failing
     // @ts-expect-error the test passes only what init reads
     await failing.init(opts)
     expect(check.isSegmentationUnavailable()).toBe(true)
+    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(true)
     await flush()
     expect(stopProcessor).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledOnce()
   })
 
-  it('resolves and removes itself where the library fails to start', async () => {
-    wrapperInit.mockRejectedValue(new Error('Shader compile failed'))
+  it('resolves and removes itself where the library fails to start, keeping the saved effect', async () => {
+    wrapperInit.mockRejectedValue(new Error('Failed to fetch'))
     const { check, effect } = await load()
+    const cannotSegment = vi.fn()
+    check.onSegmentationUnavailable(cannotSegment)
     const { opts, stopProcessor, track } = options()
     const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
     track.current = failing
@@ -130,6 +135,7 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     await failing.init(opts)
     await flush()
     expect(check.isSegmentationUnavailable()).toBe(true)
+    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(false)
     expect(stopProcessor).toHaveBeenCalledOnce()
   })
 

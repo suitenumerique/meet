@@ -99,8 +99,12 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     this.processedTrack = tracks[0]
 
     this.segmentationMask = new ImageData(PROCESSING_WIDTH, PROCESSING_HEIGHT)
+    // Only a failure past the download proves the browser cannot segment.
+    let downloaded = false
     try {
-      await this.initSegmenter()
+      const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_PATH_WASM)
+      downloaded = true
+      await this.initSegmenter(vision)
       // MediaPipe sets up its graph on the first frame and throws there when
       // the browser cannot run it.
       this.imageSegmenter!.segmentForVideo(
@@ -109,7 +113,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
         () => {}
       )
     } catch (error) {
-      dropUnavailableEffect(this, opts.localTrack, error)
+      dropUnavailableEffect(this, opts.localTrack, error, downloaded)
       return
     }
     this._initWorker()
@@ -171,8 +175,9 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     }
   }
 
-  async initSegmenter() {
-    const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_PATH_WASM)
+  async initSegmenter(
+    vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>
+  ) {
     this.imageSegmenter = await ImageSegmenter.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath: SELFIE_SEGMENTER_MODEL_PATH,

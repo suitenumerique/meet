@@ -49,11 +49,14 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   }
 
   async init(opts: ProcessorOptions<Track.Kind>) {
+    // Only a failure on the frame proves the browser cannot segment.
+    let started = false
     try {
       await this.processor.init(opts)
+      started = true
       this.segmentOneFrame()
     } catch (error) {
-      dropUnavailableEffect(this, opts.localTrack, error)
+      dropUnavailableEffect(this, opts.localTrack, error, started)
       return
     }
     // Embedded (token) mode: the constructor passed the raw imagePath,
@@ -70,11 +73,13 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   // A camera unmuted or switched restarts the effect, which builds a new
   // segmenter, so it is checked again.
   async restart(opts: ProcessorOptions<Track.Kind>) {
+    let started = false
     try {
       await this.processor.restart(opts)
+      started = true
       this.segmentOneFrame()
     } catch (error) {
-      dropUnavailableEffect(this, opts.localTrack, error)
+      dropUnavailableEffect(this, opts.localTrack, error, started)
     }
   }
 
