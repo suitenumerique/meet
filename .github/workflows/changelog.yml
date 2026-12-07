@@ -28,19 +28,9 @@ jobs:
           fetch-depth: 0
       - name: Check that a news fragment has been added in the current branch
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          fragment='^changelog\.d/[^/]+\.(added|changed|fixed)(\.[0-9]+)?\.md$'
-          if git diff --name-only --diff-filter=A "$BASE_SHA"..HEAD | grep -Eq "$fragment"; then
-            exit 0
-          fi
-          # A release gathers the fragments into CHANGELOG.md and deletes them
-          if git diff --name-only --diff-filter=D "$BASE_SHA"..HEAD | grep -Eq "$fragment" &&
-            git diff --name-only "$BASE_SHA"..HEAD | grep -qxF CHANGELOG.md; then
-            exit 0
-          fi
-          echo "ERROR: no news fragment was added to changelog.d/. Add one, as changelog.d/README.md describes, or the 'noChangeLog' label."
-          exit 1
+          BASE_REF: ${{ github.base_ref }}
+          TOWNCRIER_VERSION: "26.9.0"
+        run: pipx run "towncrier==$TOWNCRIER_VERSION" check --compare-with "origin/$BASE_REF"
 
   lint-changelog:
     runs-on: ubuntu-slim
