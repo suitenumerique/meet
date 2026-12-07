@@ -19,6 +19,7 @@ import {
   MEDIAPIPE_PATH_WASM,
 } from '.'
 import { captureEvent } from '@/features/analytics/telemetry.ts'
+import { dropUnavailableEffect } from './segmentationCheck'
 
 const PROCESSING_WIDTH = 256
 const PROCESSING_HEIGHT = 144
@@ -98,7 +99,19 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     this.processedTrack = tracks[0]
 
     this.segmentationMask = new ImageData(PROCESSING_WIDTH, PROCESSING_HEIGHT)
-    await this.initSegmenter()
+    try {
+      await this.initSegmenter()
+      // MediaPipe sets up its graph on the first frame and throws there when
+      // the browser cannot run it.
+      this.imageSegmenter!.segmentForVideo(
+        this.segmentationMask,
+        performance.now(),
+        () => {}
+      )
+    } catch (error) {
+      dropUnavailableEffect(this, opts.localTrack, error)
+      return
+    }
     this._initWorker()
 
     captureEvent('firefox-blurring-init', {})

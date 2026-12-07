@@ -8,6 +8,10 @@ import {
   ProcessorType,
 } from '../blur'
 import {
+  isSegmentationUnavailable,
+  onSegmentationUnavailable,
+} from '../blur/segmentationCheck'
+import {
   getPresetBackgroundPaths,
   PRESET_BACKGROUNDS_COUNT,
 } from '../blur/preload'
@@ -113,6 +117,10 @@ export const EffectsConfiguration = ({
   const { t } = useTranslation('rooms', { keyPrefix: 'effects' })
   const { toggle, enabled } = useTrackToggle({ source: Track.Source.Camera })
   const [processorPending, setProcessorPending] = useState(false)
+  const [segmentationUnavailable, setSegmentationUnavailable] = useState(
+    isSegmentationUnavailable
+  )
+  const notAvailableRef = useRef<HTMLDivElement>(null)
   const processorPendingReveal = useSyncAfterDelay(processorPending)
   const hasFunnyEffectsAccess = useHasFunnyEffectsAccess()
   const announce = useScreenReaderAnnounce()
@@ -191,11 +199,48 @@ export const EffectsConfiguration = ({
     [announceEffectStatusMessage, getVirtualBackgroundName, t]
   )
 
+  // An effect that fails wherever it was applied swaps the options for the
+  // not-available message and announces it; focus moves onto it only when a
+  // click in this panel started the effect.
+  const effectClickInFlight = useRef(false)
+  const focusNotAvailable = useRef(false)
+  useEffect(() => {
+    const unsubscribe = onSegmentationUnavailable(() => {
+      focusNotAvailable.current = effectClickInFlight.current
+      setSegmentationUnavailable(true)
+      announceEffectStatusMessage(t('notAvailable'))
+    })
+    // A failure between the first render and this subscription.
+    if (isSegmentationUnavailable()) setSegmentationUnavailable(true)
+    return unsubscribe
+  }, [announceEffectStatusMessage, t])
+  // Runs once the message has rendered in place of the options.
+  useEffect(() => {
+    if (segmentationUnavailable && focusNotAvailable.current) {
+      focusNotAvailable.current = false
+      notAvailableRef.current?.focus()
+    }
+  }, [segmentationUnavailable])
+
   const toggleEffect = useCallback(
     async (config: ProcessorConfig) => {
       setProcessorPending(true)
       const wasSelectedBeforeToggle =
         selectedId === deriveIdFromProcessorConfig(config)
+
+      if (!wasSelectedBeforeToggle && isSegmentationUnavailable()) {
+        setTimeout(() => setProcessorPending(false))
+        return
+      }
+
+      effectClickInFlight.current = true
+
+      // A camera the click turned on goes back off when the effect it was
+      // turned on for cannot run.
+      const cameraWasOff = !videoTrack || !enabled
+      const restoreCameraIfEffectDropped = async () => {
+        if (cameraWasOff && isSegmentationUnavailable()) await toggle(false)
+      }
 
       if (!videoTrack) {
         /**
@@ -209,6 +254,8 @@ export const EffectsConfiguration = ({
         await toggle(true, {
           processor: newProcessorTmp,
         })
+        await restoreCameraIfEffectDropped()
+        effectClickInFlight.current = false
         setTimeout(() => setProcessorPending(false))
         return
       }
@@ -239,6 +286,10 @@ export const EffectsConfiguration = ({
             await videoTrack.stopProcessor()
           }
           await videoTrack.setProcessor(newProcessor)
+          if (isSegmentationUnavailable()) {
+            await restoreCameraIfEffectDropped()
+            return
+          }
           saveProcessorConfig(config)
         } else {
           await processor?.update(config)
@@ -251,6 +302,7 @@ export const EffectsConfiguration = ({
           context: 'Error applying effect:',
         })
       } finally {
+        effectClickInFlight.current = false
         // Without setTimeout the DOM is not refreshing when updating the options.
         setTimeout(() => setProcessorPending(false))
       }
@@ -647,7 +699,7 @@ export const EffectsConfiguration = ({
             onPending={setProcessorPending}
           />
         )}
-        {isSupported ? (
+        {isSupported && !segmentationUnavailable ? (
           <div>
             <div>
               <H
@@ -956,7 +1008,7 @@ export const EffectsConfiguration = ({
             </div>
           </div>
         ) : (
-          <Information>
+          <Information ref={notAvailableRef} tabIndex={-1}>
             <Text variant="sm">{t('notAvailable')}</Text>
           </Information>
         )}

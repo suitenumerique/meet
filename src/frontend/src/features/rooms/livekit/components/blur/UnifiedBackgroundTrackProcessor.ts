@@ -1,8 +1,8 @@
 import type { ProcessorOptions, Track } from 'livekit-client'
 import { resolveMediaUrlOrFallback } from '@/features/files/utils/resolveMediaUrl'
 import {
-  ProcessorWrapper,
   BackgroundProcessor,
+  type BackgroundProcessorWrapper,
 } from '@livekit/track-processors'
 import {
   type ProcessorConfig,
@@ -11,9 +11,10 @@ import {
   MEDIAPIPE_PATH_WASM,
   SELFIE_SEGMENTER_MODEL_PATH,
 } from '.'
+import { dropUnavailableEffect } from './segmentationCheck'
 
 export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInterface {
-  processor: ProcessorWrapper<{ imagePath?: string; blurRadius?: number }>
+  processor: BackgroundProcessorWrapper
   opts: ProcessorConfig
   processorType: ProcessorType
 
@@ -48,7 +49,19 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   }
 
   async init(opts: ProcessorOptions<Track.Kind>) {
-    await this.processor.init(opts)
+    try {
+      await this.processor.init(opts)
+      // MediaPipe sets up its GPU steps on the first frame, and a driver
+      // that rejects them makes this call throw.
+      this.processor.transformer.imageSegmenter?.segmentForVideo(
+        new ImageData(16, 16),
+        performance.now(),
+        () => {}
+      )
+    } catch (error) {
+      dropUnavailableEffect(this, opts.localTrack, error)
+      return
+    }
     // Embedded (token) mode: the constructor passed the raw imagePath,
     // whose native load cannot carry the Authorization header. Swap it
     // for a resolved blob object URL. No-op in regular mode.
