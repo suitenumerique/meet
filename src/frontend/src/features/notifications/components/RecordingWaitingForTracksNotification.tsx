@@ -6,6 +6,7 @@ import { HStack } from '@/styled-system/jsx'
 import { RecordingMode } from '@/features/recording'
 import { useRecordingWaitingForTracks } from '@/features/recording/hooks/useRecordingWaitingForTracks'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
+import { clearScreenReaderAnnouncement } from '@/stores/screenReaderAnnouncer'
 import { StyledToastContainer } from './StyledToastContainer'
 
 export const RecordingWaitingForTracksNotification = () => {
@@ -28,9 +29,11 @@ export const RecordingWaitingForTracksNotification = () => {
 
   // The toast mounts together with its text, so a live region of its own is
   // not announced. Use the announcer that is already in the page instead.
+  // Empty it when the toast goes away, so the message is not left in the page.
   useEffect(() => {
     if (!isWaiting) return
     announce(message)
+    return () => clearScreenReaderAnnouncement(message)
   }, [isWaiting, message, announce])
 
   if (!isWaiting) return null

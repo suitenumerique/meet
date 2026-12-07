@@ -44,6 +44,10 @@ const lastAnnouncementTimes: Record<ScreenReaderChannel, number> = {
   global: 0,
   idle: 0,
 }
+const pendingMessages: Record<ScreenReaderChannel, string | null> = {
+  global: null,
+  idle: null,
+}
 const MIN_ANNOUNCEMENT_INTERVAL = 300 // Minimum 300ms between announcements
 
 export const announceToScreenReader = (
@@ -74,8 +78,11 @@ export const announceToScreenReader = (
     id: currentToken,
   }
 
+  pendingMessages[channel] = message
+
   announcementTimers[channel] = setTimeout(() => {
     if (currentToken !== announcementTokens[channel]) return
+    pendingMessages[channel] = null
     screenReaderAnnouncerStore.announcements[channel] = {
       message,
       politeness,
@@ -83,4 +90,33 @@ export const announceToScreenReader = (
     }
     lastAnnouncementTimes[channel] = Date.now()
   }, delay)
+}
+
+/**
+ * Empty the live region once the UI that announced `message` is gone, so the
+ * text cannot be reached by browsing the page afterwards. An announcement made
+ * by someone else in the meantime is left alone.
+ */
+export const clearScreenReaderAnnouncement = (
+  message: string,
+  channel: ScreenReaderChannel = 'global'
+) => {
+  if (!channels.includes(channel)) return
+
+  const current = screenReaderAnnouncerStore.announcements[channel]
+  const isShown = current.message === message
+  const isPending = pendingMessages[channel] === message
+  if (!message || (!isShown && !isPending)) return
+
+  announcementTokens[channel] += 1
+  if (announcementTimers[channel]) {
+    clearTimeout(announcementTimers[channel]!)
+    announcementTimers[channel] = null
+  }
+  pendingMessages[channel] = null
+  screenReaderAnnouncerStore.announcements[channel] = {
+    message: '',
+    politeness: current.politeness,
+    id: announcementTokens[channel],
+  }
 }
