@@ -1,6 +1,8 @@
 import { useToast } from 'react-aria'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useRemoteParticipants } from '@livekit/components-react'
+import { RoomEvent } from 'livekit-client'
 import { RiCloseLine } from '@remixicon/react'
 import { HStack } from '@/styled-system/jsx'
 import { css } from '@/styled-system/css'
@@ -19,8 +21,13 @@ export function ToastAppOpened({ state, ...props }: Readonly<ToastProps>) {
   )
   const { openApp } = useAppsApi()
   const { participant, appId, appLabel } = props.toast.content
-
-  if (!participant) return
+  // The invitation stands while anyone else is in the app, so it names its
+  // opener only while they are still in it.
+  const openerIsIn = useRemoteParticipants({
+    updateOnlyOn: [RoomEvent.ParticipantAttributesChanged],
+  }).some(
+    (p) => p.identity === participant?.identity && p.attributes.app === appId
+  )
 
   return (
     <StyledToastContainer {...toastProps} ref={ref}>
@@ -32,10 +39,12 @@ export function ToastAppOpened({ state, ...props }: Readonly<ToastProps>) {
         gap={0}
       >
         <Div {...titleProps} marginRight={0.5}>
-          {t('appOpened.description', {
-            name: participant.name || t('defaultName'),
-            label: appLabel,
-          })}
+          {openerIsIn
+            ? t('appOpened.description', {
+                name: participant?.name || t('defaultName'),
+                label: appLabel,
+              })
+            : t('appOpened.open', { label: appLabel })}
         </Div>
         <Button
           size="sm"

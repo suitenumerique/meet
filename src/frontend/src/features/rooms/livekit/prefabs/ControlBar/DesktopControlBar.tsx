@@ -16,7 +16,6 @@ import { VideoDeviceControl } from '../../components/controls/Device/VideoDevice
 import { AudioDevicesControl } from '../../components/controls/Device/AudioDevicesControl'
 import { ReactionsToggle } from '@/features/reactions/components/ReactionsToggle'
 import { ControlBarRegion } from '@/features/layout/components/ControlBarRegion'
-import { AppsControlButtons } from '@/features/apps/components/AppsControlButtons'
 
 export function DesktopControlBar({
   onDeviceError,
@@ -91,7 +90,6 @@ export function DesktopControlBar({
         )}
         <SubtitlesToggle />
         <HandToggle />
-        <AppsControlButtons />
         <OptionsButton />
         <LeaveButton />
         <StartMediaButton />

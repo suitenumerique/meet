@@ -22,6 +22,8 @@ export const StageLayout = () => {
   const { t } = useTranslation('rooms', { keyPrefix: 'apps' })
   const lastAutoFocusedScreenShareTrack =
     useRef<TrackReferenceOrPlaceholder | null>(null)
+  // Set while an open app keeps off the stage the share it was focusing.
+  const refocusShareAfterApp = useRef(false)
 
   const tracks = useTracks(
     [
@@ -43,12 +45,18 @@ export const StageLayout = () => {
 
   // Opening an app clears the pin; a later pin of this participant's own takes
   // the focus spot back from the app until it is unpinned, as it does from a pin.
-  // It also forgets the share it focused, so that share is focused again once
-  // the app is closed.
+  // Where the share it focused held the stage, it also forgets that share, so
+  // the share is focused again once the app is closed; a share the user had
+  // unpinned stays off.
   useEffect(() => {
     if (!localAppId) return
+    const share = lastAutoFocusedScreenShareTrack.current
+    const shareOnStage =
+      !!share && isEqualTrackRef(share, layoutStore.pinnedTrackRef)
     clearPinnedTrack()
+    if (!shareOnStage) return
     lastAutoFocusedScreenShareTrack.current = null
+    refocusShareAfterApp.current = true
   }, [localAppId])
   const appOnStage = pinnedTrackRef ? undefined : localApp
 
@@ -78,10 +86,13 @@ export const StageLayout = () => {
       screenShareTracks.some((track) => track.publication.isSubscribed) &&
       lastAutoFocusedScreenShareTrack.current === null
     ) {
-      log.debug('Auto set screen share focus:', {
-        newScreenShareTrack: screenShareTracks[0],
-      })
-      setPinnedTrack(screenShareTracks[0])
+      // A pin the user made while the app was open keeps the stage.
+      if (!refocusShareAfterApp.current || !pinnedTrackRef) {
+        log.debug('Auto set screen share focus:', {
+          newScreenShareTrack: screenShareTracks[0],
+        })
+        setPinnedTrack(screenShareTracks[0])
+      }
       lastAutoFocusedScreenShareTrack.current = screenShareTracks[0]
     } else if (
       lastAutoFocusedScreenShareTrack.current &&
@@ -95,6 +106,7 @@ export const StageLayout = () => {
       clearPinnedTrack()
       lastAutoFocusedScreenShareTrack.current = null
     }
+    if (!localAppId) refocusShareAfterApp.current = false
     if (pinnedTrackRef && !isTrackReference(pinnedTrackRef)) {
       const updatedFocusTrack = tracks.find(
         (tr) =>
@@ -140,11 +152,14 @@ export const StageLayout = () => {
             >
               <ParticipantTile />
             </CarouselLayout>
-            {appOnStage ? (
-              <AppStage app={appOnStage} />
-            ) : (
-              <FocusLayout trackRef={pinnedTrackRef} />
+            {/* A pin hides the app rather than unmount it, so its frame and
+                state survive until the pin is cleared. */}
+            {localApp && (
+              <div style={{ display: appOnStage ? 'contents' : 'none' }}>
+                <AppStage app={localApp} />
+              </div>
             )}
+            {!appOnStage && <FocusLayout trackRef={pinnedTrackRef} />}
           </FocusLayoutContainer>
         </div>
       )}

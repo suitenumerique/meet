@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useRoomContext } from '@livekit/components-react'
-import { Participant, RemoteParticipant, RoomEvent } from 'livekit-client'
+import { useConnectionState, useRoomContext } from '@livekit/components-react'
+import {
+  ConnectionState,
+  Participant,
+  RemoteParticipant,
+  RoomEvent,
+} from 'livekit-client'
 import { type ChatMessage, isMobileBrowser } from '@livekit/components-core'
 import { useTranslation } from 'react-i18next'
 import { NotificationType } from './NotificationType'
@@ -268,29 +273,47 @@ export const MainNotificationToast = () => {
   }, [room, triggerNotificationSound])
 
   // One invitation per app, derived from who has it open: raised when the
-  // first other person opens it, naming them, and withdrawn once nobody else
-  // has it open or this participant joins it.
+  // first other person opens it while connected, naming them, and withdrawn
+  // once nobody else has it open or this participant joins it. An app already
+  // open on joining or reconnecting raises none.
   const appCounts = useAppParticipantCounts()
+  const connectionState = useConnectionState(room)
   const localAppId = useLocalApp()?.id
-  const previousAppCounts = useRef(new Map<string, number>())
+  // The apps others had open at the last run, null until the room is
+  // connected again.
+  const previousAppIds = useRef<Set<string> | null>(null)
   const invitationKeyByAppId = useRef(new Map<string, string>())
 
   useEffect(() => {
-    const previousCounts = previousAppCounts.current
-    previousAppCounts.current = appCounts
+    if (connectionState !== ConnectionState.Connected) {
+      previousAppIds.current = null
+      return
+    }
+    // appCounts only re-runs this: after a full reconnect the room holds
+    // everyone again before it reports connected, while the participant list
+    // behind appCounts catches up only after, so the apps are read here.
+    // Each app others have open, with the first of them to name.
+    const openerByAppId = new Map<string, RemoteParticipant>()
+    for (const participant of room.remoteParticipants.values()) {
+      const appId = participant.attributes.app
+      if (appId && !openerByAppId.has(appId)) {
+        openerByAppId.set(appId, participant)
+      }
+    }
+    const appIds = new Set(openerByAppId.keys())
+    const previous = previousAppIds.current
+    previousAppIds.current = appIds
     const invitations = invitationKeyByAppId.current
     for (const [appId, key] of invitations) {
-      if (appCounts.has(appId) && appId !== localAppId) continue
+      if (appIds.has(appId) && appId !== localAppId) continue
       toastQueue.close(key)
       invitations.delete(appId)
     }
+    if (!previous) return
     for (const app of data?.apps ?? []) {
-      if (!appCounts.has(app.id) || previousCounts.has(app.id)) continue
+      const opener = openerByAppId.get(app.id)
+      if (!opener || previous.has(app.id)) continue
       if (app.id === localAppId) continue
-      const opener = Array.from(room.remoteParticipants.values()).find(
-        (participant) => participant.attributes.app === app.id
-      )
-      if (!opener) continue
       const key = toastQueue.add(
         {
           participant: opener,
@@ -302,7 +325,7 @@ export const MainNotificationToast = () => {
       )
       invitations.set(app.id, key)
     }
-  }, [room, appCounts, localAppId, data?.apps])
+  }, [room, appCounts, connectionState, localAppId, data?.apps])
 
   useEffect(() => {
     const closeAllToasts = () => {

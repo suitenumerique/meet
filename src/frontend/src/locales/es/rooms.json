@@ -476,8 +476,6 @@
     }
   },
   "apps": {
-    "join_one": "Unirse a {{label}}, abierta por {{count}} persona",
-    "join_other": "Unirse a {{label}}, abierta por {{count}} personas",
     "popOut": "Abrir en una pestaña nueva",
     "reload": "Recargar",
     "close": "Salir de la aplicación",

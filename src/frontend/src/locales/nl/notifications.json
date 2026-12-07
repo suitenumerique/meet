@@ -9,6 +9,7 @@
   },
   "appOpened": {
     "description": "{{name}} heeft {{label}} geopend",
+    "open": "{{label}} is geopend",
     "cta": "Deelnemen"
   },
   "muted": "{{name}} heeft uw microfoon gedempt. Deelnemers kunnen u niet horen.",

@@ -477,8 +477,6 @@
     }
   },
   "apps": {
-    "join_one": "{{label}} beitreten, bei {{count}} Person geöffnet",
-    "join_other": "{{label}} beitreten, bei {{count}} Personen geöffnet",
     "popOut": "In neuem Tab öffnen",
     "reload": "Neu laden",
     "close": "App verlassen",

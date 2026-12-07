@@ -1848,11 +1848,14 @@ class AppViewSet(viewsets.ViewSet):
         the caller must still be in the meeting, as open and close require.
         """
         self._check_app_is_listed(pk)
+        # Raises RoomNotFoundException, a 409, for a room not live: LiveKit
+        # answers a closed room's participant lookup as a missing participant.
+        url = build_link(pk, request.auth.video.room)
         # Raises ParticipantNotFoundException, a 404, for a caller not in the room.
         ParticipantsManagement().get_participant(
             room_name=request.auth.video.room, identity=request.auth.identity
         )
-        return drf_response.Response({"url": build_link(pk, request.auth.video.room)})
+        return drf_response.Response({"url": url})
 
     @staticmethod
     def _set_open_app(request, value):

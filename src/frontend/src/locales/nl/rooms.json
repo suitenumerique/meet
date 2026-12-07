@@ -477,8 +477,6 @@
     }
   },
   "apps": {
-    "join_one": "Deelnemen aan {{label}}, geopend door {{count}} persoon",
-    "join_other": "Deelnemen aan {{label}}, geopend door {{count}} personen",
     "popOut": "Openen in een nieuw tabblad",
     "reload": "Opnieuw laden",
     "close": "App verlaten",

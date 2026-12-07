@@ -134,7 +134,8 @@ class ParticipantsManagement:
                 UpdateParticipantRequest(
                     room=room_name,
                     identity=identity,
-                    metadata=json.dumps(metadata),
+                    # No metadata given sends none, never the string "null".
+                    metadata=None if metadata is None else json.dumps(metadata),
                     permission=permission,
                     attributes=attributes,
                     name=name,

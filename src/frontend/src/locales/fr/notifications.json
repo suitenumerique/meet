@@ -9,6 +9,7 @@
   },
   "appOpened": {
     "description": "{{name}} a ouvert {{label}}",
+    "open": "{{label}} est ouvert",
     "cta": "Rejoindre"
   },
   "muted": "{{name}} a coupé votre micro. Aucun participant ne peut l'entendre.",

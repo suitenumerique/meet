@@ -11,16 +11,9 @@ import { Button } from '@/primitives'
 import type { ToggleButtonProps } from '@/primitives/ToggleButton'
 import { RiArrowDownSLine, RiArrowUpSLine } from '@remixicon/react'
 import { useTranslation } from 'react-i18next'
-import { useConfig } from '@/api/useConfig'
-import { useAppParticipantCounts } from '@/features/apps/hooks/useAppParticipantCounts'
-import { useLocalApp } from '@/features/apps/hooks/useLocalApp'
 
 const CONTROL_BAR_BREAKPOINT_WIDE = 1100
 const CONTROL_BAR_BREAKPOINT_NARROW = 1050
-// About the width of one AppsControlButtons button and its gap in the centre
-// region, which grows with its count's digits: some 85px for one, 105px for
-// three. The breakpoints sit clear enough of the bar's width to absorb that.
-const APP_BUTTON_WIDTH = 90
 
 const NavigationControls = ({
   onPress,
@@ -76,13 +69,11 @@ export const LateralMenu = () => {
 interface BreakpointObserverProps {
   containerRef: RefObject<HTMLDivElement>
   onWideChange: (isWide: boolean | null) => void
-  extraWidth: number
 }
 
 const BreakpointObserver = ({
   containerRef,
   onWideChange,
-  extraWidth,
 }: BreakpointObserverProps) => {
   const { width } = useSize(containerRef)
   const [isWide, setIsWide] = useState<boolean | null>(null)
@@ -91,14 +82,14 @@ const BreakpointObserver = ({
     if (!width) {
       return
     }
-    if (width > CONTROL_BAR_BREAKPOINT_WIDE + extraWidth) {
+    if (width > CONTROL_BAR_BREAKPOINT_WIDE) {
       setIsWide(true)
-    } else if (width <= CONTROL_BAR_BREAKPOINT_NARROW + extraWidth) {
+    } else if (width <= CONTROL_BAR_BREAKPOINT_NARROW) {
       setIsWide(false)
     } else {
       setIsWide((prev) => (prev === null ? false : prev))
     }
-  }, [width, extraWidth])
+  }, [width])
 
   useEffect(() => {
     onWideChange(isWide)
@@ -113,14 +104,6 @@ export const MoreOptions = ({
   parentElement: RefObject<HTMLDivElement>
 }) => {
   const [isWide, setIsWide] = useState<boolean | null>(null)
-  // Each app other people have open adds a button to the centre region, none
-  // for the one this participant has open: collapse sooner.
-  const { data } = useConfig()
-  const counts = useAppParticipantCounts()
-  const localApp = useLocalApp()
-  const appButtons =
-    data?.apps?.filter((app) => counts.get(app.id) && app.id !== localApp?.id)
-      .length ?? 0
 
   return (
     <div
@@ -136,7 +119,6 @@ export const MoreOptions = ({
       <BreakpointObserver
         containerRef={parentElement}
         onWideChange={setIsWide}
-        extraWidth={appButtons * APP_BUTTON_WIDTH}
       />
       {isWide !== null && (isWide ? <NavigationControls /> : <LateralMenu />)}
     </div>

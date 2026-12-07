@@ -16,15 +16,17 @@ import { useAppsApi } from '@/features/apps/api/useAppsApi'
 import { useAppParticipantCounts } from '@/features/apps/hooks/useAppParticipantCounts'
 import { AppIcon } from '@/features/apps/components/AppIcon'
 import { useLocalApp } from '@/features/apps/hooks/useLocalApp'
-import { closeSidePanel } from '@/stores/layout'
+import { clearPinnedTrack, closeSidePanel } from '@/stores/layout'
 
 export interface ToolsButtonProps {
   icon: ReactNode
   title: string
   description: string
   onPress: () => void
-  // How many people use the tool now; above zero, the button is highlighted.
+  // How many people use the tool now.
   count?: number
+  // Set while others use the tool and this participant could join them.
+  highlighted?: boolean
 }
 
 const ToolButton = ({
@@ -33,13 +35,14 @@ const ToolButton = ({
   description,
   onPress,
   count = 0,
+  highlighted = false,
 }: ToolsButtonProps) => {
   const descriptionId = useId()
   return (
     <RACButton
       aria-label={title}
       aria-describedby={descriptionId}
-      data-highlighted={count > 0 || undefined}
+      data-highlighted={highlighted || undefined}
       className={css({
         display: 'flex',
         flexDirection: 'row',
@@ -55,8 +58,14 @@ const ToolButton = ({
           backgroundColor: 'primary.50',
           cursor: 'pointer',
         },
+        // The primaryDark selected look, without a pressed state: joining is
+        // a one-shot action.
         '&[data-highlighted]': {
-          backgroundColor: 'primary.100',
+          backgroundColor: 'primaryDark.700',
+          color: 'primaryDark.100',
+          '& p': {
+            color: 'inherit',
+          },
         },
       })}
       onPress={onPress}
@@ -226,16 +235,18 @@ export const Tools = () => {
         )}
         {data?.apps?.map((app) => {
           const count = appCounts.get(app.id)
+          // The count is of the others: no invitation to the app this
+          // participant already has open.
+          const isLocal = app.id === localApp?.id
           return (
             <li key={app.id}>
               <ToolButton
                 icon={<AppIcon name={app.icon} />}
                 title={app.label}
                 count={count}
+                highlighted={!!count && !isLocal}
                 description={
-                  // The count is of the others: no invitation to the app
-                  // this participant already has open.
-                  app.id === localApp?.id
+                  isLocal
                     ? t('tools.app.open')
                     : count
                       ? t('tools.app.inUse', { count })
@@ -243,8 +254,11 @@ export const Tools = () => {
                 }
                 onPress={async () => {
                   // The panel would stay over the app, so it closes once the
-                  // app opens; a failed open keeps it, and says so.
-                  if (await openApp(app.id)) closeSidePanel()
+                  // app opens; a failed open keeps it, and says so. The app
+                  // already open is only hidden by a pin: lift the pin.
+                  if (isLocal) clearPinnedTrack()
+                  else if (!(await openApp(app.id))) return
+                  closeSidePanel()
                 }}
               />
             </li>

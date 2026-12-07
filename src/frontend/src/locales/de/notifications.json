@@ -9,6 +9,7 @@
   },
   "appOpened": {
     "description": "{{name}} hat {{label}} geöffnet",
+    "open": "{{label}} ist geöffnet",
     "cta": "Beitreten"
   },
   "muted": "{{name}} hat dein Mikrofon stummgeschaltet.",

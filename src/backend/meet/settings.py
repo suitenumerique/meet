@@ -1576,6 +1576,11 @@ class Base(Configuration):
                 raise ValueError(
                     f"APPS['{app_id}'] url must be an absolute http or https URL."
                 )
+            # A secret in the host would reach every DNS resolver on the way.
+            if APP_URL_PLACEHOLDER.search(url.netloc):
+                raise ValueError(
+                    f"APPS['{app_id}'] url may hold placeholders only after its host."
+                )
             placeholders = set(APP_URL_PLACEHOLDER.findall(app["url"]))
             if "key" not in placeholders:
                 raise ValueError(f"APPS['{app_id}'] url must hold {{key}}.")

@@ -118,6 +118,10 @@ def test_api_apps_link_routes_valid_ids_only(
 def test_api_apps_link_room_not_live(apps_setting, livekit_client, app_request):
     """A room with no meeting running gets no link."""
     livekit_client.live_room = None
+    # LiveKit answers a closed room's participant lookup as a missing participant.
+    livekit_client.room.get_participant.side_effect = TwirpError(
+        "not_found", "participant does not exist", status=404
+    )
 
     response = app_request("link")
 

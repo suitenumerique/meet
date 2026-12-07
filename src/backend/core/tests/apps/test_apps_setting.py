@@ -62,11 +62,13 @@ def test_settings_apps_accepted(apps_setting, app_id):
         ("/board/#{key}", "absolute http or https"),
         ("board.example.org/#{key}", "absolute http or https"),
         ("javascript:alert(1)//{key}", "absolute http or https"),
+        ("https://{room}.board.example.org/#{key}", "only after its host"),
+        ("https://{key}@board.example.org/", "only after its host"),
     ],
 )
 def test_settings_apps_refused(url, message):
-    """A url lacking {key}, holding another placeholder or not absolute, or no url,
-    is refused."""
+    """A url lacking {key}, holding another placeholder, one in its host or not
+    absolute, or no url, is refused."""
     app = {"label": "Whiteboard", "icon": "article"}
     if url is not None:
         app["url"] = url

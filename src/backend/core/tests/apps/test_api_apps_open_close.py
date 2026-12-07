@@ -50,6 +50,8 @@ def test_api_apps_writes_callers_attribute(
     request = livekit_client.room.update_participant.call_args.args[0]
     assert (request.room, request.identity) == (ROOM, "participant")
     assert dict(request.attributes) == {"app": value}
+    # No metadata is sent, never the string "null".
+    assert request.metadata == ""
     livekit_client.room.update_room_metadata.assert_not_called()
 
 
