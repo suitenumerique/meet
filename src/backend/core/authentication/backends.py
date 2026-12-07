@@ -30,6 +30,10 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
     in the User and Identity models, and handles signed and/or encrypted UserInfo response.
     """
 
+    audit_auth_method = "oidc"
+    audit_actor_type = audit.ActorType.ANONYMOUS
+    audit_client_id = None
+
     def get_extra_claims(self, user_info):
         """
         Return extra claims from user_info.
@@ -102,8 +106,9 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
                 outcome=audit.Outcome.FAILURE,
                 reason=audit.Reason.CONFLICT,
                 actor=None,
-                actor_type=audit.ActorType.ANONYMOUS,
-                auth_method="oidc",
+                actor_type=self.audit_actor_type,
+                auth_method=self.audit_auth_method,
+                client_id=self.audit_client_id,
                 target=existing_user,
                 requested_sub=sub,
             )

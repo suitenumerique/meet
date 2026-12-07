@@ -110,6 +110,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `OIDC_RP_CLIENT_ID`{#OIDC_RP_CLIENT_ID} | No | `meet` | OIDC client ID |
 | `OIDC_OP_LOGOUT_ENDPOINT`{#OIDC_OP_LOGOUT_ENDPOINT} | No | -- | OIDC logout URL |
 | `OIDC_OP_URL`{#OIDC_OP_URL} | No | -- | Issuer URL of the OIDC provider, e.g. `https://auth.example.com/realms/meet`. Checked as the `iss` of back-channel logout tokens, and required for the [user's OIDC token](#external-api-oidc-resource-server) mode. It does not replace the `OIDC_OP_*_ENDPOINT` variables |
+| `OIDC_OP_USERS_IMPORT_ENDPOINT`{#OIDC_OP_USERS_IMPORT_ENDPOINT} | No | -- | Users import URL of accounts, LaSuite's identity provider, for the `migrate_users_to_accounts` command, which replaces the `sub` of each user by its accounts one. The command marks the users it migrated with [`OIDC_OP_URL`](#OIDC_OP_URL), which must then equal the `iss` of the ID tokens exactly |
 | `OIDC_RP_SIGN_ALGO`{#OIDC_RP_SIGN_ALGO} | No | `RS256` | Token signing algorithm |
 | `OIDC_RP_SCOPES`{#OIDC_RP_SCOPES} | No | `openid email` | Requested OIDC scopes |
 | `OIDC_REDIRECT_REQUIRE_HTTPS`{#OIDC_REDIRECT_REQUIRE_HTTPS} | No | `False` | Require HTTPS for OIDC redirect URIs. **Recommended in production.** |
@@ -130,7 +131,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `LOGOUT_REDIRECT_URL`{#LOGOUT_REDIRECT_URL} | No | -- | Redirect after logout |
 | `OIDC_USERINFO_FULLNAME_FIELDS`{#OIDC_USERINFO_FULLNAME_FIELDS} | No | `["given_name", "usual_name"]` | OIDC claims used to build the user's full name |
 | `OIDC_USERINFO_SHORTNAME_FIELD`{#OIDC_USERINFO_SHORTNAME_FIELD} | No | `given_name` | OIDC claim used for the user's short/display name |
-| `OIDC_USERINFO_ESSENTIAL_CLAIMS`{#OIDC_USERINFO_ESSENTIAL_CLAIMS} | No | `[]` | Claims that must be present in the userinfo response |
+| `OIDC_USERINFO_ESSENTIAL_CLAIMS`{#OIDC_USERINFO_ESSENTIAL_CLAIMS} | No | `[]` | Claims that must be present in the userinfo response. A [Menshen](#MENSHEN_ENABLED) token only carries `sub` and email: any other claim listed here refuses the users Meet does not know yet |
 | `OIDC_VERIFY_SSL`{#OIDC_VERIFY_SSL} | No | `True` | Verify SSL certificates when contacting the OIDC provider |
 | `OIDC_USE_NONCE`{#OIDC_USE_NONCE} | No | `True` | Use nonce to prevent replay attacks |
 | `OIDC_STORE_ID_TOKEN`{#OIDC_STORE_ID_TOKEN} | No | `True` | Store the ID token returned by the OIDC provider |
@@ -394,6 +395,7 @@ Lets an application call the external API with the access token its user got fro
 |---|---|---|---|
 | `OIDC_RS_CLIENT_SECRET`{#OIDC_RS_CLIENT_SECRET} | If used | -- | Client secret for the resource server |
 | `OIDC_RS_CLIENT_ID`{#OIDC_RS_CLIENT_ID} | No | `meet` | Meet's client at the provider, used to call the introspection endpoint |
+| `OIDC_RS_CREATE_USER`{#OIDC_RS_CREATE_USER} | No | `True` | When a token's `sub` is unknown, read the user from [`OIDC_OP_USER_ENDPOINT`](#OIDC_OP_USER_ENDPOINT), or from a [Menshen](#MENSHEN_ENABLED) token, and match or create the account as at sign-in. Creating one also needs [`OIDC_CREATE_USER`](#OIDC_CREATE_USER) |
 | `OIDC_RS_SCOPES`{#OIDC_RS_SCOPES} | No | `["lasuite_meet"]` | A token must carry at least one of these scopes |
 | `OIDC_RS_SCOPES_PREFIX`{#OIDC_RS_SCOPES_PREFIX} | No | -- | Set it, to `lasuite_meet` for one, when your IdP issues namespaced scopes like `lasuite_meet:rooms:list`: the prefix is stripped from each scope before matching. |
 | `OIDC_RS_AUDIENCE_CLAIM`{#OIDC_RS_AUDIENCE_CLAIM} | No | `client_id` | Token claim used to identify the audience/client |

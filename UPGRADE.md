@@ -16,6 +16,22 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+### External API: unknown users of OIDC tokens are read from the Resource Server provider
+
+When a user's OIDC token carries a `sub` Meet does not know, Meet now reads the
+user from `OIDC_OP_USER_ENDPOINT` with that token, then matches the account by
+email or creates it, as at sign-in. It used to create an account holding only
+the `sub`.
+
+> [!WARNING]
+> The provider must accept the calling application's token on its userinfo
+> endpoint, and answer in the format of Meet's own client. Otherwise the call
+> gets 401, where it used to be served. So does a call whose user is matched by
+> email while `OIDC_USER_SUB_FIELD_IMMUTABLE` keeps its former `sub`.
+
+`OIDC_RS_CREATE_USER=False` refuses unknown `sub`s without calling the provider.
+`OIDC_CREATE_USER=False` still prevents any creation.
+
 ## v1.38.0 - 2026-11-24
 
 ### Illustrations served as WebP with a PNG fallback

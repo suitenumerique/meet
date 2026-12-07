@@ -850,14 +850,14 @@ wheels = [
 
 [[package]]
 name = "django-lasuite"
-version = "1.0.0"
+version = "1.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/cc/35335b826b039c43da68a0e624e154f60c3ac6c83f01f9b4ad6ce91faf03/django_lasuite-1.0.0.tar.gz", hash = "sha256:8921aaba5a78f1f9728cee2cc4596755478108f17146d4a2fccb393c043a05a3", size = 45815, upload-time = "2026-10-30T14:57:31.764Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/df/af/2e4ffd042598926cd9cf54cb40b57de3ec881530c3db61c3597a7edf924a/django_lasuite-1.2.1.tar.gz", hash = "sha256:1a16b0204be520bf139981f10e14847b893da958db7db1c450cd3b202bf4994b", size = 50918, upload-time = "2026-11-28T18:50:06.03Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/6f/d1df3f2881cda711e569b8e685ad3a846ca9c71226340597cee1c09beae0/django_lasuite-1.0.0-py3-none-any.whl", hash = "sha256:23d589be9496b1f484772b49f3c4c4a81e70affd537e3c50abf15303c84d7cb0", size = 68529, upload-time = "2026-10-30T14:57:30.416Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/78/66291a989bf59652ac1c650bc369847cc886ed91cfccd12757d03de31301/django_lasuite-1.2.1-py3-none-any.whl", hash = "sha256:db94dada6705f6981e4a014922fe4288026a01f65b0ebda7b0e43121d191e97c", size = 75075, upload-time = "2026-11-28T18:50:04.536Z" },
 ]
 
 [package.optional-dependencies]
@@ -1457,7 +1457,7 @@ requires-dist = [
     { name = "django-cors-headers", specifier = "==4.9.0" },
     { name = "django-countries", specifier = "==9.1.0" },
     { name = "django-filter", specifier = "==26.2" },
-    { name = "django-lasuite", extras = ["all"], specifier = "==1.0.0" },
+    { name = "django-lasuite", extras = ["all"], specifier = "==1.2.1" },
     { name = "django-parler", specifier = "==2.4" },
     { name = "django-pydantic-field", specifier = "==0.5.6" },
     { name = "django-redis", specifier = "==7.0.0" },

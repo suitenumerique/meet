@@ -14,6 +14,8 @@ info:
     4. Use the access token in the `Authorization: Bearer <token>` header for all API requests
     5. When the access token expires, use the refresh token to obtain a new access token without re-authenticating
     
+    Meet reads a user it does not know yet from the userinfo endpoint of the authorization server, with the access token: the server must accept the token there, or the call gets 401.
+
     #### Scopes
     
     By default, scopes are independent, space-separated tokens (e.g. `lasuite_meet rooms:list`), not colon-joined.

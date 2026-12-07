@@ -628,6 +628,7 @@ class Base(Configuration):
     OIDC_USER_SUB_FIELD_IMMUTABLE = values.BooleanValue(
         default=True, environ_name="OIDC_USER_SUB_FIELD_IMMUTABLE", environ_prefix=None
     )
+    OIDC_USER_ISSUER_FIELD = "issuer"
     OIDC_TIMEOUT = values.IntegerValue(
         5, environ_name="OIDC_TIMEOUT", environ_prefix=None
     )
@@ -665,6 +666,9 @@ class Base(Configuration):
         None, environ_name="OIDC_OP_LOGOUT_ENDPOINT", environ_prefix=None
     )
     OIDC_OP_URL = values.Value(None, environ_name="OIDC_OP_URL", environ_prefix=None)
+    OIDC_OP_USERS_IMPORT_ENDPOINT = values.Value(
+        None, environ_name="OIDC_OP_USERS_IMPORT_ENDPOINT", environ_prefix=None
+    )
     OIDC_AUTH_REQUEST_EXTRA_PARAMS = values.DictValue(
         {}, environ_name="OIDC_AUTH_REQUEST_EXTRA_PARAMS", environ_prefix=None
     )
@@ -726,7 +730,13 @@ class Base(Configuration):
     )
 
     # OIDC Resource Server Backend
-    OIDC_RS_BACKEND_CLASS = "core.external_api.authentication.ResourceServerBackend"
+    OIDC_RS_BACKEND_CLASS = "lasuite.oidc_resource_server.backend.ResourceServerBackend"
+    OIDC_RS_CREATE_USER = values.BooleanValue(
+        default=True, environ_name="OIDC_RS_CREATE_USER", environ_prefix=None
+    )
+    OIDC_RS_USER_CREATION_BACKEND_CLASS = (
+        "core.external_api.authentication.ResourceServerUserBackend"
+    )
     OIDC_RS_CLIENT_ID = values.Value(
         "meet", environ_name="OIDC_RS_CLIENT_ID", environ_prefix=None
     )
