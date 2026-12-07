@@ -51,13 +51,7 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   async init(opts: ProcessorOptions<Track.Kind>) {
     try {
       await this.processor.init(opts)
-      // MediaPipe sets up its GPU steps on the first frame, and a driver
-      // that rejects them makes this call throw.
-      this.processor.transformer.imageSegmenter?.segmentForVideo(
-        new ImageData(16, 16),
-        performance.now(),
-        () => {}
-      )
+      this.segmentOneFrame()
     } catch (error) {
       dropUnavailableEffect(this, opts.localTrack, error)
       return
@@ -73,8 +67,25 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
     }
   }
 
+  // A camera unmuted or switched restarts the effect, which builds a new
+  // segmenter, so it is checked again.
   async restart(opts: ProcessorOptions<Track.Kind>) {
-    return this.processor.restart(opts)
+    try {
+      await this.processor.restart(opts)
+      this.segmentOneFrame()
+    } catch (error) {
+      dropUnavailableEffect(this, opts.localTrack, error)
+    }
+  }
+
+  // MediaPipe sets up its GPU steps on the first frame, and a driver that
+  // rejects them makes this call throw.
+  private segmentOneFrame() {
+    this.processor.transformer.imageSegmenter?.segmentForVideo(
+      new ImageData(16, 16),
+      performance.now(),
+      () => {}
+    )
   }
 
   async destroy() {

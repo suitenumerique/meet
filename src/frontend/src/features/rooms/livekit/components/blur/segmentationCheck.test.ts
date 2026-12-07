@@ -22,6 +22,7 @@ vi.mock('.', () => ({
 vi.mock('@livekit/track-processors', () => ({
   BackgroundProcessor: () => ({
     init: (opts: unknown) => wrapperInit(opts),
+    restart: (opts: unknown) => wrapperInit(opts),
     transformer: { imageSegmenter: { segmentForVideo } },
   }),
 }))
@@ -127,6 +128,23 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     track.current = failing
     // @ts-expect-error the test passes only what init reads
     await failing.init(opts)
+    await flush()
+    expect(check.isSegmentationUnavailable()).toBe(true)
+    expect(stopProcessor).toHaveBeenCalledOnce()
+  })
+
+  it('removes itself where a restart cannot segment', async () => {
+    const { check, effect } = await load()
+    const { opts, stopProcessor, track } = options()
+    const restarted = new effect.UnifiedBackgroundTrackProcessor(blur)
+    track.current = restarted
+    // @ts-expect-error the test passes only what init reads
+    await restarted.init(opts)
+    segmentForVideo.mockImplementation(() => {
+      throw new Error('unsupported shader version')
+    })
+    // @ts-expect-error the test passes only what restart reads
+    await restarted.restart(opts)
     await flush()
     expect(check.isSegmentationUnavailable()).toBe(true)
     expect(stopProcessor).toHaveBeenCalledOnce()
