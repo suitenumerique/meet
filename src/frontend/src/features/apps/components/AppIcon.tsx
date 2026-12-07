@@ -1,10 +1,7 @@
 import { RiApps2Line } from '@remixicon/react'
 import { Icon } from '@/primitives'
 
-/**
- * An app's icon from APPS, which nothing checks against the bundled icons: a name
- * with no file under assets/icons gets a generic apps glyph instead of none.
- */
+/** An app's icon, or a generic apps icon where APPS names no bundled one. */
 export const AppIcon = ({ name }: { name: string }) => (
   <Icon
     name={name}

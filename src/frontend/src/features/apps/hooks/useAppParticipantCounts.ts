@@ -1,12 +1,7 @@
 import { RoomEvent } from 'livekit-client'
 import { useRemoteParticipants } from '@livekit/components-react'
 
-/**
- * Return how many other people in the meeting have each app open, keyed by
- * app id, read from each remote participant's `app` attribute. The local
- * participant is left out: the counts back "Join" invitations, which make no
- * sense for an app this participant already has open.
- */
+/** Return how many remote participants have each app open, keyed by app id. */
 export const useAppParticipantCounts = () => {
   const participants = useRemoteParticipants({
     updateOnlyOn: [RoomEvent.ParticipantAttributesChanged],

@@ -26,10 +26,8 @@ type AppFrameProps = {
 const AppFrame = ({ url, title, hasLinkFailed }: AppFrameProps) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'apps' })
   const [isLoaded, setIsLoaded] = useState(false)
-  // The timer runs from mount, so a link request still pending after the delay
-  // shows the alert too. The load event fires for the browser's error page as
-  // well, when the app's server is down, answers an error or refuses to be
-  // framed, so this only covers a server that never answers.
+  // Runs from mount, so a pending link shows the alert too. The load event also
+  // fires for an error page, so this catches only a server that never answers.
   const isSlow = useSyncAfterDelay(!isLoaded, NOT_RESPONDING_DELAY_MS)
 
   return (

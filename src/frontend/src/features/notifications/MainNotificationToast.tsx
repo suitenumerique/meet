@@ -272,27 +272,22 @@ export const MainNotificationToast = () => {
     }
   }, [room, triggerNotificationSound])
 
-  // One invitation per app, derived from who has it open: raised when the
-  // first other person opens it while connected, naming them, and withdrawn
-  // once nobody else has it open or this participant joins it. An app already
-  // open on joining or reconnecting raises none.
+  // One invitation per app others have open, raised when the first one opens it
+  // and withdrawn once nobody else is in it or this participant joins it.
   const appCounts = useAppParticipantCounts()
   const connectionState = useConnectionState(room)
   const localAppId = useLocalApp()?.id
-  // The apps others had open at the last run, null until the room is
-  // connected again.
-  const previousAppIds = useRef<Set<string> | null>(null)
+  // The apps others had open at the last run, null while not connected.
+  const previousOpeners = useRef<Map<string, RemoteParticipant> | null>(null)
   const invitationKeyByAppId = useRef(new Map<string, string>())
 
   useEffect(() => {
     if (connectionState !== ConnectionState.Connected) {
-      previousAppIds.current = null
+      previousOpeners.current = null
       return
     }
-    // appCounts only re-runs this: after a full reconnect the room holds
-    // everyone again before it reports connected, while the participant list
-    // behind appCounts catches up only after, so the apps are read here.
-    // Each app others have open, with the first of them to name.
+    // Read from the room, not appCounts: after a reconnect the room holds
+    // everyone before it reports connected, and appCounts catches up after.
     const openerByAppId = new Map<string, RemoteParticipant>()
     for (const participant of room.remoteParticipants.values()) {
       const appId = participant.attributes.app
@@ -300,20 +295,19 @@ export const MainNotificationToast = () => {
         openerByAppId.set(appId, participant)
       }
     }
-    const appIds = new Set(openerByAppId.keys())
-    const previous = previousAppIds.current
-    previousAppIds.current = appIds
+    const previous = previousOpeners.current
+    previousOpeners.current = openerByAppId
     const invitations = invitationKeyByAppId.current
     for (const [appId, key] of invitations) {
-      if (appIds.has(appId) && appId !== localAppId) continue
+      if (openerByAppId.has(appId) && appId !== localAppId) continue
       toastQueue.close(key)
       invitations.delete(appId)
     }
+    // An app already open on joining or reconnecting raises none.
     if (!previous) return
     for (const app of data?.apps ?? []) {
       const opener = openerByAppId.get(app.id)
-      if (!opener || previous.has(app.id)) continue
-      if (app.id === localAppId) continue
+      if (!opener || previous.has(app.id) || app.id === localAppId) continue
       const key = toastQueue.add(
         {
           participant: opener,

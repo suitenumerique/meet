@@ -23,9 +23,7 @@ export interface ToolsButtonProps {
   title: string
   description: string
   onPress: () => void
-  // How many people use the tool now.
   count?: number
-  // Set while others use the tool and this participant could join them.
   highlighted?: boolean
 }
 
@@ -58,8 +56,6 @@ const ToolButton = ({
           backgroundColor: 'primary.50',
           cursor: 'pointer',
         },
-        // The primaryDark selected look, without a pressed state: joining is
-        // a one-shot action.
         '&[data-highlighted]': {
           backgroundColor: 'primaryDark.700',
           color: 'primaryDark.100',
@@ -235,8 +231,6 @@ export const Tools = () => {
         )}
         {data?.apps?.map((app) => {
           const count = appCounts.get(app.id)
-          // The count is of the others: no invitation to the app this
-          // participant already has open.
           const isLocal = app.id === localApp?.id
           return (
             <li key={app.id}>
@@ -253,9 +247,8 @@ export const Tools = () => {
                       : t('tools.app.body')
                 }
                 onPress={async () => {
-                  // The panel would stay over the app, so it closes once the
-                  // app opens; a failed open keeps it, and says so. The app
-                  // already open is only hidden by a pin: lift the pin.
+                  // The panel would cover the app, so it closes once the app is
+                  // on the stage. The app already open is hidden only by a pin.
                   if (isLocal) clearPinnedTrack()
                   else if (!(await openApp(app.id))) return
                   closeSidePanel()

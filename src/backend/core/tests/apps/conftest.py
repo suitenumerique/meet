@@ -1,6 +1,6 @@
 """Fixtures for the apps endpoints."""
 
-# pylint: disable=redefined-outer-name,no-name-in-module
+# pylint: disable=no-name-in-module
 
 from unittest import mock
 from uuid import uuid4
@@ -55,27 +55,17 @@ def livekit_client():
 
 
 @pytest.fixture
-def livekit_token_header():
-    """Return a factory of Authorization headers carrying a LiveKit token for a room."""
-
-    def make(room_name):
-        token = utils.generate_token(
-            room=room_name, user=AnonymousUser(), participant_id="participant"
-        )
-        return f"X-LiveKit-Token {token}"
-
-    return make
-
-
-@pytest.fixture
-def app_request(livekit_token_header):
+def app_request():
     """Return a function sending an apps action with a LiveKit token for a room."""
 
     def send(action, app_id="board", room_name=ROOM):
+        token = utils.generate_token(
+            room=room_name, user=AnonymousUser(), participant_id="participant"
+        )
         method = APIClient().get if action == "link" else APIClient().post
         return method(
             f"/api/v1.0/apps/{app_id}/{action}/",
-            HTTP_AUTHORIZATION=livekit_token_header(room_name),
+            HTTP_AUTHORIZATION=f"X-LiveKit-Token {token}",
         )
 
     return send

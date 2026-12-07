@@ -38,16 +38,12 @@ export const StageLayout = () => {
     .filter((track) => track.publication.source === Track.Source.ScreenShare)
 
   const { pinnedTrackRef } = useSnapshot(layoutStore)
-  // The app this participant has open, which no one else's stage shows.
   const localApp = useLocalApp()
   const localAppId = localApp?.id
   const localAppLabel = localApp?.label
 
-  // Opening an app clears the pin; a later pin of this participant's own takes
-  // the focus spot back from the app until it is unpinned, as it does from a pin.
-  // Where the share it focused held the stage, it also forgets that share, so
-  // the share is focused again once the app is closed; a share the user had
-  // unpinned stays off.
+  // Opening an app clears the pin. A share that held the stage is forgotten, so
+  // it is focused again once the app is closed.
   useEffect(() => {
     if (!localAppId) return
     const share = lastAutoFocusedScreenShareTrack.current
@@ -58,7 +54,7 @@ export const StageLayout = () => {
     lastAutoFocusedScreenShareTrack.current = null
     refocusShareAfterApp.current = true
   }, [localAppId])
-  const appOnStage = pinnedTrackRef ? undefined : localApp
+  const appOnStage = !!localApp && !pinnedTrackRef
 
   // Say when the app opens or is left: the stage swaps with no other cue.
   const announce = useScreenReaderAnnounce()
@@ -79,8 +75,6 @@ export const StageLayout = () => {
   // Code duplicated from LiveKit; this warning will be addressed in the refactoring.
   useEffect(() => {
     // If screen share tracks are published, and no pin is set explicitly, auto set the screen share.
-    // An open app keeps the stage: only the participant's own pin takes it
-    // back, and the share is focused once the app is closed.
     if (
       !localAppId &&
       screenShareTracks.some((track) => track.publication.isSubscribed) &&
@@ -143,7 +137,6 @@ export const StageLayout = () => {
       ) : (
         <div className="lk-focus-layout-wrapper" style={{ height: 'auto' }}>
           <FocusLayoutContainer style={{ padding: 0 }}>
-            {/* An open app takes the focus spot, and every track the carousel. */}
             <CarouselLayout
               tracks={appOnStage ? tracks : carouselTracks}
               style={{
