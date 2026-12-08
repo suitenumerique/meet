@@ -15,9 +15,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from menshen_client import (
-    Configuration,
     MenshenClientError,
-    TokenExchangeClient,
     TokenExchangeRequest,
     TokenType,
 )
@@ -34,9 +32,6 @@ from core.recording.delivery.exceptions import (
 
 logger = logging.getLogger(__name__)
 
-# Timeout of Menshen calls, in seconds: the user waits for them to log in.
-MENSHEN_TIMEOUT = 3.0
-
 # Meet's own settings the exchange needs.
 REQUIRED_SETTINGS = (
     "MENSHEN_SERVER_URL",
@@ -44,19 +39,6 @@ REQUIRED_SETTINGS = (
     "MENSHEN_CLIENT_SECRET",
     "OIDC_STORE_REFRESH_TOKEN_KEY",
 )
-
-
-def get_menshen_client() -> TokenExchangeClient:
-    """Return a client for Menshen, authenticated as Meet. Close it after use."""
-
-    return TokenExchangeClient(
-        config=Configuration(
-            settings.MENSHEN_CLIENT_ID,
-            settings.MENSHEN_CLIENT_SECRET,
-            settings.MENSHEN_SERVER_URL,
-            requests_timeout=MENSHEN_TIMEOUT,
-        )
-    )
 
 
 class TokenExchangeAuthentication(BaseAuthentication):
@@ -97,8 +79,7 @@ class TokenExchangeAuthentication(BaseAuthentication):
         )
 
         try:
-            with get_menshen_client() as client:
-                response = client.exchange(exchange_request)
+            response = utils.get_menshen_client().exchange(exchange_request)
         except MenshenClientError as exc:
             raise DeliveryAuthenticationError(
                 f"Menshen token exchange failed: {exc}"

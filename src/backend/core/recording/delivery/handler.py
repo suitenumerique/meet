@@ -20,8 +20,6 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.core.signals import setting_changed
-from django.dispatch import receiver
 from django.utils.module_loading import import_string
 
 from core.recording.delivery.authentication.base import (
@@ -96,7 +94,7 @@ class DeliveryBackendHandler:
         return {**BUILT_IN, **declared}
 
     def reset(self) -> None:
-        """Forget the entries built, e.g. when the settings change in tests."""
+        """Forget the entries built, for tests to change the settings."""
         self._entries = {}
 
     def get(self, alias: str) -> DeliveryEntry:
@@ -173,15 +171,3 @@ class DeliveryBackendHandler:
 
 
 delivery_backends = DeliveryBackendHandler()
-
-
-@receiver(setting_changed)
-def reset_delivery_backends(*, setting, **kwargs):
-    """Rebuild the backends when the settings they are built from change."""
-    if setting.startswith("RECORDING_DELIVERY_") or setting in {
-        "MENSHEN_SERVER_URL",
-        "MENSHEN_CLIENT_ID",
-        "MENSHEN_CLIENT_SECRET",
-        "OIDC_STORE_REFRESH_TOKEN_KEY",
-    }:
-        delivery_backends.reset()

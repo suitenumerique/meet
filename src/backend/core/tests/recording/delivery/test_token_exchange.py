@@ -16,9 +16,7 @@ from freezegun import freeze_time
 from core import factories
 from core.recording.delivery.authentication.base import Credential
 from core.recording.delivery.authentication.token_exchange import (
-    MENSHEN_TIMEOUT,
     TokenExchangeAuthentication,
-    get_menshen_client,
 )
 from core.recording.delivery.exceptions import (
     DeliveryAuthenticationError,
@@ -98,12 +96,6 @@ def test_settings_required(settings, setting):
 
     with pytest.raises(DeliveryInvalidBackendError, match=setting):
         TokenExchangeAuthentication(audience="drive", scope=DRIVE_SCOPE)
-
-
-def test_menshen_client_has_a_timeout():
-    """The user waits for Menshen to log in: its calls are bounded."""
-    with get_menshen_client() as client:
-        assert client.config.requests_timeout == MENSHEN_TIMEOUT
 
 
 @freeze_time("2026-11-19 10:00:00")

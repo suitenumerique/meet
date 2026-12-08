@@ -786,6 +786,11 @@ class Base(Configuration):
     MENSHEN_CLIENT_SECRET = SecretFileValue(
         None, environ_name="MENSHEN_CLIENT_SECRET", environ_prefix=None
     )
+    # Timeout of Menshen calls, in seconds: the external API waits for introspection,
+    # and the user for exchanges to log in.
+    MENSHEN_TIMEOUT = values.FloatValue(
+        3.0, environ_name="MENSHEN_TIMEOUT", environ_prefix=None
+    )
 
     # Video conference configuration
     LIVEKIT_CONFIGURATION = {

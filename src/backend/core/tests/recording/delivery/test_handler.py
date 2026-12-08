@@ -56,10 +56,10 @@ def test_entries_are_kept():
     assert handler.get("email") is handler.get("email")
 
 
-def test_settings_change_rebuilds(settings):
-    """Changing the settings, e.g. in a test, rebuilds the backends."""
+def test_reset():
+    """Resetting forgets the entries built, for tests to change the settings."""
     first = delivery_backends.get("email")
-    settings.RECORDING_DELIVERY_BACKENDS = {}
+    delivery_backends.reset()
 
     assert delivery_backends.get("email") is not first
 

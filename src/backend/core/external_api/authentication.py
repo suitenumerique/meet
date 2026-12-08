@@ -5,7 +5,6 @@
 
 import logging
 from dataclasses import asdict
-from functools import lru_cache
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -13,18 +12,16 @@ from django.core.exceptions import SuspiciousOperation, ValidationError
 
 from lasuite.oidc_resource_server.backend import ResourceServerBackend as LaSuiteBackend
 from menshen_client import (
-    Configuration,
     IntrospectionRequest,
     InvalidTokenError,
     MenshenClientError,
-    TokenExchangeClient,
 )
 from rest_framework import authentication, exceptions
 
 from core import audit, auditing
 from core.models import Application, ApplicationScope
 from core.services import jwt_token
-from core.utils import normalize_email
+from core.utils import get_menshen_client, normalize_email
 from core.validators import sub_validator
 
 User = get_user_model()
@@ -370,17 +367,6 @@ MENSHEN_SCOPES_MAPPING = {
 }
 
 
-@lru_cache(1)
-def _get_token_exchange_client():
-    return TokenExchangeClient(
-        config=Configuration(
-            settings.MENSHEN_CLIENT_ID,
-            settings.MENSHEN_CLIENT_SECRET,
-            settings.MENSHEN_SERVER_URL,
-        )
-    )
-
-
 class MenshenAuthentication(authentication.BaseAuthentication):
     """Authentication for tokens exchanged through Menshen.
 
@@ -405,10 +391,10 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         if token is None:
             return None
 
-        client = _get_token_exchange_client()
-
         try:
-            response = client.introspect(IntrospectionRequest(token=token))
+            response = get_menshen_client().introspect(
+                IntrospectionRequest(token=token)
+            )
         except InvalidTokenError:
             # Not shaped like a Menshen token: defer to next authentication backend
             return None

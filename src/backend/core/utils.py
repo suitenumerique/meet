@@ -37,6 +37,7 @@ from livekit.api import (  # pylint: disable=E0611
     TwirpError,
     VideoGrants,
 )
+from menshen_client import Configuration, TokenExchangeClient
 
 logger = logging.getLogger(__name__)
 
@@ -513,6 +514,24 @@ def decrypt_secret(value: str) -> str:
         raise SecretDecryptionError(
             "The stored secret could not be decrypted."
         ) from exc
+
+
+@lru_cache(maxsize=1)
+def get_menshen_client() -> TokenExchangeClient:
+    """Return the client for Menshen, authenticated as Meet.
+
+    Shared by all Menshen calls, token introspection and exchange, to reuse its
+    connections: never close it.
+    """
+
+    return TokenExchangeClient(
+        config=Configuration(
+            settings.MENSHEN_CLIENT_ID,
+            settings.MENSHEN_CLIENT_SECRET,
+            settings.MENSHEN_SERVER_URL,
+            requests_timeout=settings.MENSHEN_TIMEOUT,
+        )
+    )
 
 
 def generate_download_s3_url(

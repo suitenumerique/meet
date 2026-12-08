@@ -7,7 +7,8 @@ from cryptography.fernet import Fernet
 from dockerflow.logging import request_id_context
 
 from core.audit.testing import capture_audit
-from core.utils import get_cipher_suite
+from core.recording.delivery.handler import delivery_backends
+from core.utils import get_cipher_suite, get_menshen_client
 
 USER = "user"
 TEAM = "team"
@@ -48,6 +49,15 @@ def mock_user_get_teams():
         yield mock_get_teams
 
 
+@pytest.fixture(autouse=True)
+def reset_delivery_backends():
+    """Forget the delivery backends built, at startup or by another test: each
+    test builds them from its own settings."""
+    delivery_backends.reset()
+    yield
+    delivery_backends.reset()
+
+
 @pytest.fixture
 def encryption_key(settings):
     """Configure the key encrypting tokens at rest, e.g. on recording deliveries."""
@@ -63,6 +73,9 @@ def menshen_settings(settings):
     settings.MENSHEN_SERVER_URL = MENSHEN_SERVER_URL
     settings.MENSHEN_CLIENT_ID = "meet"
     settings.MENSHEN_CLIENT_SECRET = "meet-secret"
+    get_menshen_client.cache_clear()
+    yield
+    get_menshen_client.cache_clear()
 
 
 @pytest.fixture
