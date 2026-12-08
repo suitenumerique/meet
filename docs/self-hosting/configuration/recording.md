@@ -234,7 +234,7 @@ RECORDING_ENCODING_DEFAULT_PROFILE=small
 | Value | Where the recording goes | Who is emailed |
 |---|---|---|
 | `s3_email`, the default | It stays in the object storage | Everyone with access to it: its starter, and the room's host and co-hosts |
-| `drive` | It is also streamed to the [Drive](https://github.com/suitenumerique/drive) of the user who started it, into a folder at the root of their Drive, created when missing. The file is shared, as owners, with the room's host and co-hosts when the recording started | Meet emails the starter, with a link to the file. Drive emails the people it is shared with |
+| `drive` | It is also streamed to the [Drive](https://github.com/suitenumerique/drive) of the user who started it, into a folder at the root of their Drive, created when missing. The file is shared, as owners, with the room's host and co-hosts when the recording started | Drive emails the people the file is shared with |
 
 - The method is the one set when a recording starts.
 - The object storage copy is kept either way.

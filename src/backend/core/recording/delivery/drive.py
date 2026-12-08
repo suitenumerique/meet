@@ -7,7 +7,6 @@ stays until it expires.
 """
 
 import logging
-import time
 
 from django.conf import settings
 
