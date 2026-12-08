@@ -977,14 +977,6 @@ class Base(Configuration):
                     environ_name="RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE",
                     environ_prefix=None,
                 ),
-                # Development only: host:port to reach Drive's object storage at,
-                # when the domain Drive signs its upload URLs with is only
-                # resolvable from a browser.
-                "upload_storage_netloc": values.Value(
-                    None,
-                    environ_name="RECORDING_DELIVERY_DRIVE_UPLOAD_STORAGE_NETLOC",
-                    environ_prefix=None,
-                ),
             },
             # The user's access token is exchanged with Menshen, when they log in,
             # for a token targeting Drive. Its lifetime, set by Menshen's exchange

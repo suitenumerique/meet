@@ -255,7 +255,6 @@ See [Recording](../self-hosting/configuration/recording.md) for setup, and [Conf
 | `RECORDING_DELIVERY_DRIVE_FALLBACK`{#RECORDING_DELIVERY_DRIVE_FALLBACK} | No | `email` | Alias delivering a recording when there is no token to call Drive with as it starts. Empty, it is not delivered. |
 | `RECORDING_DELIVERY_DRIVE_FOLDER_NAME`{#RECORDING_DELIVERY_DRIVE_FOLDER_NAME} | No | `Recordings` | Folder, at the root of the user's Drive, recordings are pushed to |
 | `RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE`{#RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE} | No | `100` | Most emails a recording is shared with in one call to Drive's batch share. Drive refuses larger batches: keep it within Drive's `BATCH_SHARE_MAX_ROWS` |
-| `RECORDING_DELIVERY_DRIVE_UPLOAD_STORAGE_NETLOC`{#RECORDING_DELIVERY_DRIVE_UPLOAD_STORAGE_NETLOC} | No | -- | Development only: `host:port` to reach Drive's object storage at, when the domain Drive signs its upload URLs with only resolves from a browser |
 | `SCREEN_RECORDING_BASE_URL`{#SCREEN_RECORDING_BASE_URL} | No | -- | **Deprecated.** Use [`RECORDING_DOWNLOAD_BASE_URL`](#RECORDING_DOWNLOAD_BASE_URL) instead. Still accepted but logs a warning. |
 
 ### Transcription

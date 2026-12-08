@@ -76,7 +76,13 @@ def test_find_root_folder_exact_match(drive):
         f"{API}/items/",
         match=[
             responses.matchers.query_param_matcher(
-                {"type": "folder", "title": "Recordings", "is_creator_me": "true"}
+                {
+                    "type": "folder",
+                    "title": "Recordings",
+                    "is_creator_me": "true",
+                    "page": "1",
+                    "page_size": "100",
+                }
             ),
             responses.matchers.header_matcher({"Authorization": "Bearer user-token"}),
         ],
@@ -84,7 +90,7 @@ def test_find_root_folder_exact_match(drive):
             "count": 4,
             "results": [
                 folder("Old Recordings", id="1"),
-                folder("Recordings", id="2"),
+                folder("recordings", id="2"),
                 folder("Recordings", depth=2, id="3"),
                 folder("Recordings", id="4"),
             ],
@@ -92,6 +98,70 @@ def test_find_root_folder_exact_match(drive):
     )
 
     assert drive.find_root_folder("Recordings")["id"] == "4"
+
+
+@responses.activate
+def test_find_root_folder_on_a_later_page(drive):
+    """Drive paginates its listing: pages are walked until the folder is found."""
+    page_1 = responses.get(
+        f"{API}/items/",
+        match=[
+            responses.matchers.query_param_matcher({"page": "1"}, strict_match=False)
+        ],
+        json={
+            "count": 3,
+            "next": "https://elsewhere.example.com/items/?page=2",
+            "results": [folder("Old Recordings", id="1")],
+        },
+    )
+    page_2 = responses.get(
+        f"{API}/items/",
+        match=[
+            responses.matchers.query_param_matcher({"page": "2"}, strict_match=False)
+        ],
+        json={
+            "count": 3,
+            "next": f"{API}/items/?page=3",
+            "results": [folder("Recordings", id="2")],
+        },
+    )
+    page_3 = responses.get(
+        f"{API}/items/",
+        match=[
+            responses.matchers.query_param_matcher({"page": "3"}, strict_match=False)
+        ],
+        json={"count": 3, "next": None},
+    )
+
+    assert drive.find_root_folder("Recordings")["id"] == "2"
+    assert page_1.call_count == 1
+    assert page_2.call_count == 1
+    # Pages are fetched lazily: the one after the match is never asked for.
+    assert page_3.call_count == 0
+
+
+@responses.activate
+def test_find_root_folder_missing_from_every_page(drive):
+    """Every page is read before concluding the folder does not exist."""
+    pages = [
+        responses.get(
+            f"{API}/items/",
+            match=[
+                responses.matchers.query_param_matcher(
+                    {"page": str(number)}, strict_match=False
+                )
+            ],
+            json={
+                "count": 2,
+                "next": f"{API}/items/?page=2" if number == 1 else None,
+                "results": [folder("Old Recordings", id=str(number))],
+            },
+        )
+        for number in (1, 2)
+    ]
+
+    assert drive.find_root_folder("Recordings") is None
+    assert [page.call_count for page in pages] == [1, 1]
 
 
 @responses.activate
@@ -195,24 +265,6 @@ def test_upload_content(drive):
     assert request.headers["Content-Type"] == "video/mp4"
     assert request.headers["x-amz-acl"] == "private"
     assert "Authorization" not in request.headers
-
-
-@responses.activate
-def test_upload_content_storage_netloc_override():
-    """In development, the address connected to changes, not the signed Host."""
-    responses.put("https://drive-minio:9000/upload?X-Amz-Signature=abc")
-    drive = LasuiteDriveClient(
-        "user-token", base_url=API, upload_storage_netloc="drive-minio:9000"
-    )
-
-    drive.upload_content(
-        policy_url="https://localhost:9100/upload?X-Amz-Signature=abc",
-        stream=io.BytesIO(b"video"),
-        content_length=5,
-        content_type="video/mp4",
-    )
-
-    assert responses.calls[0].request.headers["Host"] == "localhost:9100"
 
 
 @responses.activate

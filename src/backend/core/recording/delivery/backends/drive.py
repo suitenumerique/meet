@@ -49,18 +49,15 @@ class DriveBackend(BaseBackend):
         folder_name: folder at the root of the user's Drive, created when missing.
         share_batch_size: most emails shared with in one call. Drive refuses
             larger batches: keep it within Drive's BATCH_SHARE_MAX_ROWS.
-        upload_storage_netloc: development only, `host:port` to reach Drive's
-            object storage at, see LasuiteDriveClient.
     """
 
-    def __init__(  # pylint: disable=too-many-arguments
+    def __init__(
         self,
         *,
         api_base_url: str | None = None,
         frontend_base_url: str | None = None,
         folder_name: str = "Recordings",
         share_batch_size: int = 100,
-        upload_storage_netloc: str | None = None,
     ):
         missing = [
             name
@@ -81,7 +78,6 @@ class DriveBackend(BaseBackend):
         self.frontend_base_url = frontend_base_url.rstrip("/")
         self.folder_name = folder_name
         self.share_batch_size = share_batch_size
-        self.upload_storage_netloc = upload_storage_netloc
 
     def deliver(self, delivery, file, credential) -> DeliveryResult:
         """Upload the recording, then share it.
@@ -94,11 +90,7 @@ class DriveBackend(BaseBackend):
         if not token:
             raise DeliveryAuthenticationError("No token to call Drive with.")
 
-        with LasuiteDriveClient(
-            token,
-            base_url=self.api_base_url,
-            upload_storage_netloc=self.upload_storage_netloc,
-        ) as drive:
+        with LasuiteDriveClient(token, base_url=self.api_base_url) as drive:
             try:
                 folder = self._get_or_create_folder(drive)
                 item_id = self._upload(drive, file, folder["id"])

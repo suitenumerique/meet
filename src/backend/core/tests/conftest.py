@@ -28,7 +28,6 @@ def drive_definition(**parameters):
             "frontend_base_url": DRIVE_FRONTEND,
             "folder_name": "Recordings",
             "share_batch_size": 100,
-            "upload_storage_netloc": None,
             **parameters,
         },
         "AUTHENTICATION": {

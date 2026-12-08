@@ -6,7 +6,6 @@ See https://github.com/suitenumerique/drive/blob/main/docs/resource_server.md
 """
 
 import logging
-from urllib.parse import urlparse, urlunparse
 
 import requests
 from requests_toolbelt import StreamingIterator
@@ -17,6 +16,9 @@ logger = logging.getLogger(__name__)
 # whole recording being relayed to Drive's object storage.
 API_TIMEOUT = (10, 30)
 UPLOAD_TIMEOUT = (10, 1800)
+
+# Items requested per page when listing; Drive caps it at its MAX_PAGE_SIZE (200).
+LIST_PAGE_SIZE = 100
 
 
 class DriveError(Exception):
@@ -47,17 +49,10 @@ class LasuiteDriveClient:
     user, and Drive applies its own permissions accordingly.
     """
 
-    def __init__(
-        self, token: str, *, base_url: str, upload_storage_netloc: str | None = None
-    ):
-        """Prepare a session authenticated with the user's token.
-
-        `upload_storage_netloc`, development only, is the `host:port` to reach
-        Drive's object storage at, see `_resolve_upload_target`.
-        """
+    def __init__(self, token: str, *, base_url: str):
+        """Prepare a session authenticated with the user's token."""
 
         self._base_url = (base_url or "").rstrip("/")
-        self._upload_storage_netloc = upload_storage_netloc
 
         if not self._base_url:
             raise DriveError("Drive API is not configured: no base URL.")
@@ -115,23 +110,46 @@ class LasuiteDriveClient:
         at the root, created by the user.
         """
 
-        body = self._request(
-            "GET",
-            "/items/",
-            params={"type": "folder", "title": title, "is_creator_me": "true"},
-        )
-        items = body.get("results", []) if isinstance(body, dict) else body or []
-
         return next(
             (
                 item
-                for item in items
+                for item in self._list_items(
+                    {"type": "folder", "title": title, "is_creator_me": "true"}
+                )
                 if item.get("type") == "folder"
                 and item.get("title") == title
                 and item.get("depth") == 1
             ),
             None,
         )
+
+    def _list_items(self, params: dict):
+        """Yield the items of Drive's paginated listing, fetching pages lazily.
+
+        Pages are requested by number rather than by following `next`: Drive
+        builds that URL from its own host, which may not be the one we reach it at.
+        """
+
+        page = 1
+
+        while True:
+            body = self._request(
+                "GET",
+                "/items/",
+                params={**params, "page": page, "page_size": LIST_PAGE_SIZE},
+            )
+
+            if not isinstance(body, dict):
+                # Unpaginated answer: a plain list, or nothing at all.
+                yield from body or []
+                return
+
+            yield from body.get("results") or []
+
+            if not body.get("next"):
+                return
+
+            page += 1
 
     def create_folder(self, title: str) -> dict:
         """Create a folder at the root of the user's Drive and return it."""
@@ -170,27 +188,8 @@ class LasuiteDriveClient:
 
         self._request("DELETE", f"/items/{item_id}/")
 
-    def _resolve_upload_target(self, policy_url: str) -> tuple[str, str | None]:
-        """Return the address to connect to, and the `Host` header to send.
-
-        Drive signs its upload URLs with the object storage domain meant for
-        browsers, which may not resolve from dev split docker compose setup.
-        The signature covers the `Host` header, so we swap the address we connect
-        to but keep announcing the original host.
-        """
-
-        override = self._upload_storage_netloc
-
-        if not override:
-            return policy_url, None
-
-        parsed = urlparse(policy_url)
-        return urlunparse(parsed._replace(netloc=override)), parsed.netloc
-
     def upload_content(self, *, policy_url: str, stream, content_length, content_type):
         """Push `stream` to the presigned URL, without buffering it as a whole."""
-
-        url, host_header = self._resolve_upload_target(policy_url)
 
         # `StreamingIterator` makes `requests` send the size instead of chunking the
         # body, which presigned S3 uploads reject.
@@ -199,14 +198,11 @@ class LasuiteDriveClient:
             "x-amz-acl": "private",
         }
 
-        if host_header:
-            headers["Host"] = host_header
-
         try:
             # A bare `requests.put`, not the authenticated session: the presigned
             # URL carries its own credentials
             response = requests.put(
-                url,
+                policy_url,
                 data=StreamingIterator(content_length, stream),
                 headers=headers,
                 timeout=UPLOAD_TIMEOUT,
