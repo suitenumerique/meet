@@ -14,8 +14,13 @@ from rest_framework.test import APIClient
 from ...audit.testing import capture_audit, find_events
 from ...factories import RoomFactory, UserFactory
 from ...models import Recording, RoomAccessLevel
-from ...recording.delivery.credentials import Credential, store_in_session
+from ...recording.delivery.authentication.base import Credential
+from ...recording.delivery.authentication.token_exchange import (
+    TokenExchangeAuthentication,
+)
+from ...recording.delivery.service import on_login
 from ...recording.worker.exceptions import RecordingStartError
+from ..conftest import drive_definition
 
 pytestmark = pytest.mark.django_db
 
@@ -1050,25 +1055,23 @@ def _start_recording_client(room):
     return client, user
 
 
-def _store_drive_token(client, user):
+def _log_in_to_drive(client, user):
     """Keep a token to call Drive with in the session of the user, as a login does."""
     session = client.session
-    with mock.patch(
-        "core.recording.delivery.credentials.TokenExchangeProvider.obtain",
-        return_value=Credential("exchanged-token"),
+    with mock.patch.object(
+        TokenExchangeAuthentication,
+        "exchange",
+        return_value=Credential({"token": "exchanged-token"}),
     ):
-        store_in_session(
-            SimpleNamespace(session=session), user, access_token="user-access-token"
-        )
+        on_login(SimpleNamespace(session=session), user, "user-access-token")
     session.save()
 
 
-def test_start_recording_delivery_s3_email(
+def test_start_recording_delivery_email(
     mock_worker_service_factory, mock_worker_manager, settings
 ):
     """By default, a video recording will be delivered by email."""
     settings.RECORDING_ENABLE = True
-    settings.RECORDING_STORAGE_METHOD = "s3_email"
     room = RoomFactory()
     client, user = _start_recording_client(room)
 
@@ -1078,21 +1081,20 @@ def test_start_recording_delivery_s3_email(
 
     assert response.status_code == 201
     delivery = Recording.objects.get().delivery
-    assert delivery.method == "s3_email"
+    assert delivery.backend == "email"
     assert delivery.user == user
-    assert delivery.token is None
+    assert delivery.credential is None
 
 
 def test_start_recording_delivery_drive(
-    mock_worker_service_factory, mock_worker_manager, settings, encryption_key
+    mock_worker_service_factory, mock_worker_manager, settings, drive_delivery
 ):
-    """To push to Drive, the token of the session is copied when the recording starts."""
+    """To deliver to Drive, the token of the session is copied when the recording
+    starts."""
     settings.RECORDING_ENABLE = True
-    settings.RECORDING_STORAGE_METHOD = "drive"
-    settings.RECORDING_DRIVE_AUTH_METHOD = "token_exchange"
     room = RoomFactory()
     client, user = _start_recording_client(room)
-    _store_drive_token(client, user)
+    _log_in_to_drive(client, user)
 
     response = client.post(
         f"/api/v1.0/rooms/{room.id}/start-recording/", {"mode": "screen_recording"}
@@ -1100,25 +1102,25 @@ def test_start_recording_delivery_drive(
 
     assert response.status_code == 201
     delivery = Recording.objects.get().delivery
-    assert delivery.method == "drive"
+    assert delivery.backend == "drive"
     assert delivery.status == "pending"
     assert delivery.user == user
-    assert delivery.get_token() == "exchanged-token"
+    assert delivery.get_credential() == {"token": "exchanged-token"}
 
 
-@pytest.mark.usefixtures("mock_worker_service_factory", "encryption_key")
+@pytest.mark.usefixtures("mock_worker_service_factory", "drive_delivery")
 @pytest.mark.parametrize(
-    ("fallback", "method", "status"),
-    [(True, "s3_email", "pending"), (False, "drive", "failed")],
+    ("fallback", "backend", "status"),
+    [("email", "email", "pending"), ("", "drive", "failed")],
 )
 def test_start_recording_delivery_drive_without_token(
-    mock_worker_manager, settings, fallback, method, status
+    mock_worker_manager, settings, fallback, backend, status
 ):
-    """Without a token, the recording still starts, but will not be pushed."""
-    settings.RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED = fallback
+    """Without a token, the recording still starts, but will not go to Drive."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": {**drive_definition(), "FALLBACK": fallback}
+    }
     settings.RECORDING_ENABLE = True
-    settings.RECORDING_STORAGE_METHOD = "drive"
-    settings.RECORDING_DRIVE_AUTH_METHOD = "token_exchange"
     room = RoomFactory()
     client, _user = _start_recording_client(room)
 
@@ -1129,17 +1131,15 @@ def test_start_recording_delivery_drive_without_token(
     assert response.status_code == 201
     recording = Recording.objects.get()
     mock_worker_manager.start.assert_called_once_with(recording)
-    assert recording.delivery.method == method
+    assert recording.delivery.backend == backend
     assert recording.delivery.status == status
 
 
 def test_start_recording_delivery_transcript(
-    mock_worker_service_factory, mock_worker_manager, settings, encryption_key
+    mock_worker_service_factory, mock_worker_manager, settings, drive_delivery
 ):
     """An audio-only transcript gets no delivery."""
     settings.RECORDING_ENABLE = True
-    settings.RECORDING_STORAGE_METHOD = "drive"
-    settings.RECORDING_DRIVE_AUTH_METHOD = "token_exchange"
     room = RoomFactory()
     client, _user = _start_recording_client(room)
 
@@ -1151,17 +1151,16 @@ def test_start_recording_delivery_transcript(
     assert not hasattr(Recording.objects.get(), "delivery")
 
 
-def test_start_recording_delivery_worker_error_drops_token(
-    mock_worker_service_factory, mock_worker_manager, settings, encryption_key
+def test_start_recording_delivery_worker_error_drops_credential(
+    mock_worker_service_factory, mock_worker_manager, settings, drive_delivery
 ):
-    """A recording that fails to start drops its token, but others may share it."""
+    """A recording that fails to start drops its credential, but others may share
+    it."""
     settings.RECORDING_ENABLE = True
-    settings.RECORDING_STORAGE_METHOD = "drive"
-    settings.RECORDING_DRIVE_AUTH_METHOD = "token_exchange"
     mock_worker_manager.start = mock.Mock(side_effect=RecordingStartError("boom"))
     room = RoomFactory()
     client, user = _start_recording_client(room)
-    _store_drive_token(client, user)
+    _log_in_to_drive(client, user)
 
     response = client.post(
         f"/api/v1.0/rooms/{room.id}/start-recording/", {"mode": "screen_recording"}
@@ -1171,20 +1170,18 @@ def test_start_recording_delivery_worker_error_drops_token(
     delivery = Recording.objects.get().delivery
     assert delivery.status == "failed"
     assert delivery.error == "The recording failed to start."
-    assert delivery.token is None
+    assert delivery.credential is None
 
 
 def test_start_recording_delivery_twice_in_a_session(
-    mock_worker_service_factory, mock_worker_manager, settings, encryption_key
+    mock_worker_service_factory, mock_worker_manager, settings, drive_delivery
 ):
     """The recordings of a session share its token."""
     settings.RECORDING_ENABLE = True
-    settings.RECORDING_STORAGE_METHOD = "drive"
-    settings.RECORDING_DRIVE_AUTH_METHOD = "token_exchange"
     first_room, second_room = RoomFactory(), RoomFactory()
     client, user = _start_recording_client(first_room)
     second_room.accesses.create(user=user, role="owner")
-    _store_drive_token(client, user)
+    _log_in_to_drive(client, user)
 
     for room in (first_room, second_room):
         response = client.post(
@@ -1192,4 +1189,4 @@ def test_start_recording_delivery_twice_in_a_session(
         )
         assert response.status_code == 201
         delivery = Recording.objects.get(room=room).delivery
-        assert delivery.get_token() == "exchanged-token"
+        assert delivery.get_credential() == {"token": "exchanged-token"}

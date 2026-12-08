@@ -4,6 +4,7 @@ Declare and configure the models for the Meet core application
 """
 # pylint: disable=too-many-lines
 
+import json
 import secrets
 import uuid
 from datetime import datetime, timedelta
@@ -107,27 +108,14 @@ class RecordingModeChoices(models.TextChoices):
     TRANSCRIPT = "transcript", _("TRANSCRIPT")
 
 
-class RecordingDeliveryMethodChoices(models.TextChoices):
-    """Where a finished video recording is made available to its users."""
-
-    S3_EMAIL = "s3_email", _("Object storage, with an email")
-    DRIVE = "drive", _("Drive")
-
-
 class RecordingDeliveryStatusChoices(models.TextChoices):
-    """Progress of a recording delivery."""
+    """Progress of a delivery."""
 
     PENDING = "pending", _("Pending")
-    PUSHING = "pushing", _("Pushing")
-    UPLOADED = "uploaded", _("Uploaded, not shared with everyone")
+    IN_PROGRESS = "in_progress", _("In progress")
     DELIVERED = "delivered", _("Delivered")
+    PARTIALLY_DELIVERED = "partially_delivered", _("Partially delivered")
     FAILED = "failed", _("Failed")
-
-
-class DriveTokenTypeChoices(models.TextChoices):
-    """Kind of token Meet calls Drive with on behalf of the user."""
-
-    TOKEN_EXCHANGE = "token_exchange", _("Token exchanged with Menshen")
 
 
 class RoomAccessLevel(models.TextChoices):
@@ -920,20 +908,14 @@ class Recording(BaseModel):
         return self.expired_at < timezone.now()
 
 
-class RecordingDelivery(BaseModel):
-    """How a finished recording is made available to the user.
+class BaseDelivery(BaseModel):
+    """Making something available to its users, through a delivery backend.
 
-    To push to Drive, the credential needed to call it on behalf of the starter
-    is copied from their session when the recording starts and stored here,
-    encrypted, until the push is over.
+    The backend is an alias of RECORDING_DELIVERY_BACKENDS. What its
+    authentication needs to act on behalf of the user is captured when the
+    delivery is created, and kept here, encrypted, until the delivery is over.
     """
 
-    recording = models.OneToOneField(
-        Recording,
-        on_delete=models.CASCADE,
-        related_name="delivery",
-        verbose_name=_("Recording"),
-    )
     user = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -941,12 +923,12 @@ class RecordingDelivery(BaseModel):
         blank=True,
         related_name="+",
         verbose_name=_("User"),
-        help_text=_("User who started the recording, on whose behalf it is delivered."),
+        help_text=_("User on whose behalf it is delivered."),
     )
-    method = models.CharField(
-        max_length=20,
-        choices=RecordingDeliveryMethodChoices.choices,
-        verbose_name=_("Delivery method"),
+    backend = models.CharField(
+        max_length=100,
+        verbose_name=_("Delivery backend"),
+        help_text=_("Alias of the backend in RECORDING_DELIVERY_BACKENDS."),
     )
     status = models.CharField(
         max_length=20,
@@ -954,37 +936,93 @@ class RecordingDelivery(BaseModel):
         default=RecordingDeliveryStatusChoices.PENDING,
         verbose_name=_("Delivery status"),
     )
-    token_type = models.CharField(
-        max_length=20,
-        choices=DriveTokenTypeChoices.choices,
-        null=True,
-        blank=True,
-        verbose_name=_("Token type"),
-    )
-    token = models.TextField(
+    credential = models.TextField(
         null=True,
         blank=True,
         editable=False,
-        verbose_name=_("Token"),
+        verbose_name=_("Credential"),
         help_text=_(
-            "Encrypted token to call Drive on behalf of the user who started the "
-            "recording. Dropped once the push is over."
+            "Encrypted credential to deliver on behalf of the user. "
+            "Dropped once the delivery is over."
         ),
     )
-    token_expires_at = models.DateTimeField(
+    credential_expires_at = models.DateTimeField(
         null=True,
         blank=True,
-        verbose_name=_("Token expiration"),
+        verbose_name=_("Credential expiration"),
     )
-    drive_item_id = models.UUIDField(
-        null=True,
+    destination_id = models.CharField(
+        max_length=255,
         blank=True,
-        verbose_name=_("Drive item ID"),
+        default="",
+        verbose_name=_("Destination ID"),
+        help_text=_("What the backend created at its destination, e.g. a Drive item."),
+    )
+    destination_url = models.URLField(
+        max_length=2048,
+        blank=True,
+        default="",
+        verbose_name=_("Destination URL"),
     )
     error = models.TextField(
         blank=True,
         default="",
         verbose_name=_("Last error"),
+    )
+    details = models.JSONField(
+        blank=True,
+        default=dict,
+        verbose_name=_("Details"),
+        help_text=_("What the backend reported, e.g. the recipients it failed for."),
+    )
+
+    class Meta:
+        abstract = True
+
+    def set_credential(self, data: Optional[dict], expires_at: Optional[datetime]):
+        """Keep a credential, encrypted, without saving."""
+        if data is None:
+            self.drop_credential()
+            return
+        self.credential = utils.encrypt_secret(json.dumps(data))
+        self.credential_expires_at = expires_at
+
+    def get_credential(self) -> Optional[dict]:
+        """Return the stored credential, or None if there is none left."""
+
+        if not self.credential:
+            return None
+
+        try:
+            return json.loads(utils.decrypt_secret(self.credential))
+        except (utils.SecretDecryptionError, ValueError):
+            logger.exception("Could not decrypt the credential of delivery %s", self.id)
+            return None
+
+    def drop_credential(self) -> None:
+        """Forget the credential, without saving.
+
+        It is not revoked: the other deliveries of the session may share it.
+        """
+        self.credential = None
+        self.credential_expires_at = None
+
+    def credential_expires_before(self, when) -> bool:
+        """Tell whether the stored credential is known to be expired by `when`."""
+        return (
+            self.credential_expires_at is not None
+            and self.credential_expires_at <= when
+        )
+
+
+class RecordingDelivery(BaseDelivery):
+    """How a finished video recording is made available to its users."""
+
+    recording = models.OneToOneField(
+        Recording,
+        on_delete=models.CASCADE,
+        related_name="delivery",
+        verbose_name=_("Recording"),
     )
 
     class Meta:
@@ -994,51 +1032,8 @@ class RecordingDelivery(BaseModel):
 
     def __str__(self):
         return (
-            f"Delivery of recording {self.recording_id} ({self.method}, {self.status})"
+            f"Delivery of recording {self.recording_id} ({self.backend}, {self.status})"
         )
-
-    def set_token(self, value: str, expires_at: Optional[datetime]) -> None:
-        """Keep the token, encrypted, without saving."""
-        self.token = utils.encrypt_secret(value)
-        self.token_expires_at = expires_at
-
-    def get_token(self) -> Optional[str]:
-        """Return the stored token, or None if there is none left."""
-
-        if not self.token:
-            return None
-
-        try:
-            return utils.decrypt_secret(self.token)
-        except utils.SecretDecryptionError:
-            logger.exception("Could not decrypt the token of delivery %s", self.id)
-            return None
-
-    def drop_token(self) -> None:
-        """Forget the token, without saving.
-
-        It is not revoked: the other recordings of the session share it.
-        """
-        self.token = None
-        self.token_expires_at = None
-
-    @property
-    def is_token_expired(self) -> bool:
-        """Tell whether the stored token is known to be expired."""
-        return (
-            self.token_expires_at is not None
-            and self.token_expires_at <= timezone.now()
-        )
-
-    @property
-    def drive_url(self) -> Optional[str]:
-        """Return the link to the file in Drive's interface, once it is there."""
-
-        if not self.drive_item_id or not settings.DRIVE_FRONTEND_BASE_URL:
-            return None
-
-        base_url = settings.DRIVE_FRONTEND_BASE_URL.rstrip("/")
-        return f"{base_url}/explorer/items/files/{self.drive_item_id}"
 
 
 class RecordingAccess(BaseAccess):

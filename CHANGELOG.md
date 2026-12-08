@@ -12,7 +12,7 @@ and this project adheres to
 
 - ✨(summary) make the STT request timeout configurable
 - ✨(summary) make ASR response format configurable #1946
-- ✨(backend) add Drive as a recording storage method
+- ✨(backend) deliver recordings through pluggable backends, one pushing them to Drive
 
 ### Fixed
 

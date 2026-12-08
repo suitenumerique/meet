@@ -8,8 +8,6 @@ See https://github.com/suitenumerique/drive/blob/main/docs/resource_server.md
 import logging
 from urllib.parse import urlparse, urlunparse
 
-from django.conf import settings
-
 import requests
 from requests_toolbelt import StreamingIterator
 
@@ -49,15 +47,20 @@ class LasuiteDriveClient:
     user, and Drive applies its own permissions accordingly.
     """
 
-    def __init__(self, token: str):
-        """Prepare a session authenticated with the user's token."""
+    def __init__(
+        self, token: str, *, base_url: str, upload_storage_netloc: str | None = None
+    ):
+        """Prepare a session authenticated with the user's token.
 
-        self._base_url = (settings.DRIVE_API_BASE_URL or "").rstrip("/")
+        `upload_storage_netloc`, development only, is the `host:port` to reach
+        Drive's object storage at, see `_resolve_upload_target`.
+        """
+
+        self._base_url = (base_url or "").rstrip("/")
+        self._upload_storage_netloc = upload_storage_netloc
 
         if not self._base_url:
-            raise DriveError(
-                "Drive API is not configured, set DRIVE_API_BASE_URL to enable it."
-            )
+            raise DriveError("Drive API is not configured: no base URL.")
 
         if not token:
             raise DriveError("A token is required to call Drive.")
@@ -167,8 +170,7 @@ class LasuiteDriveClient:
 
         self._request("DELETE", f"/items/{item_id}/")
 
-    @staticmethod
-    def _resolve_upload_target(policy_url: str) -> tuple[str, str | None]:
+    def _resolve_upload_target(self, policy_url: str) -> tuple[str, str | None]:
         """Return the address to connect to, and the `Host` header to send.
 
         Drive signs its upload URLs with the object storage domain meant for
@@ -177,7 +179,7 @@ class LasuiteDriveClient:
         to but keep announcing the original host.
         """
 
-        override = settings.DRIVE_UPLOAD_STORAGE_NETLOC
+        override = self._upload_storage_netloc
 
         if not override:
             return policy_url, None
@@ -224,7 +226,7 @@ class LasuiteDriveClient:
         """Give `role` on an item to these emails.
 
         Lasuite Drive handles the notification of users. The batch is all or nothing,
-        of at most `LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS` emails.
+        of at most Drive's `BATCH_SHARE_MAX_ROWS` emails.
         """
 
         self._request(

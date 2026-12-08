@@ -108,9 +108,9 @@ class UserRecordingAccessFactory(factory.django.DjangoModelFactory):
 
 
 class RecordingDeliveryFactory(factory.django.DjangoModelFactory):
-    """Create fake recording deliveries for testing, pushing to Drive by default.
+    """Create fake recording deliveries for testing, by email by default.
 
-    No token is set: use `set_token` on the delivery.
+    No credential is set: use `set_credential` on the delivery.
     """
 
     class Meta:
@@ -118,9 +118,8 @@ class RecordingDeliveryFactory(factory.django.DjangoModelFactory):
 
     recording = factory.SubFactory(RecordingFactory)
     user = factory.SubFactory(UserFactory)
-    method = models.RecordingDeliveryMethodChoices.DRIVE
+    backend = "email"
     status = models.RecordingDeliveryStatusChoices.PENDING
-    token_type = models.DriveTokenTypeChoices.TOKEN_EXCHANGE
 
 
 class TeamRecordingAccessFactory(factory.django.DjangoModelFactory):

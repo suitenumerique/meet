@@ -8,22 +8,79 @@ from unittest import mock
 
 import pytest
 from celery.exceptions import OperationalError as CeleryOperationalError
+from celery.exceptions import Reject
 
 from core import factories, models
 from core.audit.testing import find_events
-from core.recording.delivery import service
-from core.recording.delivery.credentials import Credential, CredentialError
+from core.recording.delivery import runner, service
+from core.recording.delivery.authentication.base import (
+    BaseAuthentication,
+    Credential,
+)
+from core.recording.delivery.authentication.token_exchange import (
+    TokenExchangeAuthentication,
+)
+from core.recording.delivery.backends.base import BaseBackend, DeliveryResult
+from core.recording.delivery.exceptions import (
+    DeliveryAuthenticationError,
+    DeliveryTemporaryError,
+)
+from core.tests.conftest import drive_definition
 
 pytestmark = pytest.mark.django_db
 
 Status = models.RecordingDeliveryStatusChoices
 
+TEST_MODULE = "core.tests.recording.delivery.test_service"
+
+
+class RecordingBackend(BaseBackend):
+    """A backend remembering what it was handed, and returning a set outcome."""
+
+    calls = []
+    outcome = None
+
+    def deliver(self, delivery, file, credential):
+        RecordingBackend.calls.append((delivery.pk, file, credential))
+        if isinstance(RecordingBackend.outcome, Exception):
+            raise RecordingBackend.outcome
+        return RecordingBackend.outcome or DeliveryResult(destination_id="item")
+
+
+class InlineBackend(RecordingBackend):
+    """The same, delivering in the request."""
+
+    inline = True
+
+
+class RefreshingAuthentication(BaseAuthentication):
+    """An authentication renewing the credential before each delivery."""
+
+    def capture(self, request, *, session_key):
+        return Credential({"token": "captured"})
+
+    def resolve(self, credential):
+        return Credential({"token": f"{credential.data['token']}-refreshed"})
+
+
+@pytest.fixture(autouse=True)
+def reset_backend():
+    """Forget what the test backends were handed."""
+    RecordingBackend.calls = []
+    RecordingBackend.outcome = None
+
 
 @pytest.fixture
-def drive_settings(settings, encryption_key):
-    """Push recordings to Drive with a token exchanged with Menshen."""
-    settings.RECORDING_STORAGE_METHOD = "drive"
-    settings.RECORDING_DRIVE_AUTH_METHOD = "token_exchange"
+def test_backends(settings, encryption_key):
+    """Declare the test backends."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "queued": {"BACKEND": f"{TEST_MODULE}.RecordingBackend"},
+        "inline": {"BACKEND": f"{TEST_MODULE}.InlineBackend"},
+        "refreshing": {
+            "BACKEND": f"{TEST_MODULE}.RecordingBackend",
+            "AUTHENTICATION": {"BACKEND": f"{TEST_MODULE}.RefreshingAuthentication"},
+        },
+    }
 
 
 def make_request(user):
@@ -31,7 +88,10 @@ def make_request(user):
     return SimpleNamespace(user=user, session={})
 
 
-def test_prepare_transcript_is_not_delivered(drive_settings):
+# prepare
+
+
+def test_prepare_transcript_is_not_delivered(drive_delivery):
     """An audio-only transcript ends up in Docs: it gets no delivery."""
     recording = factories.RecordingFactory(mode="transcript")
 
@@ -39,9 +99,8 @@ def test_prepare_transcript_is_not_delivered(drive_settings):
     assert not models.RecordingDelivery.objects.exists()
 
 
-def test_prepare_s3_email(settings):
-    """By default, a video recording is delivered by email, needing no token."""
-    settings.RECORDING_STORAGE_METHOD = "s3_email"
+def test_prepare_email():
+    """By default, a video recording is delivered by email, needing no credential."""
     user = factories.UserFactory()
     recording = factories.RecordingFactory(mode="screen_recording")
 
@@ -50,84 +109,89 @@ def test_prepare_s3_email(settings):
     delivery.refresh_from_db()
     assert delivery.recording == recording
     assert delivery.user == user
-    assert delivery.method == "s3_email"
+    assert delivery.backend == "email"
     assert delivery.status == Status.PENDING
-    assert delivery.token is None
-    assert delivery.token_type is None
+    assert delivery.credential is None
 
 
-def test_prepare_drive_token_exchange(drive_settings):
-    """The exchanged token is kept, encrypted, with its expiration."""
+def test_prepare_drive(drive_delivery):
+    """The token of the session is kept, encrypted, with its expiration."""
     expires_at = datetime(2026, 11, 19, 12, 0, tzinfo=timezone.utc)
     recording = factories.RecordingFactory(mode="screen_recording")
 
-    with mock.patch(
-        "core.recording.delivery.service.get_from_session",
-        return_value=Credential("exchanged-token", expires_at),
-    ) as get_from_session:
+    with mock.patch.object(
+        TokenExchangeAuthentication,
+        "capture",
+        return_value=Credential({"token": "exchanged-token"}, expires_at),
+    ) as capture:
         delivery = service.prepare(make_request(factories.UserFactory()), recording)
 
-    get_from_session.assert_called_once()
+    capture.assert_called_once()
+    assert capture.call_args.kwargs == {"session_key": "recording_delivery:drive"}
     delivery.refresh_from_db()
-    assert delivery.method == "drive"
+    assert delivery.backend == "drive"
     assert delivery.status == Status.PENDING
-    assert delivery.token_type == "token_exchange"
-    assert delivery.token and "exchanged-token" not in delivery.token
-    assert delivery.get_token() == "exchanged-token"
-    assert delivery.token_expires_at == expires_at
+    assert delivery.credential and "exchanged-token" not in delivery.credential
+    assert delivery.get_credential() == {"token": "exchanged-token"}
+    assert delivery.credential_expires_at == expires_at
 
 
-def test_prepare_drive_without_token_falls_back(drive_settings, settings, audit_events):
-    """Without a token, the recording will be delivered by email."""
-    settings.RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED = True
+def test_prepare_drive_without_token_falls_back(drive_delivery, audit_events):
+    """Without a token, the recording will be delivered by the fallback."""
     recording = factories.RecordingFactory(mode="screen_recording")
 
     delivery = service.prepare(make_request(factories.UserFactory()), recording)
 
     delivery.refresh_from_db()
-    assert delivery.method == "s3_email"
+    assert delivery.backend == "email"
     assert delivery.status == Status.PENDING
     assert "No token" in delivery.error
-    assert delivery.token is None
-    assert delivery.token_type is None
+    assert delivery.credential is None
 
-    [event] = find_events(audit_events, "recording.drive.push")
+    [event] = find_events(audit_events, "recording.delivery")
     assert event["lasuite"]["outcome"] == "failure"
     assert event["event"]["reason"] == "authentication_failed"
-    assert event["lasuite"]["details"]["delivery_method"] == "s3_email"
+    assert event["lasuite"]["details"]["backend"] == "drive"
+    assert event["lasuite"]["details"]["fallback"] == "email"
 
 
 def test_prepare_drive_without_token_no_fallback(
-    drive_settings, settings, audit_events
+    drive_delivery, settings, audit_events
 ):
-    """Without a token, nor falling back, the recording will not be delivered."""
-    settings.RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED = False
+    """Without a token, nor a fallback, the recording will not be delivered."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": {**drive_definition(), "FALLBACK": ""}
+    }
     recording = factories.RecordingFactory(mode="screen_recording")
 
     delivery = service.prepare(make_request(factories.UserFactory()), recording)
 
     delivery.refresh_from_db()
-    assert delivery.method == "drive"
+    assert delivery.backend == "drive"
     assert delivery.status == Status.FAILED
     assert "No token" in delivery.error
-    assert delivery.token is None
-    assert delivery.token_type == "token_exchange"
+    assert delivery.credential is None
 
-    [event] = find_events(audit_events, "recording.drive.push")
+    [event] = find_events(audit_events, "recording.delivery")
     assert event["lasuite"]["outcome"] == "failure"
     assert event["event"]["reason"] == "authentication_failed"
     assert event["entity"]["target"]["id"] == str(recording.id)
-    assert event["lasuite"]["details"]["delivery_method"] == "drive"
+    assert "fallback" not in event["lasuite"]["details"]
 
 
-def test_prepare_drive_unusable_token(drive_settings, settings):
+def test_prepare_drive_unusable_token(drive_delivery, settings):
     """The reason why the token of the session cannot be used is kept."""
-    settings.RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED = False
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": {**drive_definition(), "FALLBACK": ""}
+    }
     recording = factories.RecordingFactory(mode="screen_recording")
 
-    with mock.patch(
-        "core.recording.delivery.service.get_from_session",
-        side_effect=CredentialError("The token of the session has expired."),
+    with mock.patch.object(
+        TokenExchangeAuthentication,
+        "capture",
+        side_effect=DeliveryAuthenticationError(
+            "The token of the session has expired."
+        ),
     ):
         delivery = service.prepare(make_request(factories.UserFactory()), recording)
 
@@ -135,74 +199,320 @@ def test_prepare_drive_unusable_token(drive_settings, settings):
     assert delivery.error == "The token of the session has expired."
 
 
-def test_get_method_without_delivery():
+# on_login
+
+
+def test_on_login_default_and_fallbacks_only(drive_delivery, settings):
+    """Only the authentications of the default alias and its fallbacks run."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": drive_definition(),
+        "other": {**drive_definition(), "FALLBACK": ""},
+    }
+    user = factories.UserFactory()
+    request = make_request(user)
+
+    with mock.patch.object(TokenExchangeAuthentication, "on_login") as on_login:
+        service.on_login(request, user, "user-access-token")
+
+    on_login.assert_called_once_with(
+        request, user, "user-access-token", session_key="recording_delivery:drive"
+    )
+
+
+@pytest.mark.parametrize(
+    "error", [DeliveryAuthenticationError("refused"), RuntimeError("boom")]
+)
+def test_on_login_never_raises(drive_delivery, error):
+    """Not getting a credential is no reason not to log in."""
+    user = factories.UserFactory()
+    request = make_request(user)
+
+    with mock.patch.object(TokenExchangeAuthentication, "on_login", side_effect=error):
+        service.on_login(request, user, "user-access-token")
+
+    assert request.session == {}
+
+
+# dispatch
+
+
+def test_dispatch_without_delivery_emails():
     """A recording started before deliveries existed is delivered by email."""
     recording = factories.RecordingFactory(mode="screen_recording")
+    factories.UserRecordingAccessFactory(recording=recording)
 
-    assert service.get_method(recording) == "s3_email"
+    with mock.patch(
+        "core.recording.delivery.backends.email.send_email.delay"
+    ) as send_email:
+        assert service.dispatch(recording) is True
+
+    send_email.assert_called_once()
+    delivery = models.RecordingDelivery.objects.get(recording=recording)
+    assert delivery.backend == "email"
+    assert delivery.user is None
+    assert delivery.status == Status.DELIVERED
 
 
-def test_get_method_with_delivery():
-    """The method is the one chosen when the recording started."""
-    delivery = factories.RecordingDeliveryFactory(method="drive")
-
-    assert service.get_method(delivery.recording) == "drive"
-
-
-@mock.patch("core.recording.delivery.service.push_recording_to_drive")
-def test_dispatch_to_drive_pending(mock_task, encryption_key):
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_queues(mock_task, test_backends):
     """A pending delivery is handed over to a worker, once."""
-    delivery = factories.RecordingDeliveryFactory()
+    delivery = factories.RecordingDeliveryFactory(backend="queued")
 
-    assert service.dispatch_to_drive(delivery.recording) is True
+    assert service.dispatch(delivery.recording) is True
 
-    mock_task.delay.assert_called_once_with(str(delivery.recording_id))
+    mock_task.delay.assert_called_once_with(str(delivery.pk))
     delivery.refresh_from_db()
-    assert delivery.status == Status.PUSHING
+    assert delivery.status == Status.IN_PROGRESS
 
 
-@mock.patch("core.recording.delivery.service.push_recording_to_drive")
-def test_dispatch_to_drive_failed(mock_task):
-    """A delivery that failed, e.g. for want of a token, is not pushed."""
-    delivery = factories.RecordingDeliveryFactory(status=Status.FAILED)
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_inline(mock_task, test_backends, audit_events):
+    """An inline backend delivers in the request."""
+    delivery = factories.RecordingDeliveryFactory(backend="inline")
 
-    assert service.dispatch_to_drive(delivery.recording) is False
+    assert service.dispatch(delivery.recording) is True
+
+    mock_task.delay.assert_not_called()
+    assert len(RecordingBackend.calls) == 1
+    pk, file, credential = RecordingBackend.calls[0]
+    assert pk == delivery.pk
+    assert file.key == delivery.recording.key
+    assert credential is None
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert delivery.destination_id == "item"
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "success"
+
+
+def test_dispatch_inline_temporary_error_fails(test_backends):
+    """An inline backend is never tried again."""
+    RecordingBackend.outcome = DeliveryTemporaryError("busy")
+    delivery = factories.RecordingDeliveryFactory(backend="inline")
+
+    with mock.patch("core.recording.delivery.service.deliver_recording") as mock_task:
+        assert service.dispatch(delivery.recording) is False
+
+    mock_task.apply_async.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert delivery.error == "busy"
+
+
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_failed(mock_task, test_backends):
+    """A delivery that failed, e.g. for want of a credential, is not delivered."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="queued", status=Status.FAILED
+    )
+
+    assert service.dispatch(delivery.recording) is False
 
     mock_task.delay.assert_not_called()
 
 
-@pytest.mark.parametrize("status", [Status.PUSHING, Status.UPLOADED, Status.DELIVERED])
-@mock.patch("core.recording.delivery.service.push_recording_to_drive")
-def test_dispatch_to_drive_never_twice(mock_task, status):
-    """A delivery already pushed, or being pushed, is not pushed again."""
-    delivery = factories.RecordingDeliveryFactory(status=status)
+@pytest.mark.parametrize(
+    "status", [Status.IN_PROGRESS, Status.PARTIALLY_DELIVERED, Status.DELIVERED]
+)
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_never_twice(mock_task, test_backends, status):
+    """A delivery over, or in progress, is not delivered again."""
+    delivery = factories.RecordingDeliveryFactory(backend="queued", status=status)
 
-    assert service.dispatch_to_drive(delivery.recording) is True
+    assert service.dispatch(delivery.recording) is True
 
     mock_task.delay.assert_not_called()
     delivery.refresh_from_db()
     assert delivery.status == status
 
 
-@mock.patch("core.recording.delivery.service.push_recording_to_drive")
-def test_dispatch_to_drive_broker_unavailable(mock_task, encryption_key):
-    """When the push cannot be queued, the delivery stays pending with its token."""
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_broker_unavailable(mock_task, test_backends):
+    """When the delivery cannot be queued, it stays pending with its credential."""
     mock_task.delay.side_effect = CeleryOperationalError("broker down")
-    delivery = factories.RecordingDeliveryFactory()
-    delivery.set_token("exchanged-token", None)
+    delivery = factories.RecordingDeliveryFactory(backend="queued")
+    delivery.set_credential({"token": "exchanged-token"}, None)
     delivery.save()
 
-    assert service.dispatch_to_drive(delivery.recording) is False
+    assert service.dispatch(delivery.recording) is False
 
     delivery.refresh_from_db()
     assert delivery.status == Status.PENDING
-    assert delivery.get_token() == "exchanged-token"
+    assert delivery.get_credential() == {"token": "exchanged-token"}
 
 
-def test_abandon_drops_the_token(encryption_key):
-    """A recording that will never be saved drops its token, others may share it."""
+def test_dispatch_undeclared_backend(test_backends, audit_events):
+    """A delivery whose backend is no longer declared fails."""
+    delivery = factories.RecordingDeliveryFactory(backend="gone")
+
+    assert service.dispatch(delivery.recording) is False
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert "'gone'" in delivery.error
+
+
+# deliver
+
+
+def test_deliver_saves_a_renewed_credential(test_backends):
+    """A credential renewed by the authentication is saved before delivering."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="refreshing", status=Status.IN_PROGRESS
+    )
+    delivery.set_credential({"token": "captured"}, None)
+    delivery.save()
+
+    def check_saved(delivery_, file, credential):
+        delivery_.refresh_from_db()
+        assert delivery_.get_credential() == {"token": "captured-refreshed"}
+        raise DeliveryTemporaryError("busy")
+
+    RecordingBackend.outcome = None
+    schedule_retry = mock.Mock()
+    with mock.patch.object(RecordingBackend, "deliver", side_effect=check_saved):
+        assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_called_once()
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.IN_PROGRESS
+    assert delivery.get_credential() == {"token": "captured-refreshed"}
+
+
+def test_deliver_file_dated_in_the_starter_timezone(test_backends):
+    """The file is named after the room, dated in the starter's timezone."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="queued",
+        status=Status.IN_PROGRESS,
+        user__timezone="Europe/Paris",
+        recording__room__name="Weekly",
+    )
+    models.Recording.objects.filter(pk=delivery.recording_id).update(
+        created_at=datetime(2026, 11, 19, 9, 30, tzinfo=timezone.utc)
+    )
+
+    assert runner.deliver(str(delivery.pk)) is True
+
+    assert len(RecordingBackend.calls) == 1
+    _pk, file, _credential = RecordingBackend.calls[0]
+    assert file.name == "weekly-2026-11-19-10-30.mp4"
+
+
+@pytest.mark.parametrize("status", [Status.PENDING, Status.DELIVERED, Status.FAILED])
+def test_deliver_only_in_progress(test_backends, status):
+    """Only a delivery claimed by dispatch is delivered."""
+    delivery = factories.RecordingDeliveryFactory(backend="queued", status=status)
+
+    assert runner.deliver(str(delivery.pk)) is False
+
+    assert not RecordingBackend.calls
+    delivery.refresh_from_db()
+    assert delivery.status == status
+
+
+def test_deliver_unknown_delivery():
+    """A delivery that does not exist is not delivered."""
+    assert runner.deliver("8e5a7b1e-3a0c-4f63-b8a8-2f1f6f0c9d12") is False
+
+
+def test_deliver_retry_cannot_be_queued(test_backends):
+    """When another attempt cannot be queued, the delivery fails, rather than
+    stay in progress forever."""
+    RecordingBackend.outcome = DeliveryTemporaryError("busy")
+    delivery = factories.RecordingDeliveryFactory(
+        backend="queued", status=Status.IN_PROGRESS
+    )
+
+    schedule_retry = mock.Mock(side_effect=Reject(ConnectionError("broker down")))
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert delivery.error == "broker down"
+
+
+# redeliver
+
+
+@pytest.mark.parametrize(
+    "status", [Status.DELIVERED, Status.PARTIALLY_DELIVERED, Status.FAILED]
+)
+def test_redeliver_without_credential_needed(test_backends, status):
+    """A delivery needing no credential can always be sent again."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="inline", status=status, error="previous"
+    )
+
+    assert service.redeliver(delivery.recording) is True
+
+    assert len(RecordingBackend.calls) == 1
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert delivery.error == ""
+
+
+def test_redeliver_credential_dropped(drive_delivery):
+    """A delivery over has dropped its credential: it cannot be sent again."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="drive", status=Status.DELIVERED
+    )
+
+    with mock.patch("core.recording.delivery.service.deliver_recording") as mock_task:
+        assert service.redeliver(delivery.recording) is False
+
+    mock_task.delay.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+
+
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_redeliver_failed_with_credential(mock_task, drive_delivery):
+    """A delivery that failed with its credential left, e.g. when queued, is sent
+    again."""
+    delivery = factories.RecordingDeliveryFactory(backend="drive", status=Status.FAILED)
+    delivery.set_credential({"token": "exchanged-token"}, None)
+    delivery.save()
+
+    assert service.redeliver(delivery.recording) is True
+
+    mock_task.delay.assert_called_once_with(str(delivery.pk))
+
+
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_redeliver_in_progress(mock_task, test_backends):
+    """A delivery in progress is left alone."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="queued", status=Status.IN_PROGRESS
+    )
+
+    assert service.redeliver(delivery.recording) is True
+
+    mock_task.delay.assert_not_called()
+
+
+def test_redeliver_without_delivery():
+    """A recording started before deliveries existed is delivered by email."""
+    recording = factories.RecordingFactory(mode="screen_recording")
+    factories.UserRecordingAccessFactory(recording=recording)
+
+    with mock.patch("core.recording.delivery.backends.email.send_email.delay"):
+        assert service.redeliver(recording) is True
+
+    delivery = models.RecordingDelivery.objects.get(recording=recording)
+    assert delivery.status == Status.DELIVERED
+
+
+# abandon
+
+
+def test_abandon_drops_the_credential(encryption_key):
+    """A recording that will never be saved drops its credential, others may
+    share it."""
     delivery = factories.RecordingDeliveryFactory()
-    delivery.set_token("exchanged-token", None)
+    delivery.set_credential({"token": "exchanged-token"}, None)
     delivery.save()
 
     service.abandon(delivery.recording, "The recording failed.")
@@ -210,7 +520,7 @@ def test_abandon_drops_the_token(encryption_key):
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert delivery.error == "The recording failed."
-    assert delivery.token is None
+    assert delivery.credential is None
 
 
 def test_abandon_without_delivery():
@@ -222,7 +532,9 @@ def test_abandon_without_delivery():
     assert not models.RecordingDelivery.objects.exists()
 
 
-@pytest.mark.parametrize("status", [Status.PUSHING, Status.DELIVERED, Status.FAILED])
+@pytest.mark.parametrize(
+    "status", [Status.IN_PROGRESS, Status.DELIVERED, Status.FAILED]
+)
 def test_abandon_only_pending(status):
     """Only a delivery still waiting for its recording is abandoned."""
     delivery = factories.RecordingDeliveryFactory(status=status)

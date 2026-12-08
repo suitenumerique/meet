@@ -1,0 +1,205 @@
+"""Copy a finished recording to La Suite Drive, then share it.
+
+The recording is streamed from the object storage to the Drive of the user who
+started it, into a dedicated folder, then shared with the room's owners and
+administrators, as copied when the recording started. Drive emails the people it
+is shared with. The object storage copy stays until it expires.
+"""
+
+import logging
+from dataclasses import replace
+
+from core import models
+from core.recording.delivery.backends.base import (
+    BaseBackend,
+    DeliveryResult,
+    is_temporary,
+)
+from core.recording.delivery.exceptions import (
+    DeliveryAuthenticationError,
+    DeliveryError,
+    DeliveryInvalidBackendError,
+    DeliveryTemporaryError,
+)
+from core.services.drive import DriveError, LasuiteDriveClient
+
+logger = logging.getLogger(__name__)
+
+# Role the room's owners and administrators get on the file.
+SHARE_ROLE = "owner"
+
+
+def translate(error: DriveError) -> DeliveryError:
+    """Turn an error of Drive's client into one of the delivery family."""
+
+    if error.status_code in (401, 403):
+        return DeliveryAuthenticationError(str(error))
+    if is_temporary(error.status_code):
+        return DeliveryTemporaryError(str(error))
+    return DeliveryError(str(error))
+
+
+class DriveBackend(BaseBackend):
+    """Copy the recording to the Drive of its starter, and share it.
+
+    Parameters:
+        api_base_url: Drive's external API, e.g.
+            https://drive.example.com/external_api/v1.0
+        frontend_base_url: Drive's interface, to link to the file.
+        folder_name: folder at the root of the user's Drive, created when missing.
+        share_batch_size: most emails shared with in one call. Drive refuses
+            larger batches: keep it within Drive's BATCH_SHARE_MAX_ROWS.
+        upload_storage_netloc: development only, `host:port` to reach Drive's
+            object storage at, see LasuiteDriveClient.
+    """
+
+    def __init__(  # pylint: disable=too-many-arguments
+        self,
+        *,
+        api_base_url: str | None = None,
+        frontend_base_url: str | None = None,
+        folder_name: str = "Recordings",
+        share_batch_size: int = 100,
+        upload_storage_netloc: str | None = None,
+    ):
+        missing = [
+            name
+            for name, value in (
+                ("api_base_url", api_base_url),
+                ("frontend_base_url", frontend_base_url),
+                ("folder_name", folder_name),
+            )
+            if not value
+        ]
+        if missing:
+            raise DeliveryInvalidBackendError(f"Drive requires {', '.join(missing)}.")
+
+        if share_batch_size < 1:
+            raise DeliveryInvalidBackendError("share_batch_size must be positive.")
+
+        self.api_base_url = api_base_url
+        self.frontend_base_url = frontend_base_url.rstrip("/")
+        self.folder_name = folder_name
+        self.share_batch_size = share_batch_size
+        self.upload_storage_netloc = upload_storage_netloc
+
+    def deliver(self, delivery, file, credential) -> DeliveryResult:
+        """Upload the recording, then share it.
+
+        The upload may be tried again: an incomplete file is deleted first. The
+        sharing is not: once the file is in Drive, an error carries it.
+        """
+
+        token = credential.data.get("token") if credential else None
+        if not token:
+            raise DeliveryAuthenticationError("No token to call Drive with.")
+
+        with LasuiteDriveClient(
+            token,
+            base_url=self.api_base_url,
+            upload_storage_netloc=self.upload_storage_netloc,
+        ) as drive:
+            try:
+                folder = self._get_or_create_folder(drive)
+                item_id = self._upload(drive, file, folder["id"])
+            except DriveError as exc:
+                raise translate(exc) from exc
+
+            result = DeliveryResult(
+                destination_id=item_id, destination_url=self.get_url(item_id)
+            )
+
+            try:
+                failures = self._share(drive, delivery, item_id)
+            except Exception as exc:  # pylint: disable=broad-exception-caught
+                raise DeliveryError(
+                    f"Could not share the recording: {exc}", result=result
+                ) from exc
+
+        return replace(result, failures=failures)
+
+    def get_url(self, item_id: str) -> str:
+        """Return the link to a file in Drive's interface."""
+        return f"{self.frontend_base_url}/explorer/items/files/{item_id}"
+
+    def _get_or_create_folder(self, drive: LasuiteDriveClient) -> dict:
+        """Return the user's recordings folder, at the root of their Drive."""
+        return drive.find_root_folder(self.folder_name) or drive.create_folder(
+            self.folder_name
+        )
+
+    @staticmethod
+    def _upload(drive: LasuiteDriveClient, file, parent_id: str) -> str:
+        """Stream the recording to a new file, return its ID.
+
+        A file left incomplete by a failure is deleted, if Drive allows it.
+        """
+
+        with file.open() as stream:
+            item = drive.create_file(
+                filename=file.name, size=stream.size, parent_id=parent_id
+            )
+
+            try:
+                drive.upload_content(
+                    policy_url=item["policy"],
+                    stream=stream.raw,
+                    content_length=stream.size,
+                    content_type=stream.content_type,
+                )
+                drive.complete_upload(item["id"])
+            except DriveError:
+                try:
+                    drive.delete_item(item["id"])
+                except DriveError:
+                    logger.warning(
+                        "Could not delete the incomplete Drive item %s", item["id"]
+                    )
+                raise
+
+        return item["id"]
+
+    @staticmethod
+    def get_share_recipients(delivery: models.RecordingDelivery) -> list[str]:
+        """Return the emails to share the file with: the recording owners but
+        the starter.
+
+        Recording owners are the room's owners and administrators when the
+        recording started, see `Recording.grant_initial_accesses`.
+        """
+
+        accesses = (
+            models.RecordingAccess.objects.filter(
+                recording_id=delivery.recording_id,
+                role=models.RoleChoices.OWNER,
+                user__isnull=False,
+            )
+            .exclude(user_id=delivery.user_id)
+            .select_related("user")
+            .order_by("created_at")
+        )
+        return [access.user.email for access in accesses if access.user.email]
+
+    def _share(
+        self, drive: LasuiteDriveClient, delivery: models.RecordingDelivery, item_id
+    ) -> list[str]:
+        """Share the file with the recording owners, return the emails it failed for."""
+
+        failures = []
+        recipients = self.get_share_recipients(delivery)
+        size = self.share_batch_size
+
+        for start in range(0, len(recipients), size):
+            batch = recipients[start : start + size]
+            try:
+                drive.share_with_emails(item_id, batch, SHARE_ROLE)
+            except DriveError as exc:
+                logger.warning(
+                    "Could not share recording %s with %s in Drive: %s",
+                    delivery.recording_id,
+                    ", ".join(batch),
+                    exc,
+                )
+                failures.extend(batch)
+
+        return failures

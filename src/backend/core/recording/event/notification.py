@@ -2,23 +2,20 @@
 
 import asyncio
 import logging
-import smtplib
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
-from django.utils.translation import get_language, gettext, gettext_noop, override
+from django.utils.translation import get_language, gettext, override
 from django.utils.translation import gettext_lazy as _
 
 import requests
 from asgiref.sync import async_to_sync
-from celery.exceptions import OperationalError as CeleryOperationalError
 from livekit import api as livekit_api
 
 from core import audit, auditing, models, utils
 from core.analytics import UserFeatureFlag, is_user_feature_flag_enabled
 from core.recording.delivery import service as delivery_service
-from core.tasks.mail import send_email
 from core.utils import generate_download_s3_url
 
 logger = logging.getLogger(__name__)
@@ -44,8 +41,12 @@ def get_recording_download_base_url() -> str:
 class NotificationService:
     """Service for processing recordings and notifying external services."""
 
-    def notify_external_services(self, recording):
-        """Process a recording based on its mode."""
+    def notify_external_services(self, recording, *, redeliver=False):
+        """Process a recording based on its mode.
+
+        With `redeliver`, a video recording already delivered is delivered again,
+        when its backend allows it, e.g. emailed again.
+        """
 
         if recording.mode == models.RecordingModeChoices.TRANSCRIPT:
             return self._notify_summary_service(recording)
@@ -55,7 +56,7 @@ class NotificationService:
             if recording.is_transcribed:
                 summary_success = self._notify_summary_service(recording)
 
-            delivery_success = self._deliver_recording(recording)
+            delivery_success = self._deliver_recording(recording, redeliver)
             return delivery_success and summary_success
 
         logger.error(
@@ -64,62 +65,6 @@ class NotificationService:
             recording.id,
         )
         return False
-
-    @staticmethod
-    def _notify_user_by_email(recording) -> bool:
-        """
-        Queue an email notification to every user with access to the recording
-        when it is ready: its starter and the room's owners/administrators.
-
-        The email includes a direct link that redirects owners to a dedicated download
-        page in the frontend where they can access their specific recording.
-
-        Rendering and SMTP delivery happen in a Celery worker (``send_email``), so
-        this only does one DB query and enqueues one message per owner.
-        Returns True when every email was queued (or sent, if Celery is disabled).
-        """
-
-        owner_accesses = (
-            models.RecordingAccess.objects.select_related("user")
-            .filter(recording_id=recording.id)
-            .order_by("created_at")
-        )
-
-        if not owner_accesses:
-            logger.error("No owner found for recording %s", recording.id)
-            return False
-
-        context = {
-            "room_name": recording.room.name,
-            "recording_expiration_days": settings.RECORDING_EXPIRATION_DAYS,
-            "link": f"{get_recording_download_base_url()}/{recording.id}",
-        }
-
-        has_failures = False
-
-        # We process emails individually rather than in batch because:
-        # 1. Each email requires personalization (timezone, language)
-        # 2. The number of recipients per recording is typically small (not thousands)
-        for access in owner_accesses:
-            user = access.user
-            local_created_at = recording.created_at.astimezone(user.timezone)
-            try:
-                send_email.delay(
-                    template="screen_recording",
-                    subject=gettext_noop("Your recording is ready"),
-                    recipients=[user.email],
-                    language=user.language or get_language(),
-                    context={
-                        **context,
-                        "recording_date": local_created_at.strftime("%Y-%m-%d"),
-                        "recording_time": local_created_at.strftime("%H:%M"),
-                    },
-                )
-            except (smtplib.SMTPException, CeleryOperationalError) as exception:
-                logger.error("notification could not be sent: %s", exception)
-                has_failures = True
-
-        return not has_failures
 
     @staticmethod
     async def _get_recording_timestamps(worker_id):
@@ -240,17 +185,13 @@ class NotificationService:
         )
         return oldest_access.user if oldest_access else None
 
-    @classmethod
-    def _deliver_recording(cls, recording: models.Recording) -> bool:
-        """Make a video recording available, by the method chosen when it started."""
+    @staticmethod
+    def _deliver_recording(recording: models.Recording, redeliver=False) -> bool:
+        """Make a video recording available, by the backend chosen when it started."""
 
-        if (
-            delivery_service.get_method(recording)
-            == models.RecordingDeliveryMethodChoices.DRIVE
-        ):
-            return delivery_service.dispatch_to_drive(recording)
-
-        return cls._notify_user_by_email(recording)
+        if redeliver:
+            return delivery_service.redeliver(recording)
+        return delivery_service.dispatch(recording)
 
     @staticmethod
     def _notify_summary_service_v1(recording: models.Recording):

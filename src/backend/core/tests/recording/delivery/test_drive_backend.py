@@ -1,0 +1,520 @@
+"""Tests for delivering a finished recording to its starter's Drive."""
+
+# pylint: disable=redefined-outer-name,unused-argument
+# The task binds `self`, which pylint does not see through the `task` decorator.
+# pylint: disable=no-value-for-parameter
+
+import json
+from datetime import timedelta
+from unittest import mock
+
+from django.utils import timezone
+
+import pytest
+import responses
+from celery.exceptions import Retry
+
+from core import factories, models
+from core.audit.testing import find_events
+from core.recording.delivery import runner
+from core.recording.delivery.backends.drive import DriveBackend
+from core.recording.delivery.exceptions import DeliveryInvalidBackendError
+from core.tasks.deliver_recording import deliver_recording
+from core.tests.conftest import DRIVE_API as API
+from core.tests.conftest import DRIVE_FRONTEND as FRONTEND
+from core.tests.conftest import drive_definition
+
+from meet.celery_app import app as celery_app
+
+pytestmark = pytest.mark.django_db
+
+Status = models.RecordingDeliveryStatusChoices
+
+S3_URL = "https://s3.example.com/recordings/recording.mp4"
+POLICY_URL = "https://storage.example.com/upload?X-Amz-Signature=abc"
+FOLDER_ID = "0b3c0ae4-91f9-4c47-a9fa-5d7a0c3f8f01"
+FILE_ID = "8e5a7b1e-3a0c-4f63-b8a8-2f1f6f0c9d12"
+# Opaque tokens shorter than 43 characters are refused by the client
+EXCHANGED_TOKEN = "exchanged-token".ljust(43, "x")
+
+
+@pytest.fixture(autouse=True)
+def drive_settings(drive_delivery, settings):
+    """Deliver recordings to Drive."""
+    settings.RECORDING_DELIVERY_MAX_ATTEMPTS = 3
+
+
+@pytest.fixture
+def schedule_retry():
+    """Stands for Celery's retry, which the task gives the runner."""
+    return mock.Mock()
+
+
+@pytest.fixture(autouse=True)
+def mock_download_url():
+    """Sign object storage URLs without an object storage."""
+    with mock.patch(
+        "core.recording.delivery.backends.base.utils.generate_download_s3_url",
+        return_value=S3_URL,
+    ) as mocked:
+        yield mocked
+
+
+@pytest.fixture
+def delivery():
+    """A recording being delivered: its starter, a room administrator, a member."""
+    starter = factories.UserFactory(email="starter@example.com", language="fr-fr")
+    recording = factories.RecordingFactory(
+        mode="screen_recording",
+        status="notification_succeeded",
+        room__name="Weekly",
+        room__slug="weekly",
+    )
+    factories.UserRecordingAccessFactory(
+        recording=recording, user=starter, role=models.RoleChoices.OWNER
+    )
+    factories.UserRecordingAccessFactory(
+        recording=recording,
+        user__email="admin@example.com",
+        role=models.RoleChoices.OWNER,
+    )
+    factories.UserRecordingAccessFactory(
+        recording=recording,
+        user__email="member@example.com",
+        role=models.RoleChoices.MEMBER,
+    )
+    factories.TeamRecordingAccessFactory(
+        recording=recording, role=models.RoleChoices.OWNER
+    )
+
+    delivery = factories.RecordingDeliveryFactory(
+        recording=recording, user=starter, backend="drive", status=Status.IN_PROGRESS
+    )
+    delivery.set_credential({"token": EXCHANGED_TOKEN}, None)
+    delivery.save()
+    return delivery
+
+
+def mock_upload(folder_exists=False):
+    """Mock the object storage and Drive calls of a successful upload."""
+    responses.get(
+        S3_URL,
+        body=b"video",
+        headers={"Content-Length": "5"},
+        content_type="video/mp4",
+    )
+    responses.get(
+        f"{API}/items/",
+        json={
+            "count": 1 if folder_exists else 0,
+            "results": [
+                {
+                    "id": FOLDER_ID,
+                    "type": "folder",
+                    "title": "Recordings",
+                    "depth": 1,
+                }
+            ]
+            if folder_exists
+            else [],
+        },
+    )
+    if not folder_exists:
+        responses.post(
+            f"{API}/items/",
+            match=[
+                responses.matchers.json_params_matcher(
+                    {"type": "folder", "title": "Recordings"}
+                )
+            ],
+            json={"id": FOLDER_ID, "type": "folder", "depth": 1},
+        )
+    responses.post(
+        f"{API}/items/{FOLDER_ID}/children/",
+        json={"id": FILE_ID, "policy": POLICY_URL},
+    )
+    responses.put(POLICY_URL)
+    responses.post(f"{API}/items/{FILE_ID}/upload-ended/", json={"id": FILE_ID})
+
+
+def mock_share(status=200):
+    """Mock sharing the file in Drive."""
+    responses.post(
+        f"{API}/items/{FILE_ID}/batch-share/",
+        status=status,
+        json={"accesses_created": 1, "invitations_created": 0, "skipped": []},
+    )
+
+
+def calls_to(method, url):
+    """Return the calls made with this method to this URL, ignoring the query."""
+    return [
+        call
+        for call in responses.calls
+        if call.request.method == method and call.request.url.split("?")[0] == url
+    ]
+
+
+@pytest.mark.parametrize(
+    ("parameters", "error"),
+    [
+        ({"frontend_base_url": FRONTEND}, "api_base_url"),
+        ({"api_base_url": API}, "frontend_base_url"),
+        (
+            {"api_base_url": API, "frontend_base_url": FRONTEND, "folder_name": ""},
+            "folder_name",
+        ),
+    ],
+)
+def test_parameters_required(parameters, error):
+    """Drive's URLs and a folder name are required."""
+    with pytest.raises(DeliveryInvalidBackendError, match=error):
+        DriveBackend(**parameters)
+
+
+@responses.activate
+def test_deliver_success(delivery, audit_events):
+    """The recording is streamed to a new folder, then shared."""
+    mock_upload()
+    mock_share()
+
+    assert deliver_recording(str(delivery.pk)) is True
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert delivery.destination_id == FILE_ID
+    assert delivery.destination_url == f"{FRONTEND}/explorer/items/files/{FILE_ID}"
+    assert delivery.credential is None
+    assert delivery.credential_expires_at is None
+    assert delivery.error == ""
+
+    [create_file] = calls_to("POST", f"{API}/items/{FOLDER_ID}/children/")
+    body = json.loads(create_file.request.body)
+    assert body["size"] == 5
+    filename = body["filename"]
+    assert filename.startswith("weekly-") and filename.endswith(".mp4")
+    assert all(
+        call.request.headers.get("Authorization") == f"Bearer {EXCHANGED_TOKEN}"
+        for call in responses.calls
+        if call.request.url.startswith(API)
+    )
+    [upload] = calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert upload.request.headers["Content-Length"] == "5"
+
+    # Only the room administrator is shared with: not the starter, a member or a team
+    [share] = calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
+    assert json.loads(share.request.body) == {
+        "rows": [{"email": "admin@example.com", "role": "owner"}],
+    }
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "success"
+    assert event["lasuite"]["details"]["backend"] == "drive"
+    assert event["lasuite"]["details"]["destination_id"] == FILE_ID
+    assert EXCHANGED_TOKEN not in str(audit_events)
+
+
+@responses.activate
+def test_deliver_existing_folder(delivery):
+    """The user's recordings folder is reused."""
+    mock_upload(folder_exists=True)
+    mock_share()
+
+    assert deliver_recording(str(delivery.pk)) is True
+
+    assert not calls_to("POST", f"{API}/items/")
+
+
+@responses.activate
+def test_deliver_no_one_to_share_with(delivery):
+    """Without other owners, Drive is not asked to share."""
+    models.RecordingAccess.objects.filter(user__email="admin@example.com").delete()
+    mock_upload()
+
+    assert deliver_recording(str(delivery.pk)) is True
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert not calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
+
+
+@responses.activate
+def test_deliver_already_shared(delivery):
+    """If Drive skips emails for a valid reason, they count as shared."""
+    mock_upload()
+    responses.post(
+        f"{API}/items/{FILE_ID}/batch-share/",
+        json={
+            "accesses_created": 0,
+            "invitations_created": 0,
+            "skipped": [{"email": "admin@example.com", "reason": "already_shared"}],
+        },
+    )
+
+    assert deliver_recording(str(delivery.pk)) is True
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert delivery.error == ""
+
+
+@responses.activate
+def test_deliver_share_in_batches(delivery, settings, audit_events):
+    """Owners are shared with in batches Drive accepts, a failed one only fails
+    its emails."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": drive_definition(share_batch_size=2)
+    }
+    emails = ["owner-1@example.com", "owner-2@example.com"]
+    for email in emails:
+        factories.UserRecordingAccessFactory(
+            recording=delivery.recording,
+            user__email=email,
+            role=models.RoleChoices.OWNER,
+        )
+    mock_upload()
+    mock_share()
+    mock_share(status=403)
+
+    assert deliver_recording(str(delivery.pk)) is False
+
+    first, second = calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
+    assert [row["email"] for row in json.loads(first.request.body)["rows"]] == [
+        "admin@example.com",
+        "owner-1@example.com",
+    ]
+    assert [row["email"] for row in json.loads(second.request.body)["rows"]] == [
+        "owner-2@example.com",
+    ]
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.PARTIALLY_DELIVERED
+    assert delivery.error == "Could not deliver to: owner-2@example.com"
+    assert delivery.details == {"failures": ["owner-2@example.com"]}
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "success"
+    assert event["lasuite"]["details"]["failures"] == 1
+
+
+@responses.activate
+def test_deliver_share_failure(delivery):
+    """A file that could not be shared with everyone is partially delivered."""
+    mock_upload()
+    mock_share(status=403)
+
+    assert deliver_recording(str(delivery.pk)) is False
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.PARTIALLY_DELIVERED
+    assert delivery.destination_id == FILE_ID
+    assert delivery.error == "Could not deliver to: admin@example.com"
+    assert delivery.credential is None
+
+
+@responses.activate
+def test_deliver_temporary_failure_retries(delivery, schedule_retry):
+    """An upload failing temporarily is tried again later, the incomplete file
+    deleted."""
+    mock_upload()
+    responses.replace(responses.PUT, POLICY_URL, status=503)
+    responses.delete(f"{API}/items/{FILE_ID}/", status=204)
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_called_once_with(60)
+    assert len(calls_to("DELETE", f"{API}/items/{FILE_ID}/")) == 1
+    delivery.refresh_from_db()
+    assert delivery.status == Status.IN_PROGRESS
+    assert delivery.get_credential() == {"token": EXCHANGED_TOKEN}
+    assert "503" in delivery.error
+
+
+@responses.activate
+def test_deliver_temporary_failure_last_attempt(delivery, audit_events, schedule_retry):
+    """After the last attempt, the delivery fails."""
+    mock_upload()
+    responses.replace(responses.GET, S3_URL, status=503)
+
+    assert runner.deliver(str(delivery.pk), 3, schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert delivery.credential is None
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "failure"
+    assert event["event"]["reason"] == "internal_error"
+
+
+@responses.activate
+def test_deliver_temporary_failure_credential_expiring(delivery, schedule_retry):
+    """No attempt is queued that the credential would not live to see."""
+    delivery.credential_expires_at = timezone.now() + timedelta(seconds=30)
+    delivery.save()
+    mock_upload()
+    responses.replace(responses.GET, S3_URL, status=503)
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert delivery.credential is None
+
+
+@responses.activate
+def test_deliver_temporary_failure_called_directly(delivery):
+    """Called directly, as when Celery is off, the task does not try again."""
+    mock_upload()
+    responses.replace(responses.GET, S3_URL, status=503)
+
+    assert deliver_recording(str(delivery.pk)) is False
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+
+
+def test_deliver_recording_retries_with_celery():
+    """On a worker, the task counts attempts and retries with Celery."""
+    celery_task = celery_app.task(
+        bind=True, max_retries=None, name="test.deliver_recording"
+    )(deliver_recording.__wrapped__)
+
+    def deliver(_delivery_id, _attempt, schedule_retry):
+        schedule_retry(240)
+
+    with (
+        mock.patch.object(runner, "deliver", side_effect=deliver) as mock_deliver,
+        mock.patch.object(celery_task, "retry", side_effect=Retry) as mock_retry,
+    ):
+        celery_task.apply(args=("delivery-id",), retries=2)
+
+    mock_deliver.assert_called_once_with("delivery-id", 3, schedule_retry=mock.ANY)
+    mock_retry.assert_called_once_with(countdown=240)
+
+
+@responses.activate
+def test_deliver_recording_not_found(delivery, schedule_retry):
+    """A recording missing from the object storage is not tried again."""
+    mock_upload()
+    responses.replace(responses.GET, S3_URL, status=404)
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert "(404)" in delivery.error
+
+
+@responses.activate
+def test_deliver_empty_recording(delivery, audit_events, schedule_retry):
+    """An empty recording is not sent to Drive."""
+    mock_upload()
+    responses.replace(responses.GET, S3_URL, body=b"", headers={"Content-Length": "0"})
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    assert not calls_to("POST", f"{API}/items/{FOLDER_ID}/children/")
+    assert not calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert "empty" in delivery.error
+    assert delivery.credential is None
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "failure"
+
+
+@responses.activate
+def test_deliver_unexpected_error(delivery, audit_events, schedule_retry):
+    """An unexpected error fails the delivery at once and drops the credential."""
+    mock_upload()
+    responses.replace(
+        responses.POST,
+        f"{API}/items/{FOLDER_ID}/children/",
+        json={"policy": POLICY_URL},
+    )
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert delivery.credential is None
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "failure"
+
+
+@responses.activate
+def test_deliver_unexpected_error_after_upload(delivery, audit_events, schedule_retry):
+    """A recording already in Drive is partially delivered when sharing it crashes,
+    and not uploaded again."""
+    mock_upload()
+
+    with mock.patch.object(DriveBackend, "_share", side_effect=RuntimeError("boom")):
+        assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.PARTIALLY_DELIVERED
+    assert delivery.destination_id == FILE_ID
+    assert delivery.destination_url == f"{FRONTEND}/explorer/items/files/{FILE_ID}"
+    assert delivery.credential is None
+    assert delivery.error == "Could not share the recording: boom"
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "failure"
+    assert event["lasuite"]["details"]["destination_id"] == FILE_ID
+
+
+@responses.activate
+def test_deliver_refused(delivery, audit_events, schedule_retry):
+    """A refused token is not tried again, and audited as an authentication
+    failure."""
+    responses.get(f"{API}/items/", status=401)
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert "401" in delivery.error
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["event"]["reason"] == "authentication_failed"
+
+
+@responses.activate
+def test_deliver_expired_credential(delivery, audit_events):
+    """A credential known to be expired is not even tried."""
+    delivery.credential_expires_at = timezone.now() - timedelta(minutes=1)
+    delivery.save()
+
+    assert deliver_recording(str(delivery.pk)) is False
+
+    assert not responses.calls
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert "expired" in delivery.error
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["event"]["reason"] == "authentication_failed"
+
+
+@responses.activate
+def test_deliver_without_credential(delivery):
+    """Without a credential, nothing is tried."""
+    delivery.drop_credential()
+    delivery.save()
+
+    assert deliver_recording(str(delivery.pk)) is False
+
+    assert not responses.calls
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert "No credential" in delivery.error

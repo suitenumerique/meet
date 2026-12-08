@@ -6,13 +6,13 @@ submodules.
 """
 
 from core.tasks.connection_test import delete_connection_test_room
+from core.tasks.deliver_recording import deliver_recording
 from core.tasks.file import process_file_deletion
 from core.tasks.mail import send_email
-from core.tasks.push_recording import push_recording_to_drive
 
 __all__ = (
     "delete_connection_test_room",
+    "deliver_recording",
     "process_file_deletion",
-    "push_recording_to_drive",
     "send_email",
 )

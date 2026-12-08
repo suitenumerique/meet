@@ -17,7 +17,7 @@ from rest_framework.authentication import SessionAuthentication
 
 from core import audit, auditing
 from core.models import DuplicateEmailError, User
-from core.recording.delivery.credentials import store_in_session
+from core.recording.delivery import service as delivery_service
 from core.utils import normalize_email
 from core.validators import sub_validator
 
@@ -32,12 +32,14 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
     """
 
     def authenticate(self, request, **kwargs):
-        """Authenticate a user, and get required credentials to push to their Drive."""
+        """Authenticate a user, and get what delivering their recordings needs."""
 
         user = super().authenticate(request, **kwargs)
 
         if user is not None and user.is_active:
-            store_in_session(request, user, self._token_info.get("access_token"))
+            delivery_service.on_login(
+                request, user, self._token_info.get("access_token")
+            )
 
         return user
 

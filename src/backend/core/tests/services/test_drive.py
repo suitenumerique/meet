@@ -15,17 +15,10 @@ API = "https://drive.example.com/external_api/v1.0"
 ITEM_ID = "6f0b2b43-bf2b-4c4f-9a35-7f34f3c1d0a1"
 
 
-@pytest.fixture(autouse=True)
-def drive_settings(settings):
-    """Configure Drive's external API."""
-    settings.DRIVE_API_BASE_URL = API
-    settings.DRIVE_UPLOAD_STORAGE_NETLOC = None
-
-
 @pytest.fixture
 def drive():
     """Return a client calling Drive with a user token."""
-    with LasuiteDriveClient("user-token") as client:
+    with LasuiteDriveClient("user-token", base_url=API) as client:
         yield client
 
 
@@ -40,18 +33,16 @@ def folder(title, depth=1, **overrides):
     }
 
 
-def test_drive_client_requires_configuration(settings):
+def test_drive_client_requires_configuration():
     """Without Drive's API URL, there is nothing to call."""
-    settings.DRIVE_API_BASE_URL = None
-
-    with pytest.raises(DriveError, match="DRIVE_API_BASE_URL"):
-        LasuiteDriveClient("user-token")
+    with pytest.raises(DriveError, match="no base URL"):
+        LasuiteDriveClient("user-token", base_url=None)
 
 
 def test_drive_client_requires_token():
     """Drive is always called on behalf of a user."""
     with pytest.raises(DriveError, match="token"):
-        LasuiteDriveClient("")
+        LasuiteDriveClient("", base_url=API)
 
 
 @pytest.mark.parametrize("status_code", [401, 403, 429, 500])
@@ -85,22 +76,22 @@ def test_find_root_folder_exact_match(drive):
         f"{API}/items/",
         match=[
             responses.matchers.query_param_matcher(
-                {"type": "folder", "title": "Visio-Recordings", "is_creator_me": "true"}
+                {"type": "folder", "title": "Recordings", "is_creator_me": "true"}
             ),
             responses.matchers.header_matcher({"Authorization": "Bearer user-token"}),
         ],
         json={
             "count": 4,
             "results": [
-                folder("Old Visio-Recordings", id="1"),
-                folder("visio-recordings", id="2"),
-                folder("Visio-Recordings", depth=2, id="3"),
-                folder("Visio-Recordings", id="4"),
+                folder("Old Recordings", id="1"),
+                folder("Recordings", id="2"),
+                folder("Recordings", depth=2, id="3"),
+                folder("Recordings", id="4"),
             ],
         },
     )
 
-    assert drive.find_root_folder("Visio-Recordings")["id"] == "4"
+    assert drive.find_root_folder("Recordings")["id"] == "4"
 
 
 @responses.activate
@@ -108,7 +99,7 @@ def test_find_root_folder_missing(drive):
     """No matching folder gives None."""
     responses.get(f"{API}/items/", json={"count": 0, "results": []})
 
-    assert drive.find_root_folder("Visio-Recordings") is None
+    assert drive.find_root_folder("Recordings") is None
 
 
 @responses.activate
@@ -118,13 +109,13 @@ def test_create_folder(drive):
         f"{API}/items/",
         match=[
             responses.matchers.json_params_matcher(
-                {"type": "folder", "title": "Visio-Recordings"}
+                {"type": "folder", "title": "Recordings"}
             )
         ],
-        json=folder("Visio-Recordings"),
+        json=folder("Recordings"),
     )
 
-    assert drive.create_folder("Visio-Recordings")["id"] == ITEM_ID
+    assert drive.create_folder("Recordings")["id"] == ITEM_ID
 
 
 @responses.activate
@@ -172,7 +163,7 @@ def test_request_failure(drive, status_code):
     responses.post(f"{API}/items/", status=status_code)
 
     with pytest.raises(DriveError) as excinfo:
-        drive.create_folder("Visio-Recordings")
+        drive.create_folder("Recordings")
 
     assert excinfo.value.status_code == status_code
 
@@ -207,10 +198,12 @@ def test_upload_content(drive):
 
 
 @responses.activate
-def test_upload_content_storage_netloc_override(drive, settings):
+def test_upload_content_storage_netloc_override():
     """In development, the address connected to changes, not the signed Host."""
-    settings.DRIVE_UPLOAD_STORAGE_NETLOC = "drive-minio:9000"
     responses.put("https://drive-minio:9000/upload?X-Amz-Signature=abc")
+    drive = LasuiteDriveClient(
+        "user-token", base_url=API, upload_storage_netloc="drive-minio:9000"
+    )
 
     drive.upload_content(
         policy_url="https://localhost:9100/upload?X-Amz-Signature=abc",

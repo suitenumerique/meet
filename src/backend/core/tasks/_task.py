@@ -7,7 +7,19 @@ Celery task decorator that degrades to a synchronous call when Celery is off.
 # ruff: noqa: PLC0415
 # pylint: disable=import-outside-toplevel
 
+import functools
+from types import SimpleNamespace
+
 from django.conf import settings
+
+
+class _DirectCall:  # pylint: disable=too-few-public-methods
+    """What a bound task gets as `self` when Celery is off: a direct call.
+
+    Only `request` is offered, as Celery fills it for a task called directly.
+    """
+
+    request = SimpleNamespace(called_directly=True, retries=0)
 
 
 def task(*d_args, **d_kwargs):
@@ -23,6 +35,15 @@ def task(*d_args, **d_kwargs):
     """
 
     def _fallback_wrap(func):
+        if d_kwargs.get("bind"):
+            unbound = func
+
+            @functools.wraps(unbound)
+            def bound(*args, **kwargs):
+                return unbound(_DirectCall(), *args, **kwargs)
+
+            func = bound
+
         def delay(*args, **kwargs):
             return func(*args, **kwargs)
 

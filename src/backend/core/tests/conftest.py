@@ -13,6 +13,34 @@ USER = "user"
 TEAM = "team"
 VIA = [USER, TEAM]
 
+DRIVE_API = "https://drive.example.com/external_api/v1.0"
+DRIVE_FRONTEND = "https://drive.example.com"
+DRIVE_SCOPE = "drive:item:create drive:item:upload-ended"
+MENSHEN_SERVER_URL = "https://menshen.example.com"
+
+
+def drive_definition(**parameters):
+    """Return the declaration of the "drive" alias, as the settings build it."""
+    return {
+        "BACKEND": "core.recording.delivery.backends.drive.DriveBackend",
+        "PARAMETERS": {
+            "api_base_url": DRIVE_API,
+            "frontend_base_url": DRIVE_FRONTEND,
+            "folder_name": "Recordings",
+            "share_batch_size": 100,
+            "upload_storage_netloc": None,
+            **parameters,
+        },
+        "AUTHENTICATION": {
+            "BACKEND": (
+                "core.recording.delivery.authentication.token_exchange."
+                "TokenExchangeAuthentication"
+            ),
+            "PARAMETERS": {"audience": "drive", "scope": DRIVE_SCOPE},
+        },
+        "FALLBACK": "email",
+    }
+
 
 @pytest.fixture
 def mock_user_get_teams():
@@ -28,6 +56,22 @@ def encryption_key(settings):
     get_cipher_suite.cache_clear()
     yield settings.OIDC_STORE_REFRESH_TOKEN_KEY
     get_cipher_suite.cache_clear()
+
+
+@pytest.fixture
+def menshen_settings(settings):
+    """Configure Meet as a client of Menshen."""
+    settings.MENSHEN_SERVER_URL = MENSHEN_SERVER_URL
+    settings.MENSHEN_CLIENT_ID = "meet"
+    settings.MENSHEN_CLIENT_SECRET = "meet-secret"
+
+
+@pytest.fixture
+def drive_delivery(settings, encryption_key, menshen_settings):  # pylint: disable=redefined-outer-name,unused-argument
+    """Deliver recordings to Drive, with a token exchanged with Menshen."""
+    settings.RECORDING_DELIVERY_BACKENDS = {"drive": drive_definition()}
+    settings.RECORDING_DELIVERY_DEFAULT_BACKEND = "drive"
+    return settings.RECORDING_DELIVERY_BACKENDS["drive"]
 
 
 @pytest.fixture

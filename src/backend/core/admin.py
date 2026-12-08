@@ -372,13 +372,14 @@ class RecordingDeliveryInline(admin.StackedInline):
     extra = 0
     can_delete = False
     fields = (
-        "method",
+        "backend",
         "status",
         "user",
-        "token_type",
-        "token_expires_at",
-        "drive_item_id",
+        "credential_expires_at",
+        "destination_id",
+        "destination_url",
         "error",
+        "details",
         "created_at",
         "updated_at",
     )
@@ -404,7 +405,9 @@ def resend_notification(modeladmin, request, queryset):  # pylint: disable=unuse
             continue
 
         try:
-            success = notification_service.notify_external_services(recording)
+            success = notification_service.notify_external_services(
+                recording, redeliver=True
+            )
 
             if success:
                 processed += 1

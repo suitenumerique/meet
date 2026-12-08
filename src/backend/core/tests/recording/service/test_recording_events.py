@@ -101,10 +101,10 @@ def test_handle_failed_success(mock_notify, mode, notification_type, service):
 def test_handle_failure_abandons_delivery(  # pylint: disable=unused-argument
     mock_notify, handler, error, service, encryption_key
 ):
-    """A recording that will never be saved drops its delivery's token."""
+    """A recording that will never be saved drops its delivery's credential."""
 
     delivery = RecordingDeliveryFactory(recording__status="active")
-    delivery.set_token("exchanged-token", None)
+    delivery.set_credential({"token": "exchanged-token"}, None)
     delivery.save()
 
     getattr(service, handler)(delivery.recording)
@@ -112,7 +112,7 @@ def test_handle_failure_abandons_delivery(  # pylint: disable=unused-argument
     delivery.refresh_from_db()
     assert delivery.status == "failed"
     assert delivery.error == error
-    assert delivery.token is None
+    assert delivery.credential is None
 
 
 @pytest.mark.parametrize(

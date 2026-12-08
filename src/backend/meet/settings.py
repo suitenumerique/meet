@@ -707,8 +707,8 @@ class Base(Configuration):
         default=False, environ_name="OIDC_STORE_REFRESH_TOKEN", environ_prefix=None
     )
     # Fernet key used to encrypt tokens at rest: the refresh token django-lasuite
-    # stores in the session, and the token to call Drive with, stored in the session
-    # and on a recording. Generate one with `Fernet.generate_key()`.
+    # stores in the session, and the credentials recording deliveries keep in the
+    # session and on the delivery. Generate one with `Fernet.generate_key()`.
     OIDC_STORE_REFRESH_TOKEN_KEY = SecretFileValue(
         None, environ_name="OIDC_STORE_REFRESH_TOKEN_KEY", environ_prefix=None
     )
@@ -930,84 +930,114 @@ class Base(Configuration):
         None, environ_name="RECORDING_MAX_DURATION", environ_prefix=None
     )
 
-    # Where a finished video recording is made available (audio-only transcripts
-    # are not concerned):
-    # - "s3_email": it stays in the object storage, and everyone with access to it
-    #   is emailed a download link.
-    # - "drive": it is also pushed to the Drive of the user who started it, in
-    #   RECORDING_DRIVE_FOLDER_NAME, and shared with the room's owners and
-    #   administrators. Only the starter is emailed, with a link to the file.
-    #   The object storage copy is kept until it expires. Nobody is emailed when
-    #   the push fails. Without a token to call Drive with when the recording
-    #   starts, see RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED.
-    RECORDING_STORAGE_METHOD = values.Value(
-        "s3_email", environ_name="RECORDING_STORAGE_METHOD", environ_prefix=None
+    # How a finished video recording is made available to its users (audio-only
+    # transcripts are not concerned): the alias of a backend of
+    # RECORDING_DELIVERY_BACKENDS.
+    # - "email": it stays in the object storage, and everyone with access to it is
+    #   emailed a download link.
+    # - "drive": it is also copied to the Drive of the user who started it, into
+    #   RECORDING_DELIVERY_DRIVE_FOLDER_NAME, and shared with the room's owners and
+    #   administrators, whom Drive emails. The object storage copy is kept until it
+    #   expires. Without a token to call Drive with when the recording starts, it
+    #   is delivered by RECORDING_DELIVERY_DRIVE_FALLBACK.
+    RECORDING_DELIVERY_DEFAULT_BACKEND = values.Value(
+        "email", environ_name="RECORDING_DELIVERY_DEFAULT_BACKEND", environ_prefix=None
     )
-    # How Meet calls Drive on behalf of the user who started the recording:
-    # - "token_exchange": their access token is exchanged with Menshen, when they log
-    #   in, for a token targeting Drive (RECORDING_DRIVE_AUDIENCE). Its lifetime, set
-    #   by Menshen's exchange rule, must outlast the session (SESSION_COOKIE_AGE),
-    #   plus the recording and its push.
-    # It requires OIDC_STORE_REFRESH_TOKEN_KEY to encrypt the token, kept in the
-    # session, then on the recording while it runs.
-    RECORDING_DRIVE_AUTH_METHOD = values.Value(
-        "token_exchange",
-        environ_name="RECORDING_DRIVE_AUTH_METHOD",
-        environ_prefix=None,
+    # The backends a recording can be delivered with, by alias, as Django's STORAGES:
+    # BACKEND, its PARAMETERS, the AUTHENTICATION it gets a credential with, and the
+    # alias to FALLBACK to without one. "email" is always declared. The default
+    # alias and its fallbacks are built at startup, which fails if they cannot be.
+    RECORDING_DELIVERY_BACKENDS = {
+        "drive": {
+            "BACKEND": "core.recording.delivery.backends.drive.DriveBackend",
+            "PARAMETERS": {
+                # Base URL of Drive's external API
+                "api_base_url": values.Value(
+                    None,
+                    environ_name="RECORDING_DELIVERY_DRIVE_API_BASE_URL",
+                    environ_prefix=None,
+                ),
+                # Base URL of Drive's interface, to link to the file, e.g.
+                # https://fichiers.numerique.gouv.fr
+                "frontend_base_url": values.Value(
+                    None,
+                    environ_name="RECORDING_DELIVERY_DRIVE_FRONTEND_BASE_URL",
+                    environ_prefix=None,
+                ),
+                # Folder, at the root of the user's Drive, created when missing
+                "folder_name": values.Value(
+                    "Recordings",
+                    environ_name="RECORDING_DELIVERY_DRIVE_FOLDER_NAME",
+                    environ_prefix=None,
+                ),
+                # Most emails shared with in one call to Drive's batch share, which
+                # refuses larger batches: keep it within Drive's BATCH_SHARE_MAX_ROWS.
+                "share_batch_size": StrictlyPositiveIntegerValue(
+                    100,
+                    environ_name="RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE",
+                    environ_prefix=None,
+                ),
+                # Development only: host:port to reach Drive's object storage at,
+                # when the domain Drive signs its upload URLs with is only
+                # resolvable from a browser.
+                "upload_storage_netloc": values.Value(
+                    None,
+                    environ_name="RECORDING_DELIVERY_DRIVE_UPLOAD_STORAGE_NETLOC",
+                    environ_prefix=None,
+                ),
+            },
+            # The user's access token is exchanged with Menshen, when they log in,
+            # for a token targeting Drive. Its lifetime, set by Menshen's exchange
+            # rule, must outlast the session (SESSION_COOKIE_AGE), plus the
+            # recording and its delivery. Requires the MENSHEN_* settings, and
+            # OIDC_STORE_REFRESH_TOKEN_KEY to encrypt the token, kept in the
+            # session, then on the delivery while the recording runs.
+            "AUTHENTICATION": {
+                "BACKEND": (
+                    "core.recording.delivery.authentication.token_exchange."
+                    "TokenExchangeAuthentication"
+                ),
+                "PARAMETERS": {
+                    # Audience Drive is registered under in Menshen
+                    "audience": values.Value(
+                        None,
+                        environ_name="RECORDING_DELIVERY_DRIVE_AUDIENCE",
+                        environ_prefix=None,
+                    ),
+                    # Space-separated scopes asked for. Menshen refuses the
+                    # exchange if its rule does not grant them all, or none.
+                    "scope": values.Value(
+                        None,
+                        environ_name="RECORDING_DELIVERY_DRIVE_SCOPE",
+                        environ_prefix=None,
+                    ),
+                },
+            },
+            # Without a token when the recording starts, e.g. the user logged in
+            # while Menshen was unavailable: deliver by this alias, or, empty, not
+            # at all.
+            "FALLBACK": values.Value(
+                "email",
+                environ_name="RECORDING_DELIVERY_DRIVE_FALLBACK",
+                environ_prefix=None,
+            ),
+        },
+        # Backends of your own, as JSON, adding or replacing aliases. Plain JSON:
+        # name the variable holding a secret in PARAMETERS, never the secret, see
+        # `core.recording.delivery.backends.base.read_secret`.
+        **values.DictValue(
+            {}, environ_name="RECORDING_DELIVERY_EXTRA_BACKENDS", environ_prefix=None
+        ),
+    }
+    # Attempts at a delivery that fails temporarily, before giving up.
+    RECORDING_DELIVERY_MAX_ATTEMPTS = values.PositiveIntegerValue(
+        3, environ_name="RECORDING_DELIVERY_MAX_ATTEMPTS", environ_prefix=None
     )
-    # Deliver a recording by email, as "s3_email" does, when there is no token to call
-    # Drive with as it starts, e.g. the user logged in while Menshen was unavailable,
-    # or before recordings were pushed to Drive. Otherwise it is not delivered at all.
-    RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED = values.BooleanValue(
-        True,
-        environ_name="RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED",
-        environ_prefix=None,
-    )
-    # Folder, at the root of the user's Drive, recordings are pushed to. It is
-    # created when missing.
-    RECORDING_DRIVE_FOLDER_NAME = values.Value(
-        "Visio-Recordings",
-        environ_name="RECORDING_DRIVE_FOLDER_NAME",
-        environ_prefix=None,
-    )
-    # Audience Drive is registered under in Menshen, for "token_exchange".
-    RECORDING_DRIVE_AUDIENCE = values.Value(
-        None, environ_name="RECORDING_DRIVE_AUDIENCE", environ_prefix=None
-    )
-    # Space-separated scopes asked for in the token exchange, for "token_exchange".
-    # Menshen refuses the exchange if its rule does not grant them all. Asked for
-    # none, it falls back to those of the user's access token, not to the rule's.
-    RECORDING_DRIVE_SCOPE = values.Value(
-        None, environ_name="RECORDING_DRIVE_SCOPE", environ_prefix=None
-    )
-    # Attempts at pushing a recording to Drive, before giving up.
-    RECORDING_DRIVE_PUSH_MAX_ATTEMPTS = values.PositiveIntegerValue(
-        3, environ_name="RECORDING_DRIVE_PUSH_MAX_ATTEMPTS", environ_prefix=None
-    )
-    # Lifetime of the signed URL the worker downloads the recording from.
-    RECORDING_DRIVE_SIGNED_URL_EXPIRY_SECONDS = values.PositiveIntegerValue(
+    # Lifetime of the signed URL a backend downloads the recording from.
+    RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS = values.PositiveIntegerValue(
         60 * 60,
-        environ_name="RECORDING_DRIVE_SIGNED_URL_EXPIRY_SECONDS",
+        environ_name="RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS",
         environ_prefix=None,
-    )
-    # Base URL of Drive's external API
-    DRIVE_API_BASE_URL = values.Value(
-        None, environ_name="DRIVE_API_BASE_URL", environ_prefix=None
-    )
-    # Base URL of Drive's interface, to link to the pushed file, e.g.
-    # https://fichiers.numerique.gouv.fr
-    DRIVE_FRONTEND_BASE_URL = values.Value(
-        None, environ_name="DRIVE_FRONTEND_BASE_URL", environ_prefix=None
-    )
-    # Development only: host:port to reach Drive's object storage at, when the
-    # domain Drive signs its upload URLs with is only resolvable from a browser.
-    DRIVE_UPLOAD_STORAGE_NETLOC = values.Value(
-        None, environ_name="DRIVE_UPLOAD_STORAGE_NETLOC", environ_prefix=None
-    )
-    # Most emails shared with in one call to Drive's batch share, which refuses
-    # larger batches: keep it in sync with Drive's own BATCH_SHARE_MAX_ROWS.
-    LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS = StrictlyPositiveIntegerValue(
-        100, environ_name="LASUITE_DRIVE_BATCH_SHARE_MAX_ROWS", environ_prefix=None
     )
 
     # Recording encoding options for LiveKit Egress (video composite egress only).
@@ -1691,49 +1721,6 @@ class Base(Configuration):
             )
 
     @classmethod
-    def _check_recording_storage(cls):
-        """Ensure the recording storage method has what it needs.
-
-        The values mirror RecordingDeliveryMethodChoices and DriveTokenTypeChoices,
-        models cannot be imported from the settings.
-        """
-        methods = {"s3_email", "drive"}
-        if cls.RECORDING_STORAGE_METHOD not in methods:
-            raise ImproperlyConfigured(
-                f"RECORDING_STORAGE_METHOD must be one of {sorted(methods)}, "
-                f"got {cls.RECORDING_STORAGE_METHOD!r}."
-            )
-
-        if cls.RECORDING_STORAGE_METHOD != "drive":
-            return
-
-        auth_methods = {"token_exchange"}
-        if cls.RECORDING_DRIVE_AUTH_METHOD not in auth_methods:
-            raise ImproperlyConfigured(
-                f"RECORDING_DRIVE_AUTH_METHOD must be one of {sorted(auth_methods)}, "
-                f"got {cls.RECORDING_DRIVE_AUTH_METHOD!r}."
-            )
-
-        required = [
-            "DRIVE_API_BASE_URL",
-            "DRIVE_FRONTEND_BASE_URL",
-            "OIDC_STORE_REFRESH_TOKEN_KEY",
-        ]
-        if cls.RECORDING_DRIVE_AUTH_METHOD == "token_exchange":
-            required += [
-                "MENSHEN_SERVER_URL",
-                "MENSHEN_CLIENT_ID",
-                "MENSHEN_CLIENT_SECRET",
-                "RECORDING_DRIVE_AUDIENCE",
-                "RECORDING_DRIVE_SCOPE",
-            ]
-        missing = [name for name in required if not getattr(cls, name)]
-        if missing:
-            raise ImproperlyConfigured(
-                f"RECORDING_STORAGE_METHOD=drive requires {', '.join(missing)}."
-            )
-
-    @classmethod
     def _configure_database_pool(cls):
         """Inject the psycopg pool options into the default database when enabled."""
         if not cls.DB_PSYCOPG_POOL_ENABLED:
@@ -1791,7 +1778,6 @@ class Base(Configuration):
             )
 
         cls._check_recording_encoding_maps()
-        cls._check_recording_storage()
         cls._check_audit_log_data_stream_namespace()
         cls._configure_database_pool()
 

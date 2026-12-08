@@ -1,5 +1,10 @@
 """Choose how a recording is delivered when it starts, carry it out when it ends.
 
+With `runner`, the only code that writes a delivery: the fallback, and the
+claiming of a delivery live here, whatever the backend. A backend is chosen by
+alias in two places only: `prepare()`, from the instance default, then
+`delivery_backends.get()`, from the delivery.
+
 Only video recordings are concerned: an audio-only transcript ends up in Docs,
 through the summary service. A video recording without a delivery, started
 before deliveries existed, is delivered by email.
@@ -12,111 +17,169 @@ from django.utils import timezone
 
 from celery.exceptions import OperationalError as CeleryOperationalError
 
-from core import audit, auditing, models
-from core.recording.delivery.credentials import CredentialError, get_from_session
-from core.tasks.push_recording import push_recording_to_drive
+from core import models
+from core.recording.delivery import runner
+from core.recording.delivery.exceptions import (
+    DeliveryAuthenticationError,
+    DeliveryError,
+    DeliveryInvalidBackendError,
+)
+from core.recording.delivery.handler import EMAIL_ALIAS, delivery_backends
+from core.tasks.deliver_recording import deliver_recording
 
 logger = logging.getLogger(__name__)
 
-Method = models.RecordingDeliveryMethodChoices
 Status = models.RecordingDeliveryStatusChoices
+
+# Statuses a delivery may be sent again from.
+OVER = (Status.DELIVERED, Status.PARTIALLY_DELIVERED, Status.FAILED)
+
+
+def get_session_key(alias: str) -> str:
+    """Where the authentication of an alias keeps what it needs in the session."""
+    return f"recording_delivery:{alias}"
+
+
+def is_delivered(recording: models.Recording) -> bool:
+    """Tell whether a recording is made available through a delivery."""
+    return recording.mode == models.RecordingModeChoices.SCREEN_RECORDING
+
+
+def on_login(request, user, access_token: str | None) -> None:
+    """Let the authentications a user may need act on their fresh access token.
+
+    Only those of the default alias and its fallbacks: at most one Menshen
+    exchange per login with the shipped backends. Never raises: the user logs in
+    even if their recordings cannot be delivered.
+    """
+
+    try:
+        entries = list(
+            delivery_backends.chain(settings.RECORDING_DELIVERY_DEFAULT_BACKEND)
+        )
+    except DeliveryInvalidBackendError:
+        logger.exception("Recording delivery is misconfigured")
+        return
+
+    for entry in entries:
+        try:
+            entry.authentication.on_login(
+                request, user, access_token, session_key=get_session_key(entry.alias)
+            )
+        except DeliveryError as exc:
+            logger.warning(
+                "No credential for %s at the login of user %s: %s",
+                entry.alias,
+                user.pk,
+                exc,
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception(
+                "Error getting a credential for %s at the login of user %s",
+                entry.alias,
+                user.pk,
+            )
 
 
 def prepare(request, recording: models.Recording) -> models.RecordingDelivery | None:
     """Pick how a recording that starts will be delivered, and get what it needs.
 
-    Pushing to Drive needs a token to call it on behalf of the user, copied from
-    their session. Without one, the recording still starts: it will be delivered
-    by email if RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED, or not at all.
+    The backend is the instance default. Without the credential its
+    authentication needs, the recording still starts: it will be delivered by
+    its FALLBACK, or not at all.
     """
 
-    if recording.mode != models.RecordingModeChoices.SCREEN_RECORDING:
+    if not is_delivered(recording):
         return None
 
-    delivery = models.RecordingDelivery(
-        recording=recording,
-        user=request.user,
-        method=settings.RECORDING_STORAGE_METHOD,
-    )
+    delivery = models.RecordingDelivery(recording=recording, user=request.user)
 
-    if delivery.method == Method.DRIVE:
-        token_type = settings.RECORDING_DRIVE_AUTH_METHOD
+    for entry in delivery_backends.chain(settings.RECORDING_DELIVERY_DEFAULT_BACKEND):
+        delivery.backend = entry.alias
         try:
-            credential = get_from_session(request)
-        except CredentialError as exc:
+            credential = entry.authentication.capture(
+                request, session_key=get_session_key(entry.alias)
+            )
+        except DeliveryAuthenticationError as exc:
             logger.warning(
-                "Error getting Drive credentials for recording %s: %s",
+                "No credential to deliver recording %s with %s: %s",
                 recording.id,
+                entry.alias,
                 exc,
             )
             delivery.error = str(exc)
-            if settings.RECORDING_DRIVE_EMAIL_FALLBACK_ENABLED:
-                delivery.method = Method.S3_EMAIL
-            else:
-                delivery.token_type = token_type
-                delivery.status = Status.FAILED
-            audit.log(
-                auditing.RECORDING_DRIVE_PUSH,
-                target=recording,
-                target_service="drive",
-                outcome=audit.Outcome.FAILURE,
-                reason=audit.Reason.AUTHENTICATION_FAILED,
-                error=str(exc),
-                token_type=token_type,
-                delivery_method=delivery.method,
+            runner.audit_delivery(
+                delivery, error=exc, system=False, fallback=entry.fallback
             )
-        else:
-            delivery.token_type = token_type
-            delivery.set_token(credential.value, credential.expires_at)
+            continue
+
+        if credential is not None:
+            delivery.set_credential(credential.data, credential.expires_at)
+        break
+    else:
+        # No fallback left: the last alias tried stays, already failed.
+        delivery.status = Status.FAILED
 
     delivery.save()
     return delivery
 
 
-def get_method(recording: models.Recording) -> str:
-    """Return how a finished video recording is delivered."""
+def get_or_create_delivery(recording: models.Recording) -> models.RecordingDelivery:
+    """Return the delivery of a video recording, by email if it has none."""
 
-    try:
-        return recording.delivery.method
-    except models.RecordingDelivery.DoesNotExist:
-        return Method.S3_EMAIL
+    delivery, _created = models.RecordingDelivery.objects.get_or_create(
+        recording=recording, defaults={"backend": EMAIL_ALIAS}
+    )
+    return delivery
 
 
-def dispatch_to_drive(recording: models.Recording) -> bool:
-    """Hand the push of a finished recording over to a worker.
+def dispatch(recording: models.Recording) -> bool:
+    """Deliver a finished video recording, by the backend chosen when it started.
 
-    Returns whether the recording is in Drive or on its way there.
+    Inline backends deliver in the request, others in a worker.
+
+    Returns whether the recording is delivered, or on its way.
     """
 
-    delivery = recording.delivery
+    delivery = get_or_create_delivery(recording)
 
     if delivery.status == Status.FAILED:
         logger.warning(
-            "Recording %s cannot be pushed to Drive: %s", recording.id, delivery.error
+            "Recording %s cannot be delivered: %s", recording.id, delivery.error
         )
         return False
 
-    # Only a PENDING delivery is pushed, so it can never be pushed
-    # twice, e.g. if an administrator resends the notifications of a recording.
+    # Only a PENDING delivery is delivered, so it can never be delivered twice,
+    # e.g. if the webhook ending the recording is received twice.
     claimed = models.RecordingDelivery.objects.filter(
         pk=delivery.pk, status=Status.PENDING
-    ).update(status=Status.PUSHING, updated_at=timezone.now())
+    ).update(status=Status.IN_PROGRESS, updated_at=timezone.now())
 
     if not claimed:
         logger.info(
-            "Recording %s is already %s, not pushing it to Drive again",
+            "Recording %s is already %s, not delivering it again",
             recording.id,
             delivery.status,
         )
         return True
 
     try:
-        push_recording_to_drive.delay(str(recording.id))
+        entry = delivery_backends.get(delivery.backend)
+    except DeliveryInvalidBackendError as exc:
+        delivery.refresh_from_db()
+        runner.fail(delivery, exc)
+        return False
+
+    if entry.backend.inline:
+        return runner.deliver(str(delivery.pk))
+
+    try:
+        deliver_recording.delay(str(delivery.pk))
     except CeleryOperationalError:
         logger.exception(
-            "Could not schedule the Drive push of recording %s", recording.id
+            "Could not schedule the delivery of recording %s", recording.id
         )
-        # Keep the token: resending the notification tries again
+        # Keep the credential: sending the notification again tries again
         models.RecordingDelivery.objects.filter(pk=delivery.pk).update(
             status=Status.PENDING, updated_at=timezone.now()
         )
@@ -125,8 +188,45 @@ def dispatch_to_drive(recording: models.Recording) -> bool:
     return True
 
 
+def redeliver(recording: models.Recording) -> bool:
+    """Deliver a finished video recording again, e.g. from the admin.
+
+    A delivery that is over is sent again when its backend needs no credential,
+    or it still has one. Once a Drive delivery is over, its token is dropped:
+    sending it again would upload the file twice anyway.
+    """
+
+    try:
+        delivery = recording.delivery
+    except models.RecordingDelivery.DoesNotExist:
+        return dispatch(recording)
+
+    if delivery.status in OVER:
+        try:
+            entry = delivery_backends.get(delivery.backend)
+        except DeliveryInvalidBackendError as exc:
+            logger.warning(
+                "Recording %s cannot be delivered again: %s", recording.id, exc
+            )
+            return False
+
+        if entry.authentication.requires_credential and not delivery.credential:
+            logger.warning(
+                "Recording %s cannot be delivered again with %s: no credential left",
+                recording.id,
+                delivery.backend,
+            )
+            return False
+
+        delivery.status = Status.PENDING
+        delivery.error = ""
+        delivery.save()
+
+    return dispatch(recording)
+
+
 def abandon(recording: models.Recording, reason: str) -> None:
-    """Update delivery status and drop the token."""
+    """Give up a delivery that has not started: the recording will never be saved."""
 
     try:
         delivery = recording.delivery
@@ -136,7 +236,7 @@ def abandon(recording: models.Recording, reason: str) -> None:
     if delivery.status != Status.PENDING:
         return
 
-    delivery.drop_token()
+    delivery.drop_credential()
     delivery.status = Status.FAILED
     delivery.error = reason
     delivery.save()

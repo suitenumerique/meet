@@ -1,4 +1,4 @@
-"""Tests for getting a token to call Drive with when a user logs in."""
+"""Tests for getting a token to deliver recordings to Drive with when a user logs in."""
 
 # pylint: disable=redefined-outer-name,unused-argument
 
@@ -8,23 +8,21 @@ import pytest
 
 from core.authentication.backends import OIDCAuthenticationBackend
 from core.factories import UserFactory
-from core.recording.delivery.credentials import (
-    SESSION_KEY,
-    Credential,
-    CredentialError,
-    TokenExchangeProvider,
+from core.recording.delivery.authentication.base import Credential
+from core.recording.delivery.authentication.token_exchange import (
+    TokenExchangeAuthentication,
 )
+from core.recording.delivery.exceptions import DeliveryAuthenticationError
 
 pytestmark = pytest.mark.django_db
 
 CALLBACK_URL = "/api/v1.0/callback/"
+SESSION_KEY = "recording_delivery:drive"
 
 
 @pytest.fixture(autouse=True)
-def drive_settings(settings, encryption_key):
-    """Push recordings to Drive with a token exchanged with Menshen."""
-    settings.RECORDING_STORAGE_METHOD = "drive"
-    settings.RECORDING_DRIVE_AUTH_METHOD = "token_exchange"
+def drive_settings(settings, drive_delivery):
+    """Deliver recordings to Drive with a token exchanged with Menshen."""
     settings.OIDC_OP_TOKEN_ENDPOINT = "https://oidc.example.com/token"
     settings.OIDC_OP_USER_ENDPOINT = "https://oidc.example.com/userinfo"
     settings.LOGIN_REDIRECT_URL = "/"
@@ -35,7 +33,9 @@ def drive_settings(settings, encryption_key):
 def obtain():
     """Mock exchanging the user's access token with Menshen."""
     with mock.patch.object(
-        TokenExchangeProvider, "obtain", return_value=Credential("exchanged-token")
+        TokenExchangeAuthentication,
+        "exchange",
+        return_value=Credential({"token": "exchanged-token"}),
     ) as mocked:
         yield mocked
 
@@ -91,7 +91,9 @@ def test_login_again_renews_drive_token(client, obtain):
     assert client.session[SESSION_KEY]["token"] != first_token
 
 
-@pytest.mark.parametrize("error", [CredentialError("refused"), RuntimeError("boom")])
+@pytest.mark.parametrize(
+    "error", [DeliveryAuthenticationError("refused"), RuntimeError("boom")]
+)
 def test_login_without_drive_token(client, obtain, error):
     """A user logs in even if Menshen gives no token."""
     obtain.side_effect = error
@@ -104,9 +106,9 @@ def test_login_without_drive_token(client, obtain, error):
     assert SESSION_KEY not in client.session
 
 
-def test_login_not_pushing_to_drive(client, obtain, settings):
-    """Nothing is exchanged when recordings are not pushed to Drive."""
-    settings.RECORDING_STORAGE_METHOD = "s3_email"
+def test_login_not_delivering_to_drive(client, obtain, settings):
+    """Nothing is exchanged when recordings are not delivered to Drive."""
+    settings.RECORDING_DELIVERY_DEFAULT_BACKEND = "email"
     user = UserFactory()
 
     log_in(client, user)
