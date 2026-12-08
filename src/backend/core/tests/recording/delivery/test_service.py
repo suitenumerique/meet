@@ -238,7 +238,7 @@ def test_on_login_never_raises(drive_delivery, error):
 
 def test_dispatch_without_delivery_emails():
     """A recording started before deliveries existed is delivered by email."""
-    recording = factories.RecordingFactory(mode="screen_recording")
+    recording = factories.RecordingFactory(mode="screen_recording", status="stopped")
     factories.UserRecordingAccessFactory(recording=recording)
 
     with mock.patch(
@@ -353,6 +353,66 @@ def test_dispatch_undeclared_backend(test_backends, audit_events):
     assert "'gone'" in delivery.error
 
 
+NO_FILE = ["initiated", "failed_to_start", "aborted", "failed", "failed_to_stop"]
+
+
+@pytest.mark.parametrize("recording_status", NO_FILE)
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_recording_without_file(mock_task, test_backends, recording_status):
+    """The recording decides: one without a file is not delivered."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="queued", recording__status=recording_status
+    )
+
+    assert service.dispatch(delivery.recording) is False
+
+    mock_task.delay.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.PENDING
+
+
+@pytest.mark.parametrize("recording_status", NO_FILE)
+def test_dispatch_recording_without_file_nor_delivery(recording_status):
+    """A recording without a file gets no email delivery either."""
+    recording = factories.RecordingFactory(
+        mode="screen_recording", status=recording_status
+    )
+
+    assert service.dispatch(recording) is False
+
+    assert not models.RecordingDelivery.objects.exists()
+
+
+@pytest.mark.parametrize(
+    ("current", "expected"), [(Status.IN_PROGRESS, True), (Status.FAILED, False)]
+)
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_claimed_meanwhile(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    mock_task, test_backends, current, expected, caplog
+):
+    """A delivery read as pending, but claimed or abandoned meanwhile, is not
+    delivered, and its current status is the one logged."""
+    delivery = factories.RecordingDeliveryFactory(backend="queued")
+    stale = models.RecordingDelivery.objects.get(pk=delivery.pk)
+    models.RecordingDelivery.objects.filter(pk=delivery.pk).update(
+        status=current, error="abandoned" if current == Status.FAILED else ""
+    )
+
+    with (
+        mock.patch.object(service, "get_or_create_delivery", return_value=stale),
+        caplog.at_level("INFO", logger="core.recording.delivery.service"),
+    ):
+        assert service.dispatch(delivery.recording) is expected
+
+    mock_task.delay.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == current
+    if current == Status.FAILED:
+        assert "cannot be delivered: abandoned" in caplog.text
+    else:
+        assert "already in_progress" in caplog.text
+
+
 # deliver
 
 
@@ -443,7 +503,10 @@ def test_deliver_retry_cannot_be_queued(test_backends):
 def test_redeliver_without_credential_needed(test_backends, status):
     """A delivery needing no credential can always be sent again."""
     delivery = factories.RecordingDeliveryFactory(
-        backend="inline", status=status, error="previous"
+        backend="inline",
+        status=status,
+        error="previous",
+        recording__status="notification_succeeded",
     )
 
     assert service.redeliver(delivery.recording) is True
@@ -495,7 +558,7 @@ def test_redeliver_in_progress(mock_task, test_backends):
 
 def test_redeliver_without_delivery():
     """A recording started before deliveries existed is delivered by email."""
-    recording = factories.RecordingFactory(mode="screen_recording")
+    recording = factories.RecordingFactory(mode="screen_recording", status="stopped")
     factories.UserRecordingAccessFactory(recording=recording)
 
     with mock.patch("core.recording.delivery.backends.email.send_email.delay"):
@@ -503,6 +566,24 @@ def test_redeliver_without_delivery():
 
     delivery = models.RecordingDelivery.objects.get(recording=recording)
     assert delivery.status == Status.DELIVERED
+
+
+@pytest.mark.parametrize("recording_status", ["aborted", "failed"])
+def test_redeliver_recording_without_file(test_backends, recording_status):
+    """A resend from the admin never delivers a recording that failed."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="inline",
+        status=Status.FAILED,
+        error="The recording failed.",
+        recording__status=recording_status,
+    )
+
+    assert service.redeliver(delivery.recording) is False
+
+    assert not RecordingBackend.calls
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert delivery.error == "The recording failed."
 
 
 # abandon

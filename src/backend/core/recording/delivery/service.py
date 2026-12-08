@@ -45,6 +45,14 @@ def is_delivered(recording: models.Recording) -> bool:
     return recording.mode == models.RecordingModeChoices.SCREEN_RECORDING
 
 
+def has_file(recording: models.Recording) -> bool:
+    """Tell whether the file of a recording is in storage, or about to be.
+
+    The recording alone decides whether it can be delivered.
+    """
+    return recording.is_savable() or recording.is_saved
+
+
 def on_login(request, user, access_token: str | None) -> None:
     """Let the authentications a user may need act on their fresh access token.
 
@@ -133,6 +141,31 @@ def get_or_create_delivery(recording: models.Recording) -> models.RecordingDeliv
     return delivery
 
 
+def report_unclaimed(delivery: models.RecordingDelivery) -> bool:
+    """Log why a delivery that was not pending is not delivered.
+
+    Returns whether it is delivered, or on its way, as `dispatch` does.
+    """
+
+    # What was read before claiming it may be stale: another dispatch may have
+    # claimed it meanwhile, or the recording may have been abandoned.
+    delivery.refresh_from_db()
+    if delivery.status == Status.FAILED:
+        logger.warning(
+            "Recording %s cannot be delivered: %s",
+            delivery.recording_id,
+            delivery.error,
+        )
+        return False
+
+    logger.info(
+        "Recording %s is already %s, not delivering it again",
+        delivery.recording_id,
+        delivery.status,
+    )
+    return True
+
+
 def dispatch(recording: models.Recording) -> bool:
     """Deliver a finished video recording, by the backend chosen when it started.
 
@@ -141,32 +174,27 @@ def dispatch(recording: models.Recording) -> bool:
     Returns whether the recording is delivered, or on its way.
     """
 
-    delivery = get_or_create_delivery(recording)
-
-    if delivery.status == Status.FAILED:
+    if not has_file(recording):
         logger.warning(
-            "Recording %s cannot be delivered: %s", recording.id, delivery.error
+            "Recording %s is %s, it cannot be delivered", recording.id, recording.status
         )
         return False
 
-    # Only a PENDING delivery is delivered, so it can never be delivered twice,
-    # e.g. if the webhook ending the recording is received twice.
+    delivery = get_or_create_delivery(recording)
+
+    # Avoid dual deliveries due to concurrent dispatch requests
     claimed = models.RecordingDelivery.objects.filter(
         pk=delivery.pk, status=Status.PENDING
     ).update(status=Status.IN_PROGRESS, updated_at=timezone.now())
 
     if not claimed:
-        logger.info(
-            "Recording %s is already %s, not delivering it again",
-            recording.id,
-            delivery.status,
-        )
-        return True
+        return report_unclaimed(delivery)
+
+    delivery.status = Status.IN_PROGRESS
 
     try:
         entry = delivery_backends.get(delivery.backend)
     except DeliveryInvalidBackendError as exc:
-        delivery.refresh_from_db()
         runner.fail(delivery, exc)
         return False
 
@@ -195,6 +223,14 @@ def redeliver(recording: models.Recording) -> bool:
     or it still has one. Once a Drive delivery is over, its token is dropped:
     sending it again would upload the file twice anyway.
     """
+
+    if not has_file(recording):
+        logger.warning(
+            "Recording %s is %s, it cannot be delivered again",
+            recording.id,
+            recording.status,
+        )
+        return False
 
     try:
         delivery = recording.delivery

@@ -116,7 +116,9 @@ class RecordingDeliveryFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = models.RecordingDelivery
 
-    recording = factory.SubFactory(RecordingFactory)
+    recording = factory.SubFactory(
+        RecordingFactory, status=models.RecordingStatusChoices.STOPPED
+    )
     user = factory.SubFactory(UserFactory)
     backend = "email"
     status = models.RecordingDeliveryStatusChoices.PENDING

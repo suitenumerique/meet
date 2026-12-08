@@ -1056,7 +1056,7 @@ def _start_recording_client(room):
 
 
 def _log_in_to_drive(client, user):
-    """Keep a token to call Drive with in the session of the user, as a login does."""
+    """Keep a token to call Drive within the session of the user, as a login does."""
     session = client.session
     with mock.patch.object(
         TokenExchangeAuthentication,
