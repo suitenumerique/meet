@@ -107,6 +107,7 @@ def mock_upload(folder_exists=False):
         f"{API}/items/",
         json={
             "count": 1 if folder_exists else 0,
+            "next": None,
             "results": [
                 {
                     "id": FOLDER_ID,
@@ -487,6 +488,25 @@ def test_deliver_refused(delivery, audit_events, schedule_retry):
 
     [event] = find_events(audit_events, "recording.delivery")
     assert event["event"]["reason"] == "authentication_failed"
+
+
+@responses.activate
+def test_deliver_unexpected_listing(delivery, schedule_retry):
+    """A listing Drive's versioned API should not give fails the delivery for
+    good, and creates no folder: the next delivery would make yet another."""
+    responses.get(
+        f"{API}/items/",
+        json={"count": 1, "next": None, "results": [{"id": FOLDER_ID}]},
+    )
+    create_folder = responses.post(f"{API}/items/", json={"id": FOLDER_ID})
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    assert create_folder.call_count == 0
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert delivery.error == "Drive listed an item without 'type'"
 
 
 @responses.activate

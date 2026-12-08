@@ -9,7 +9,7 @@ import pytest
 import requests
 import responses
 
-from core.services.drive import DriveError, LasuiteDriveClient
+from core.services.drive import DriveError, DriveResponseError, LasuiteDriveClient
 
 API = "https://drive.example.com/external_api/v1.0"
 ITEM_ID = "6f0b2b43-bf2b-4c4f-9a35-7f34f3c1d0a1"
@@ -87,17 +87,19 @@ def test_find_root_folder_exact_match(drive):
             responses.matchers.header_matcher({"Authorization": "Bearer user-token"}),
         ],
         json={
-            "count": 4,
+            "count": 5,
+            "next": None,
             "results": [
                 folder("Old Recordings", id="1"),
                 folder("recordings", id="2"),
                 folder("Recordings", depth=2, id="3"),
-                folder("Recordings", id="4"),
+                folder("Recordings", type="restriction", id="4"),
+                folder("Recordings", id="5"),
             ],
         },
     )
 
-    assert drive.find_root_folder("Recordings")["id"] == "4"
+    assert drive.find_root_folder("Recordings")["id"] == "5"
 
 
 @responses.activate
@@ -130,7 +132,7 @@ def test_find_root_folder_on_a_later_page(drive):
         match=[
             responses.matchers.query_param_matcher({"page": "3"}, strict_match=False)
         ],
-        json={"count": 3, "next": None},
+        json={"count": 3, "next": None, "results": []},
     )
 
     assert drive.find_root_folder("Recordings")["id"] == "2"
@@ -167,9 +169,39 @@ def test_find_root_folder_missing_from_every_page(drive):
 @responses.activate
 def test_find_root_folder_missing(drive):
     """No matching folder gives None."""
-    responses.get(f"{API}/items/", json={"count": 0, "results": []})
+    responses.get(f"{API}/items/", json={"count": 0, "next": None, "results": []})
 
     assert drive.find_root_folder("Recordings") is None
+
+
+@pytest.mark.parametrize("field", ["type", "title", "depth"])
+@responses.activate
+def test_find_root_folder_item_without_field(drive, field):
+    """A field Drive always serializes going missing is raised, not skipped."""
+    item = folder("Recordings")
+    del item[field]
+    responses.get(f"{API}/items/", json={"count": 1, "next": None, "results": [item]})
+
+    with pytest.raises(DriveResponseError, match=f"without '{field}'"):
+        drive.find_root_folder("Recordings")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        [folder("Recordings")],
+        {"count": 1, "results": [folder("Recordings")]},
+        {"count": 1, "next": None},
+    ],
+    ids=["unpaginated", "without-next", "without-results"],
+)
+@responses.activate
+def test_find_root_folder_unexpected_listing(drive, body):
+    """A listing that is not Drive's paginated one is raised."""
+    responses.get(f"{API}/items/", json=body)
+
+    with pytest.raises(DriveResponseError, match="unexpected listing"):
+        drive.find_root_folder("Recordings")
 
 
 @responses.activate

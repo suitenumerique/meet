@@ -42,6 +42,13 @@ class DriveError(Exception):
         return cls(f"{message} ({status_code})", status_code=status_code)
 
 
+class DriveResponseError(DriveError):
+    """Raised when Drive answers, but not as its versioned API defines.
+
+    A breaking change on Drive's side: trying again would not help.
+    """
+
+
 class LasuiteDriveClient:
     """Access Drive's external API on behalf of a user.
 
@@ -105,29 +112,37 @@ class LasuiteDriveClient:
     def find_root_folder(self, title: str) -> dict | None:
         """Return the folder titled `title` the user created at the root of Drive.
 
-        Drive's title filter is a case-insensitive "contains" match, and the
-        listing also holds items shared with the user: keep only an exact match,
-        at the root, created by the user.
+        Drive's title filter is a case-insensitive "contains" match, its folder
+        filter also lets restricted entries through, and the listing holds the
+        highest items the user reaches: keep only an exact match, at the root.
+
+        Drive always serializes these fields: one missing is a breaking change
+        of its versioned API, raised rather than taken for "no folder", which
+        would create a new one on every call.
         """
 
-        return next(
-            (
-                item
-                for item in self._list_items(
-                    {"type": "folder", "title": title, "is_creator_me": "true"}
-                )
-                if item.get("type") == "folder"
-                and item.get("title") == title
-                and item.get("depth") == 1
-            ),
-            None,
-        )
+        try:
+            return next(
+                (
+                    item
+                    for item in self._list_items(
+                        {"type": "folder", "title": title, "is_creator_me": "true"}
+                    )
+                    if item["type"] == "folder"
+                    and item["title"] == title
+                    and item["depth"] == 1
+                ),
+                None,
+            )
+        except KeyError as exc:
+            raise DriveResponseError(f"Drive listed an item without {exc}") from exc
 
     def _list_items(self, params: dict):
         """Yield the items of Drive's paginated listing, fetching pages lazily.
 
         Pages are requested by number rather than by following `next`: Drive
         builds that URL from its own host, which may not be the one we reach it at.
+        Drive always paginates this listing: any other answer is raised.
         """
 
         page = 1
@@ -139,14 +154,16 @@ class LasuiteDriveClient:
                 params={**params, "page": page, "page_size": LIST_PAGE_SIZE},
             )
 
-            if not isinstance(body, dict):
-                # Unpaginated answer: a plain list, or nothing at all.
-                yield from body or []
-                return
+            try:
+                results, has_next = body["results"], body["next"]
+            except (KeyError, TypeError) as exc:
+                raise DriveResponseError(
+                    "Drive returned an unexpected listing."
+                ) from exc
 
-            yield from body.get("results") or []
+            yield from results
 
-            if not body.get("next"):
+            if not has_next:
                 return
 
             page += 1

@@ -21,7 +21,7 @@ from core.recording.delivery.exceptions import (
     DeliveryInvalidBackendError,
     DeliveryTemporaryError,
 )
-from core.services.drive import DriveError, LasuiteDriveClient
+from core.services.drive import DriveError, DriveResponseError, LasuiteDriveClient
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,8 @@ SHARE_ROLE = "owner"
 def translate(error: DriveError) -> DeliveryError:
     """Turn an error of Drive's client into one of the delivery family."""
 
+    if isinstance(error, DriveResponseError):
+        return DeliveryError(str(error))
     if error.status_code in (401, 403):
         return DeliveryAuthenticationError(str(error))
     if is_temporary(error.status_code):
