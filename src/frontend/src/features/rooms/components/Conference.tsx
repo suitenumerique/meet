@@ -183,6 +183,11 @@ export const Conference = ({
       dynacast: true,
       publishDefaults: {
         videoCodec: apiConfig?.livekit.default_video_codec ?? 'vp9',
+        // Screen shares go out as a single full-resolution encoding: with a half
+        // layer the SFU can stay on it and small text becomes unreadable.
+        // Must be [] (not undefined) to skip livekit-client's default half layer;
+        // undocumented, re-check on livekit-client upgrades. Issue #1989
+        screenShareSimulcastLayers: [],
       },
       videoCaptureDefaults: {
         deviceId: userConfig.videoDeviceId ?? undefined,
