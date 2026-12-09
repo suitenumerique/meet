@@ -8,24 +8,13 @@ import httpx2
 import pytest
 
 from core.services.drive import (
-    DriveConfigurationError,
     DriveError,
     DriveResponseError,
     LasuiteDriveClient,
-    signs_header,
 )
 
 API = "https://drive.example.com/external_api/v1.0"
 UPLOAD_URL = "https://storage.example.com/upload"
-# As boto3 presigns a `put_object` with an ACL
-SIGNED_ACL_URL = (
-    f"{UPLOAD_URL}?X-Amz-Algorithm=AWS4-HMAC-SHA256"
-    "&X-Amz-SignedHeaders=content-length%3Bhost%3Bx-amz-acl&X-Amz-Signature=abc"
-)
-UNSIGNED_ACL_URL = (
-    f"{UPLOAD_URL}?X-Amz-Algorithm=AWS4-HMAC-SHA256"
-    "&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=abc"
-)
 ITEM_ID = "6f0b2b43-bf2b-4c4f-9a35-7f34f3c1d0a1"
 
 
@@ -291,27 +280,12 @@ def test_delete_item(drive, httpx2_mock):
     assert len(httpx2_mock.get_requests()) == 1
 
 
-@pytest.mark.parametrize(
-    ("url", "expected"),
-    [
-        (SIGNED_ACL_URL, True),
-        (SIGNED_ACL_URL.replace("x-amz-acl", "X-Amz-Acl"), True),
-        (UNSIGNED_ACL_URL, False),
-        (UPLOAD_URL, False),
-    ],
-)
-def test_signs_header(url, expected):
-    """A header is signed when the URL's X-Amz-SignedHeaders lists it."""
-    assert signs_header(url, "x-amz-acl") is expected
-
-
 def test_upload_content(drive, httpx2_mock):
-    """The content is streamed to the presigned URL with its size and the ACL
-    it signs."""
-    httpx2_mock.add_response(method="PUT", url=SIGNED_ACL_URL)
+    """The content is streamed to the presigned URL with its size and ACL."""
+    httpx2_mock.add_response(method="PUT", url=UPLOAD_URL)
 
     drive.upload_content(
-        policy_url=SIGNED_ACL_URL,
+        policy_url=UPLOAD_URL,
         stream=iter([b"vid", b"eo"]),
         content_length=5,
         content_type="video/mp4",
@@ -327,32 +301,18 @@ def test_upload_content(drive, httpx2_mock):
     assert "Authorization" not in request.headers
 
 
-def test_upload_content_acl_not_signed(drive, httpx2_mock):
-    """An ACL the URL does not sign is not sent: the storage would refuse it."""
-    httpx2_mock.add_response(method="PUT", url=UNSIGNED_ACL_URL)
+def test_upload_content_no_acl(drive, httpx2_mock):
+    """No ACL is sent unless one is given."""
+    httpx2_mock.add_response(method="PUT", url=UPLOAD_URL)
 
     drive.upload_content(
-        policy_url=UNSIGNED_ACL_URL,
+        policy_url=UPLOAD_URL,
         stream=iter([b"video"]),
         content_length=5,
         content_type="video/mp4",
-        acl="private",
     )
 
     assert "x-amz-acl" not in httpx2_mock.get_request().headers
-
-
-def test_upload_content_acl_missing(drive, httpx2_mock):
-    """A URL signing an ACL, with none to send, is not uploaded to."""
-    with pytest.raises(DriveConfigurationError, match="requires an ACL"):
-        drive.upload_content(
-            policy_url=SIGNED_ACL_URL,
-            stream=iter([b"video"]),
-            content_length=5,
-            content_type="video/mp4",
-        )
-
-    assert not httpx2_mock.get_requests()
 
 
 def test_upload_content_failure(drive, httpx2_mock):

@@ -22,7 +22,6 @@ from core.recording.delivery.exceptions import (
     DeliveryTemporaryError,
 )
 from core.services.drive import (
-    DriveConfigurationError,
     DriveError,
     DriveResponseError,
     LasuiteDriveClient,
@@ -37,7 +36,7 @@ SHARE_ROLE = "owner"
 def translate(error: DriveError) -> DeliveryError:
     """Turn an error of Drive's client into one of the delivery family."""
 
-    if isinstance(error, (DriveConfigurationError, DriveResponseError)):
+    if isinstance(error, DriveResponseError):
         return DeliveryError(str(error))
     if error.status_code in (401, 403):
         return DeliveryAuthenticationError(str(error))
@@ -57,7 +56,7 @@ class DriveBackend(BaseBackend):
         share_batch_size: most emails shared with in one call. Drive refuses
             larger batches: keep it within Drive's BATCH_SHARE_MAX_ROWS.
         upload_acl: Drive's AWS_S3_UPLOAD_ACL, signed into its upload URLs, so
-            sent along when the URL signs an ACL. "default" or empty: none.
+            sent along with the file. "default" or empty: none.
     """
 
     def __init__(

@@ -112,7 +112,6 @@ def mock_upload(  # noqa: PLR0913
     s3_status=200,
     s3_content=b"video",
     file_item=None,
-    policy_url=POLICY_URL,
     upload_status=200,
 ):  # pylint: disable=too-many-arguments
     """Mock the object storage and Drive calls of an upload, successful unless
@@ -152,9 +151,9 @@ def mock_upload(  # noqa: PLR0913
     httpx2_mock.add_response(
         method="POST",
         url=f"{API}/items/{FOLDER_ID}/children/",
-        json=file_item or {"id": FILE_ID, "policy": policy_url},
+        json=file_item or {"id": FILE_ID, "policy": POLICY_URL},
     )
-    httpx2_mock.add_response(method="PUT", url=policy_url, status_code=upload_status)
+    httpx2_mock.add_response(method="PUT", url=POLICY_URL, status_code=upload_status)
     httpx2_mock.add_response(
         method="POST", url=f"{API}/items/{FILE_ID}/upload-ended/", json={"id": FILE_ID}
     )
@@ -239,25 +238,8 @@ def test_deliver_success(delivery, audit_events, httpx2_mock):
     assert EXCHANGED_TOKEN not in str(audit_events)
 
 
-@pytest.mark.parametrize("upload_acl", ["public-read", "default"])
-def test_deliver_upload_url_without_acl(delivery, settings, upload_acl, httpx2_mock):
-    """An upload URL signing no ACL gets none, whatever the setting: an unsigned
-    `x-amz-acl` would be refused."""
-    settings.RECORDING_DELIVERY_BACKENDS = {
-        "drive": drive_definition(upload_acl=upload_acl)
-    }
-    unsigned_url = "https://storage.example.com/upload?X-Amz-Signature=abc"
-    mock_upload(httpx2_mock, policy_url=unsigned_url)
-    mock_share(httpx2_mock)
-
-    assert deliver_recording(str(delivery.pk)) is True
-
-    [upload] = calls_to(httpx2_mock, "PUT", unsigned_url.split("?", maxsplit=1)[0])
-    assert "x-amz-acl" not in upload.headers
-
-
 def test_deliver_upload_acl_set(delivery, settings, httpx2_mock):
-    """The configured ACL is the one sent, Drive having signed it."""
+    """The configured ACL is the one sent."""
     settings.RECORDING_DELIVERY_BACKENDS = {
         "drive": drive_definition(upload_acl="bucket-owner-full-control")
     }
@@ -270,26 +252,19 @@ def test_deliver_upload_acl_set(delivery, settings, httpx2_mock):
     assert upload.headers["x-amz-acl"] == "bucket-owner-full-control"
 
 
-def test_deliver_upload_acl_missing(delivery, settings, schedule_retry, httpx2_mock):
-    """Drive signing an ACL Meet is told there is none of is a configuration
-    error: not tried again, the incomplete file deleted."""
+@pytest.mark.parametrize("upload_acl", ["default", "", None])
+def test_deliver_upload_acl_none(delivery, settings, upload_acl, httpx2_mock):
+    """No ACL is sent when Drive signs none."""
     settings.RECORDING_DELIVERY_BACKENDS = {
-        "drive": drive_definition(upload_acl="default")
+        "drive": drive_definition(upload_acl=upload_acl)
     }
     mock_upload(httpx2_mock)
-    httpx2_mock.add_response(
-        method="DELETE", url=f"{API}/items/{FILE_ID}/", status_code=204
-    )
+    mock_share(httpx2_mock)
 
-    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+    assert deliver_recording(str(delivery.pk)) is True
 
-    schedule_retry.assert_not_called()
-    assert not calls_to(httpx2_mock, "PUT", POLICY_URL.split("?", maxsplit=1)[0])
-    assert len(calls_to(httpx2_mock, "DELETE", f"{API}/items/{FILE_ID}/")) == 1
-    delivery.refresh_from_db()
-    assert delivery.status == Status.FAILED
-    assert "requires an ACL" in delivery.error
-    assert delivery.credential is None
+    [upload] = calls_to(httpx2_mock, "PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert "x-amz-acl" not in upload.headers
 
 
 def test_deliver_existing_folder(delivery, httpx2_mock):

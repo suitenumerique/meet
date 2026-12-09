@@ -7,7 +7,6 @@ See https://github.com/suitenumerique/drive/blob/main/docs/resource_server.md
 
 import logging
 from collections.abc import Iterable
-from urllib.parse import parse_qs, urlparse
 
 import httpx2
 
@@ -20,14 +19,6 @@ UPLOAD_TIMEOUT = httpx2.Timeout(1800, connect=10)
 
 # Items requested per page when listing; Drive caps it at its MAX_PAGE_SIZE (200).
 LIST_PAGE_SIZE = 100
-
-
-def signs_header(presigned_url: str, header: str) -> bool:
-    """Tell whether a SigV4 presigned URL signs `header`, which must then be sent."""
-
-    query = parse_qs(urlparse(presigned_url).query)
-    signed = query.get("X-Amz-SignedHeaders", [""])[0].lower().split(";")
-    return header.lower() in signed
 
 
 class DriveError(Exception):
@@ -53,13 +44,6 @@ class DriveResponseError(DriveError):
     """Raised when Drive answers, but not as its versioned API defines.
 
     A breaking change on Drive's side: trying again would not help.
-    """
-
-
-class DriveConfigurationError(DriveError):
-    """Raised when Meet is not configured as this Drive instance requires.
-
-    Trying again would not help.
     """
 
 
@@ -231,9 +215,8 @@ class LasuiteDriveClient:
         """Push the chunks of `stream` to the presigned URL, without buffering
         them as a whole.
 
-        `acl` must be the one Drive signed (its AWS_S3_UPLOAD_ACL): the URL does not
-        carry the value, only whether one is signed. It is sent only then, an
-        unsigned `x-amz-acl` being refused by the object storage.
+        `acl` must be the one Drive signed (its AWS_S3_UPLOAD_ACL), or None when it
+        signed none: the object storage refuses the upload otherwise.
         """
 
         # An explicit Content-Length makes httpx2 send the size instead of chunking
@@ -243,11 +226,7 @@ class LasuiteDriveClient:
             "Content-Type": content_type,
         }
 
-        if signs_header(policy_url, "x-amz-acl"):
-            if not acl:
-                raise DriveConfigurationError(
-                    "Drive's upload URL requires an ACL, but none is configured."
-                )
+        if acl:
             headers["x-amz-acl"] = acl
 
         try:

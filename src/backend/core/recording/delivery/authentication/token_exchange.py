@@ -1,8 +1,9 @@
 """Exchange the user's access token with Menshen for a token targeting a service.
 
 The exchange happens when the user logs in, the only time their access token is
-sure to be fresh. The exchanged token is kept encrypted in their session, and a
-recording that starts gets a copy of it, used once the recording is over.
+sure to be fresh. The exchanged token is kept in their session, encrypted with
+OIDC_STORE_REFRESH_TOKEN_KEY, and a recording that starts gets a copy of it,
+used once the recording is over.
 
 A token is never revoked, but left to expire: the recordings of a session share
 it, and may be delivered after the user logged out.

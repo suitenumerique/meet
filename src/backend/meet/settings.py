@@ -983,8 +983,8 @@ class Base(Configuration):
                     environ_prefix=None,
                 ),
                 # Drive's AWS_S3_UPLOAD_ACL: the ACL its upload URLs sign, which must
-                # be sent as signed. "default" when Drive signs none; Meet then
-                # sends none either, as whenever the URL does not sign one.
+                # be sent as signed: a mismatch makes uploads fail with a 403.
+                # "default" when Drive signs none; Meet then sends none either.
                 "upload_acl": values.Value(
                     "private",
                     environ_name="RECORDING_DELIVERY_DRIVE_UPLOAD_ACL",
