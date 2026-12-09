@@ -559,7 +559,7 @@
     "linkMore": "Abrir la documentación",
     "linkAriaLabel": "Abrir la documentación sobre la grabación - se abre en una nueva ventana",
     "details": {
-      "receiver": "La grabación se enviará al organizador y a los coorganizadores.",
+      "receiver": "La grabación se pondrá a disposición del organizador y de los coorganizadores.",
       "destination": "Esta grabación se conservará temporalmente en nuestros servidores",
       "loading": "Iniciando la grabación",
       "linkMore": "Más información",

@@ -560,7 +560,7 @@
     "linkMore": "Ouvrir la documentation",
     "linkAriaLabel": "Ouvrir la documentation sur l'enregistrement - ouvre dans une nouvelle fenêtre",
     "details": {
-      "receiver": "L'enregistrement sera envoyé à l'organisateur et aux coorganisateurs.",
+      "receiver": "L'enregistrement sera mis à disposition de l'organisateur et des coorganisateurs.",
       "destination": "Cet enregistrement sera conservé temporairement sur nos serveurs",
       "loading": "Démarrage de l'enregistrement",
       "linkMore": "En savoir plus",

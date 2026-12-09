@@ -58,8 +58,8 @@
       "default": "Nous finalisons votre enregistrement ! Vous recevrez un e-mail dès que la transcription sera prête."
     },
     "screenRecording": {
-      "message": "Nous finalisons votre enregistrement ! Vous recevrez un e-mail à <strong>{{email}}</strong> dès qu’il sera prêt.",
-      "default": "Nous finalisons votre enregistrement ! Vous recevrez un e-mail dès qu’il sera prêt."
+      "message": "Nous finalisons votre enregistrement ! Il sera mis à disposition dès qu’il sera prêt.",
+      "default": "Nous finalisons votre enregistrement ! Il sera mis à disposition dès qu’il sera prêt."
     }
   },
   "roleChanged": {

@@ -58,8 +58,8 @@
       "default": "Sua gravação está sendo salva! Enviaremos a transcrição para seu email assim que estiver pronta."
     },
     "screenRecording": {
-      "message": "Sua gravação está sendo salva! Enviaremos uma notificação para <strong>{{email}}</strong> assim que estiver pronta.",
-      "default": "Sua gravação está sendo salva! Enviaremos uma notificação para seu email assim que estiver pronta."
+      "message": "Sua gravação está sendo salva! Ela será disponibilizada assim que estiver pronta.",
+      "default": "Sua gravação está sendo salva! Ela será disponibilizada assim que estiver pronta."
     }
   },
   "roleChanged": {

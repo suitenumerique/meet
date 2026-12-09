@@ -58,8 +58,8 @@
       "default": "Deine Transkription wird gespeichert! Du erhältst das Transkript per E-Mail, sobald es bereit ist."
     },
     "screenRecording": {
-      "message": "Deine Aufzeichnung wird gespeichert! Du erhältst eine E-Mail auf <strong>{{email}}</strong>, sobald sie bereit ist.",
-      "default": "Deine Aufzeichnung wird gespeichert! Du erhältst eine E-Mail, sobald sie bereit ist."
+      "message": "Deine Aufzeichnung wird gespeichert! Sie wird zur Verfügung gestellt, sobald sie fertig ist.",
+      "default": "Deine Aufzeichnung wird gespeichert! Sie wird zur Verfügung gestellt, sobald sie fertig ist."
     }
   },
   "roleChanged": {

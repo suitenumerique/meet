@@ -560,7 +560,7 @@
     "linkMore": "Open documentation",
     "linkAriaLabel": "Open documentation about recording - opens in new window",
     "details": {
-      "receiver": "The recording will be sent to the host and co-hosts.",
+      "receiver": "The recording will be delivered to the host and co-hosts.",
       "destination": "This recording will be temporarily stored on our servers",
       "loading": "Starting recording",
       "linkMore": "Learn more",

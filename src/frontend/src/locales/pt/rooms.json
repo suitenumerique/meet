@@ -560,7 +560,7 @@
     "linkMore": "Abrir documentação",
     "linkAriaLabel": "Abrir documentação sobre gravação - abre em nova janela",
     "details": {
-      "receiver": "A gravação será enviada ao anfitrião e co-anfitriões.",
+      "receiver": "A gravação será disponibilizada ao anfitrião e co-anfitriões.",
       "destination": "Esta gravação será armazenada temporariamente em nossos servidores",
       "loading": "Iniciando gravação",
       "linkMore": "Saiba mais",

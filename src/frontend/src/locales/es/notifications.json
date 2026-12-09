@@ -58,8 +58,8 @@
       "default": "¡Estamos finalizando tu grabación! Recibirás un correo electrónico en cuanto la transcripción esté lista."
     },
     "screenRecording": {
-      "message": "¡Estamos finalizando tu grabación! Recibirás un correo electrónico en <strong>{{email}}</strong> en cuanto esté lista.",
-      "default": "¡Estamos finalizando tu grabación! Recibirás un correo electrónico en cuanto esté lista."
+      "message": "¡Estamos finalizando tu grabación! Se pondrá a disposición en cuanto esté lista.",
+      "default": "¡Estamos finalizando tu grabación! Se pondrá a disposición en cuanto esté lista."
     }
   },
   "roleChanged": {
