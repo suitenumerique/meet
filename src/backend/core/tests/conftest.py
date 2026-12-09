@@ -30,6 +30,8 @@ def drive_definition(**parameters):
             "folder_name": "Recordings",
             "share_batch_size": 100,
             "upload_acl": "private",
+            "api_timeout": 30,
+            "upload_timeout": 300,
             **parameters,
         },
         "AUTHENTICATION": {

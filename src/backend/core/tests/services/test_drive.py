@@ -59,6 +59,37 @@ def test_drive_client_requires_token():
         LasuiteDriveClient("", base_url=API)
 
 
+def test_drive_client_timeouts(httpx2_mock):
+    """The API and the uploads have their own timeout, but connect alike."""
+    httpx2_mock.add_response(method="POST", url=f"{API}/items/", json={})
+    httpx2_mock.add_response(method="PUT", url=UPLOAD_URL)
+
+    with LasuiteDriveClient(
+        "user-token", base_url=API, api_timeout=7, upload_timeout=120
+    ) as client:
+        client.create_folder("Recordings")
+        client.upload_content(
+            policy_url=UPLOAD_URL,
+            stream=iter([b"video"]),
+            content_length=5,
+            content_type="video/mp4",
+        )
+
+    api, upload = httpx2_mock.get_requests()
+    assert api.extensions["timeout"] == {
+        "connect": 10,
+        "read": 7,
+        "write": 7,
+        "pool": 7,
+    }
+    assert upload.extensions["timeout"] == {
+        "connect": 10,
+        "read": 120,
+        "write": 120,
+        "pool": 120,
+    }
+
+
 @pytest.mark.parametrize("status_code", [401, 403, 429, 500])
 def test_drive_error_from_http_error(status_code):
     """An error with an answer keeps its status code."""

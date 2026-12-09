@@ -12,10 +12,11 @@ import httpx2
 
 logger = logging.getLogger(__name__)
 
-# Timeouts, in seconds: 10 to connect, then the one given. The upload one
-# covers a whole recording being relayed to Drive's object storage.
-API_TIMEOUT = httpx2.Timeout(30, connect=10)
-UPLOAD_TIMEOUT = httpx2.Timeout(1800, connect=10)
+# Timeouts, in seconds. Once connected, they bound each read and write, not the
+# whole exchange: a long upload goes on for as long as it makes progress.
+CONNECT_TIMEOUT = 10
+DEFAULT_API_TIMEOUT = 30
+DEFAULT_UPLOAD_TIMEOUT = 300
 
 # Items requested per page when listing; Drive caps it at its MAX_PAGE_SIZE (200).
 LIST_PAGE_SIZE = 100
@@ -54,9 +55,17 @@ class LasuiteDriveClient:
     user, and Drive applies its own permissions accordingly.
     """
 
-    def __init__(self, token: str, *, base_url: str):
+    def __init__(
+        self,
+        token: str,
+        *,
+        base_url: str,
+        api_timeout: float = DEFAULT_API_TIMEOUT,
+        upload_timeout: float = DEFAULT_UPLOAD_TIMEOUT,
+    ):
         """Prepare a client authenticated with the user's token."""
 
+        self._upload_timeout = httpx2.Timeout(upload_timeout, connect=CONNECT_TIMEOUT)
         self._base_url = (base_url or "").rstrip("/")
 
         if not self._base_url:
@@ -70,7 +79,7 @@ class LasuiteDriveClient:
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
             },
-            timeout=API_TIMEOUT,
+            timeout=httpx2.Timeout(api_timeout, connect=CONNECT_TIMEOUT),
             follow_redirects=True,
         )
 
@@ -236,7 +245,7 @@ class LasuiteDriveClient:
                 policy_url,
                 content=stream,
                 headers=headers,
-                timeout=UPLOAD_TIMEOUT,
+                timeout=self._upload_timeout,
             )
             response.raise_for_status()
         except httpx2.HTTPError as exc:

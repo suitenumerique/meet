@@ -20,9 +20,9 @@ if TYPE_CHECKING:
     from core.models import RecordingDelivery
     from core.recording.delivery.authentication.base import Credential
 
-# Timeouts of the object storage download, in seconds: 10 to connect, then one
-# accommodating a whole recording being relayed.
-DOWNLOAD_TIMEOUT = httpx2.Timeout(1800, connect=10)
+# Timeouts of the object storage download, in seconds: 10 to connect, then 60 for
+# each read, not for the whole recording.
+DOWNLOAD_TIMEOUT = httpx2.Timeout(60, connect=10)
 
 # Size of the chunks the recording is relayed in, in bytes.
 DOWNLOAD_CHUNK_SIZE = 1024 * 1024

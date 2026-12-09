@@ -962,6 +962,16 @@ class Base(Configuration):
                     environ_name="RECORDING_DELIVERY_DRIVE_UPLOAD_ACL",
                     environ_prefix=None,
                 ),
+                "api_timeout": StrictlyPositiveIntegerValue(
+                    30,
+                    environ_name="RECORDING_DELIVERY_DRIVE_API_TIMEOUT",
+                    environ_prefix=None,
+                ),
+                "upload_timeout": StrictlyPositiveIntegerValue(
+                    300,
+                    environ_name="RECORDING_DELIVERY_DRIVE_UPLOAD_TIMEOUT",
+                    environ_prefix=None,
+                ),
             },
             "AUTHENTICATION": {
                 "BACKEND": (

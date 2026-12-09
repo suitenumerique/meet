@@ -195,6 +195,32 @@ def test_parameters_required(parameters, error):
         DriveBackend(**parameters)
 
 
+@pytest.mark.parametrize("name", ["share_batch_size", "api_timeout", "upload_timeout"])
+@pytest.mark.parametrize("value", [0, -1])
+def test_parameters_positive(name, value):
+    """The batch size and the timeouts must be positive."""
+    with pytest.raises(DeliveryInvalidBackendError, match=f"{name} must be positive"):
+        DriveBackend(api_base_url=API, frontend_base_url=FRONTEND, **{name: value})
+
+
+def test_deliver_timeouts(delivery, settings, httpx2_mock):
+    """Drive's API and the upload each have their own timeout."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": drive_definition(api_timeout=7, upload_timeout=120)
+    }
+    mock_upload(httpx2_mock)
+    mock_share(httpx2_mock)
+
+    assert deliver_recording(str(delivery.pk)) is True
+
+    timeouts = {
+        (request.url.host, request.extensions["timeout"]["read"])
+        for request in httpx2_mock.get_requests()
+        if request.url.host != "s3.example.com"
+    }
+    assert timeouts == {("drive.example.com", 7), ("storage.example.com", 120)}
+
+
 def test_deliver_success(delivery, audit_events, httpx2_mock):
     """The recording is streamed to a new folder, then shared."""
     mock_upload(httpx2_mock)

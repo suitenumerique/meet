@@ -22,6 +22,8 @@ from core.recording.delivery.exceptions import (
     DeliveryTemporaryError,
 )
 from core.services.drive import (
+    DEFAULT_API_TIMEOUT,
+    DEFAULT_UPLOAD_TIMEOUT,
     DriveError,
     DriveResponseError,
     LasuiteDriveClient,
@@ -57,9 +59,12 @@ class DriveBackend(BaseBackend):
             larger batches: keep it within Drive's BATCH_SHARE_MAX_ROWS.
         upload_acl: Drive's AWS_S3_UPLOAD_ACL, signed into its upload URLs, so
             sent along with the file. "default" or empty: none.
+        api_timeout: seconds Drive's API may stay silent before a call fails.
+        upload_timeout: seconds the upload of the file may make no progress, its
+            final answer included, before it fails.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         *,
         api_base_url: str | None = None,
@@ -67,7 +72,9 @@ class DriveBackend(BaseBackend):
         folder_name: str = "Recordings",
         share_batch_size: int = 100,
         upload_acl: str | None = "private",
-    ):
+        api_timeout: float = DEFAULT_API_TIMEOUT,
+        upload_timeout: float = DEFAULT_UPLOAD_TIMEOUT,
+    ):  # pylint: disable=too-many-arguments
         missing = [
             name
             for name, value in (
@@ -80,8 +87,13 @@ class DriveBackend(BaseBackend):
         if missing:
             raise DeliveryInvalidBackendError(f"Drive requires {', '.join(missing)}.")
 
-        if share_batch_size < 1:
-            raise DeliveryInvalidBackendError("share_batch_size must be positive.")
+        for name, value in (
+            ("share_batch_size", share_batch_size),
+            ("api_timeout", api_timeout),
+            ("upload_timeout", upload_timeout),
+        ):
+            if value <= 0:
+                raise DeliveryInvalidBackendError(f"{name} must be positive.")
 
         self.api_base_url = api_base_url
         self.frontend_base_url = frontend_base_url.rstrip("/")
@@ -89,6 +101,8 @@ class DriveBackend(BaseBackend):
         self.share_batch_size = share_batch_size
         # Drive's own sentinel for "let the bucket's default ACL apply"
         self.upload_acl = None if upload_acl in (None, "", "default") else upload_acl
+        self.api_timeout = api_timeout
+        self.upload_timeout = upload_timeout
 
     def deliver(self, delivery, file, credential) -> DeliveryResult:
         """Upload the recording, then share it.
@@ -101,7 +115,12 @@ class DriveBackend(BaseBackend):
         if not token:
             raise DeliveryAuthenticationError("No token to call Drive with.")
 
-        with LasuiteDriveClient(token, base_url=self.api_base_url) as drive:
+        with LasuiteDriveClient(
+            token,
+            base_url=self.api_base_url,
+            api_timeout=self.api_timeout,
+            upload_timeout=self.upload_timeout,
+        ) as drive:
             try:
                 folder = self._get_or_create_folder(drive)
                 item_id = self._upload(drive, file, folder["id"])
