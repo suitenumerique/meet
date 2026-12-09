@@ -3,7 +3,8 @@ FROM python:3.13.18-alpine3.24 AS base
 RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' \
     'busybox-binsh>=1.37.0-r32' \
     'ssl_client>=1.37.0-r32' \
-    'zlib>=1.3.2-r1'
+    'zlib>=1.3.2-r1' \
+    'sqlite-libs>=3.54.1-r0'
 
 
 # Install ffmpeg for audio/video processing (format conversion, extraction, compression)
