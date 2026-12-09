@@ -706,9 +706,6 @@ class Base(Configuration):
     OIDC_STORE_REFRESH_TOKEN = values.BooleanValue(
         default=False, environ_name="OIDC_STORE_REFRESH_TOKEN", environ_prefix=None
     )
-    # Fernet key used to encrypt tokens at rest: the refresh token django-lasuite
-    # stores in the session, and the credentials recording deliveries keep in the
-    # session and on the delivery. Generate one with `Fernet.generate_key()`.
     OIDC_STORE_REFRESH_TOKEN_KEY = SecretFileValue(
         None, environ_name="OIDC_STORE_REFRESH_TOKEN_KEY", environ_prefix=None
     )
@@ -786,8 +783,6 @@ class Base(Configuration):
     MENSHEN_CLIENT_SECRET = SecretFileValue(
         None, environ_name="MENSHEN_CLIENT_SECRET", environ_prefix=None
     )
-    # Timeout of Menshen calls, in seconds: the external API waits for introspection,
-    # and the user for exchanges to log in.
     MENSHEN_TIMEOUT = values.FloatValue(
         3.0, environ_name="MENSHEN_TIMEOUT", environ_prefix=None
     )
@@ -935,82 +930,50 @@ class Base(Configuration):
         None, environ_name="RECORDING_MAX_DURATION", environ_prefix=None
     )
 
-    # How a finished video recording is made available to its users (audio-only
-    # transcripts are not concerned): the alias of a backend of
-    # RECORDING_DELIVERY_BACKENDS.
-    # - "email": it stays in the object storage, and everyone with access to it is
-    #   emailed a download link.
-    # - "drive": it is also copied to the Drive of the user who started it, into
-    #   RECORDING_DELIVERY_DRIVE_FOLDER_NAME, and shared with the room's owners and
-    #   administrators, whom Drive emails. The object storage copy is kept until it
-    #   expires. Without a token to call Drive with when the recording starts, it
-    #   is delivered by RECORDING_DELIVERY_DRIVE_FALLBACK.
     RECORDING_DELIVERY_DEFAULT_BACKEND = values.Value(
         "email", environ_name="RECORDING_DELIVERY_DEFAULT_BACKEND", environ_prefix=None
     )
-    # The backends a recording can be delivered with, by alias, as Django's STORAGES:
-    # BACKEND, its PARAMETERS, the AUTHENTICATION it gets a credential with, and the
-    # alias to FALLBACK to without one. "email" is always declared. The default
-    # alias and its fallbacks are built at startup, which fails if they cannot be.
     RECORDING_DELIVERY_BACKENDS = {
         "drive": {
             "BACKEND": "core.recording.delivery.backends.drive.DriveBackend",
             "PARAMETERS": {
-                # Base URL of Drive's external API
                 "api_base_url": values.Value(
                     None,
                     environ_name="RECORDING_DELIVERY_DRIVE_API_BASE_URL",
                     environ_prefix=None,
                 ),
-                # Base URL of Drive's interface, to link to the file, e.g.
-                # https://fichiers.numerique.gouv.fr
                 "frontend_base_url": values.Value(
                     None,
                     environ_name="RECORDING_DELIVERY_DRIVE_FRONTEND_BASE_URL",
                     environ_prefix=None,
                 ),
-                # Folder, at the root of the user's Drive, created when missing
                 "folder_name": values.Value(
                     "Recordings",
                     environ_name="RECORDING_DELIVERY_DRIVE_FOLDER_NAME",
                     environ_prefix=None,
                 ),
-                # Most emails shared with in one call to Drive's batch share, which
-                # refuses larger batches: keep it within Drive's BATCH_SHARE_MAX_ROWS.
                 "share_batch_size": StrictlyPositiveIntegerValue(
                     100,
                     environ_name="RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE",
                     environ_prefix=None,
                 ),
-                # Drive's AWS_S3_UPLOAD_ACL: the ACL its upload URLs sign, which must
-                # be sent as signed: a mismatch makes uploads fail with a 403.
-                # "default" when Drive signs none; Meet then sends none either.
                 "upload_acl": values.Value(
                     "private",
                     environ_name="RECORDING_DELIVERY_DRIVE_UPLOAD_ACL",
                     environ_prefix=None,
                 ),
             },
-            # The user's access token is exchanged with Menshen, when they log in,
-            # for a token targeting Drive. Its lifetime, set by Menshen's exchange
-            # rule, must outlast the session (SESSION_COOKIE_AGE), plus the
-            # recording and its delivery. Requires the MENSHEN_* settings, and
-            # OIDC_STORE_REFRESH_TOKEN_KEY to encrypt the token, kept in the
-            # session, then on the delivery while the recording runs.
             "AUTHENTICATION": {
                 "BACKEND": (
                     "core.recording.delivery.authentication.token_exchange."
                     "TokenExchangeAuthentication"
                 ),
                 "PARAMETERS": {
-                    # Audience Drive is registered under in Menshen
                     "audience": values.Value(
                         None,
                         environ_name="RECORDING_DELIVERY_DRIVE_AUDIENCE",
                         environ_prefix=None,
                     ),
-                    # Space-separated scopes asked for. Menshen refuses the
-                    # exchange if its rule does not grant them all, or none.
                     "scope": values.Value(
                         None,
                         environ_name="RECORDING_DELIVERY_DRIVE_SCOPE",
@@ -1018,27 +981,19 @@ class Base(Configuration):
                     ),
                 },
             },
-            # Without a token when the recording starts (e.g. the user logged in
-            # while Menshen was unavailable): deliver by this method (alias), 
-            # or not at all (if `None`)
             "FALLBACK": values.Value(
                 "email",
                 environ_name="RECORDING_DELIVERY_DRIVE_FALLBACK",
                 environ_prefix=None,
             ),
         },
-        # Backends of your own, as JSON, adding or replacing aliases. Plain JSON:
-        # name the variable holding a secret in PARAMETERS, never the secret, see
-        # `core.recording.delivery.backends.base.read_secret`.
         **values.DictValue(
             {}, environ_name="RECORDING_DELIVERY_EXTRA_BACKENDS", environ_prefix=None
         ),
     }
-    # Attempts at a delivery that fails temporarily, before giving up.
     RECORDING_DELIVERY_MAX_ATTEMPTS = values.PositiveIntegerValue(
         3, environ_name="RECORDING_DELIVERY_MAX_ATTEMPTS", environ_prefix=None
     )
-    # Lifetime of the signed URL a backend downloads the recording from.
     RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS = values.PositiveIntegerValue(
         60 * 60,
         environ_name="RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS",

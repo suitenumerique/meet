@@ -234,7 +234,7 @@ RECORDING_ENCODING_DEFAULT_PROFILE=small
 | Alias | Where the recording goes | Who is emailed |
 |---|---|---|
 | `email`, the default | It stays in the object storage | Everyone with access to it: its starter, and the room's host and co-hosts |
-| `drive` | It is also streamed to the [Drive](https://github.com/suitenumerique/drive) of the user who started it, into a folder at the root of their Drive, created when missing. The file is shared, as owners, with the room's host and co-hosts when the recording started | Drive emails the people the file is shared with |
+| `drive` | It is also streamed to the [Drive](https://github.com/suitenumerique/drive) of the user who started it, into [a folder](../../reference/env-variables.md#RECORDING_DELIVERY_DRIVE_FOLDER_NAME) at the root of their Drive, created when missing. The file is shared, as owners, with the room's host and co-hosts when the recording started | Drive emails the people the file is shared with |
 | Your own | See [Your own delivery backend](#your-own-delivery-backend) | |
 
 - The backend is the one set when a recording starts.
@@ -289,7 +289,7 @@ A push failing for a reason worth another attempt, a timeout or an error of Driv
 
 ### Your own delivery backend
 
-A delivery backend is a Python class, installed in your Meet image, and declared under an alias in [`RECORDING_DELIVERY_EXTRA_BACKENDS`](../../reference/env-variables.md#RECORDING_DELIVERY_EXTRA_BACKENDS), a JSON object:
+A delivery backend is a Python class, installed in your Meet image, and declared under an alias in [`RECORDING_DELIVERY_EXTRA_BACKENDS`](../../reference/env-variables.md#RECORDING_DELIVERY_EXTRA_BACKENDS), a one-line dict. An alias named `email` or `drive` replaces the built-in one.
 
 ```dotenv title="env.d/common"
 RECORDING_DELIVERY_DEFAULT_BACKEND=webhook
@@ -306,7 +306,7 @@ Each alias takes:
 | `AUTHENTICATION` | Optional: how it gets a credential to act on behalf of the user, as `BACKEND` and `PARAMETERS`. A subclass of `core.recording.delivery.authentication.base.BaseAuthentication`. None by default |
 | `FALLBACK` | Optional: the alias delivering the recording when there is no credential as it starts |
 
-`RECORDING_DELIVERY_EXTRA_BACKENDS` is plain JSON, never a secret: name the variable holding one in `PARAMETERS`, and read it with `read_secret()`, which follows the same `_FILE` rules as Meet's own secrets.
+The dict is parsed as Python, not JSON: write `True`, `False` and `None`, not `true`, `false` and `null`. It never holds a secret: name the variable holding one in `PARAMETERS`, and read it with `read_secret()`, which follows the same `_FILE` rules as Meet's own secrets.
 
 ```python title="acme_meet/delivery.py"
 class WebhookBackend(BaseBackend):

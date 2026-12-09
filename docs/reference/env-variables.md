@@ -134,7 +134,8 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `OIDC_VERIFY_SSL`{#OIDC_VERIFY_SSL} | No | `True` | Verify SSL certificates when contacting the OIDC provider |
 | `OIDC_USE_NONCE`{#OIDC_USE_NONCE} | No | `True` | Use nonce to prevent replay attacks |
 | `OIDC_STORE_ID_TOKEN`{#OIDC_STORE_ID_TOKEN} | No | `True` | Store the ID token returned by the OIDC provider |
-| `OIDC_STORE_REFRESH_TOKEN_KEY`{#OIDC_STORE_REFRESH_TOKEN_KEY} | For `drive` | -- | Fernet key encrypting tokens at rest, required to [push recordings to Drive](../self-hosting/configuration/recording.md#push-recordings-to-drive), and by the credentials of other delivery backends. Generate one with `Fernet.generate_key()`, from Python's `cryptography`. |
+| `OIDC_STORE_REFRESH_TOKEN`{#OIDC_STORE_REFRESH_TOKEN} | No | `False` | Store the refresh token returned by the OIDC provider in the session, encrypted with [`OIDC_STORE_REFRESH_TOKEN_KEY`](#OIDC_STORE_REFRESH_TOKEN_KEY). Pushing recordings to Drive does not need it. |
+| `OIDC_STORE_REFRESH_TOKEN_KEY`{#OIDC_STORE_REFRESH_TOKEN_KEY} | For `drive` | -- | Fernet key encrypting tokens at rest, required to [push recordings to Drive](../self-hosting/configuration/recording.md#push-recordings-to-drive), by the credentials of other delivery backends, and by [`OIDC_STORE_REFRESH_TOKEN`](#OIDC_STORE_REFRESH_TOKEN). Generate one with `Fernet.generate_key()`, from Python's `cryptography`. |
 | `OIDC_REDIRECT_FIELD_NAME`{#OIDC_REDIRECT_FIELD_NAME} | No | `returnTo` | Query parameter name used for redirect after login |
 | `OIDC_TIMEOUT`{#OIDC_TIMEOUT} | No | `5` | Timeout in seconds for HTTP requests to the OIDC provider |
 | `OIDC_PROXY`{#OIDC_PROXY} | No | -- | Proxy URL used for requests to the OIDC provider |
@@ -245,7 +246,7 @@ See [Recording](../self-hosting/configuration/recording.md) for setup, and [Conf
 | `RECORDING_ENCODING_AUDIO_BITRATE_KBPS`{#RECORDING_ENCODING_AUDIO_BITRATE_KBPS} | No | `128` | AAC audio bitrate in kbps |
 | `RECORDING_ENCODING_KEY_FRAME_INTERVAL_S`{#RECORDING_ENCODING_KEY_FRAME_INTERVAL_S} | No | `0.0` | Key frame interval in seconds. `0.0` leaves it to LiveKit Egress. |
 | `RECORDING_DELIVERY_DEFAULT_BACKEND`{#RECORDING_DELIVERY_DEFAULT_BACKEND} | No | `email` | How a finished video recording is made available: the alias of a delivery backend, `email`, `drive` or your own, see [Deliver recordings](../self-hosting/configuration/recording.md#deliver-recordings) |
-| `RECORDING_DELIVERY_EXTRA_BACKENDS`{#RECORDING_DELIVERY_EXTRA_BACKENDS} | No | -- | Delivery backends of your own, as a JSON object of aliases, see [Your own delivery backend](../self-hosting/configuration/recording.md#your-own-delivery-backend). Never holds a secret |
+| `RECORDING_DELIVERY_EXTRA_BACKENDS`{#RECORDING_DELIVERY_EXTRA_BACKENDS} | No | -- | Delivery backends of your own, by alias, as a one-line dict, see [Your own delivery backend](../self-hosting/configuration/recording.md#your-own-delivery-backend). Never holds a secret |
 | `RECORDING_DELIVERY_MAX_ATTEMPTS`{#RECORDING_DELIVERY_MAX_ATTEMPTS} | No | `3` | Attempts at a delivery failing temporarily, before giving up |
 | `RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS`{#RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS} | No | `3600` | Seconds the signed URL a delivery downloads the recording from stays valid |
 | `RECORDING_DELIVERY_DRIVE_API_BASE_URL`{#RECORDING_DELIVERY_DRIVE_API_BASE_URL} | For `drive` | -- | Base URL of Drive's external API: `https://drive.example.com/external_api/v1.0` |
@@ -255,7 +256,7 @@ See [Recording](../self-hosting/configuration/recording.md) for setup, and [Conf
 | `RECORDING_DELIVERY_DRIVE_FALLBACK`{#RECORDING_DELIVERY_DRIVE_FALLBACK} | No | `email` | Alias delivering a recording when there is no token to call Drive with as it starts. Empty, it is not delivered. |
 | `RECORDING_DELIVERY_DRIVE_FOLDER_NAME`{#RECORDING_DELIVERY_DRIVE_FOLDER_NAME} | No | `Recordings` | Folder, at the root of the user's Drive, recordings are pushed to |
 | `RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE`{#RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE} | No | `100` | Most emails a recording is shared with in one call to Drive's batch share. Drive refuses larger batches: keep it within Drive's `BATCH_SHARE_MAX_ROWS` |
-| `RECORDING_DELIVERY_DRIVE_UPLOAD_ACL`{#RECORDING_DELIVERY_DRIVE_UPLOAD_ACL} | No | `private` | Drive's `AWS_S3_UPLOAD_ACL`: the ACL Drive signs into its upload URLs, which Meet must send as is: a mismatch makes uploads fail with a 403. `default` when Drive signs none. |
+| `RECORDING_DELIVERY_DRIVE_UPLOAD_ACL`{#RECORDING_DELIVERY_DRIVE_UPLOAD_ACL} | No | `private` | Drive's `AWS_S3_UPLOAD_ACL`: the ACL Drive signs into its upload URLs, which Meet must send as is: a mismatch makes uploads fail with a 403. `default` when Drive signs none: Meet then sends none either. |
 | `SCREEN_RECORDING_BASE_URL`{#SCREEN_RECORDING_BASE_URL} | No | -- | **Deprecated.** Use [`RECORDING_DOWNLOAD_BASE_URL`](#RECORDING_DOWNLOAD_BASE_URL) instead. Still accepted but logs a warning. |
 
 ### Transcription
@@ -422,7 +423,7 @@ These settings connect Meet to the [Menshen token exchange](external-api.md#mens
 | `MENSHEN_SERVER_URL`{#MENSHEN_SERVER_URL} | If enabled | -- | Menshen's URL |
 | `MENSHEN_CLIENT_ID`{#MENSHEN_CLIENT_ID} | If enabled | -- | Meet's client at Menshen, used to check tokens |
 | `MENSHEN_CLIENT_SECRET`{#MENSHEN_CLIENT_SECRET} | If enabled | -- | Secret of that client |
-| `MENSHEN_TIMEOUT`{#MENSHEN_TIMEOUT} | No | `3.0` | Timeout of Menshen calls, in seconds: token checks and exchanges |
+| `MENSHEN_TIMEOUT`{#MENSHEN_TIMEOUT} | No | `3.0` | Timeout of Menshen calls, in seconds. An external API request waits for its token to be checked, and a user logging in for theirs to be exchanged: keep it short. |
 
 ### Add-ons
 
