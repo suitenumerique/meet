@@ -32,7 +32,7 @@ export const ParticipantName = React.memo(
     }
 
     return (
-      <Text variant="sm" style={participantNameStyles} aria-hidden="true">
+      <Text variant="sm" style={participantNameStyles}>
         {displayedName}
       </Text>
     )
