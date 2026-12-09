@@ -11,6 +11,8 @@ RUN sed -i "s|^URIs: http://|URIs: https://|" /etc/apt/sources.list.d/debian.sou
     libpcre2-8-0 \
     libssl3t64 \
     libzstd1 \
+    login.defs \
+    passwd \
     && rm -rf /var/lib/apt/lists/*
 
 
