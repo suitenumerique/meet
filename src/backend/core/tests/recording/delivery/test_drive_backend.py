@@ -5,13 +5,13 @@
 # pylint: disable=no-value-for-parameter
 
 import json
+import re
 from datetime import timedelta
 from unittest import mock
 
 from django.utils import timezone
 
 import pytest
-import responses
 from celery.exceptions import Retry
 
 from core import factories, models
@@ -26,11 +26,17 @@ from core.tests.conftest import drive_definition
 
 from meet.celery_app import app as celery_app
 
-pytestmark = pytest.mark.django_db
+pytestmark = [
+    pytest.mark.django_db,
+    # Tests stopping halfway leave the calls of a full delivery unrequested
+    pytest.mark.httpx2_mock(assert_all_responses_were_requested=False),
+]
 
 Status = models.RecordingDeliveryStatusChoices
 
 S3_URL = "https://s3.example.com/recordings/recording.mp4"
+# Drive's listing, whatever its query
+LISTING = re.compile(rf"{re.escape(API)}/items/\?")
 # Drive signs its AWS_S3_UPLOAD_ACL into the upload URL
 POLICY_URL = (
     "https://storage.example.com/upload"
@@ -99,16 +105,28 @@ def delivery():
     return delivery
 
 
-def mock_upload(folder_exists=False):
-    """Mock the object storage and Drive calls of a successful upload."""
-    responses.get(
-        S3_URL,
-        body=b"video",
-        headers={"Content-Length": "5"},
-        content_type="video/mp4",
+def mock_upload(  # noqa: PLR0913
+    httpx2_mock,
+    folder_exists=False,
+    *,
+    s3_status=200,
+    s3_content=b"video",
+    file_item=None,
+    policy_url=POLICY_URL,
+    upload_status=200,
+):  # pylint: disable=too-many-arguments
+    """Mock the object storage and Drive calls of an upload, successful unless
+    told otherwise."""
+    httpx2_mock.add_response(
+        method="GET",
+        url=S3_URL,
+        status_code=s3_status,
+        content=s3_content,
+        headers={"Content-Length": str(len(s3_content)), "Content-Type": "video/mp4"},
     )
-    responses.get(
-        f"{API}/items/",
+    httpx2_mock.add_response(
+        method="GET",
+        url=LISTING,
         json={
             "count": 1 if folder_exists else 0,
             "next": None,
@@ -125,38 +143,39 @@ def mock_upload(folder_exists=False):
         },
     )
     if not folder_exists:
-        responses.post(
-            f"{API}/items/",
-            match=[
-                responses.matchers.json_params_matcher(
-                    {"type": "folder", "title": "Recordings"}
-                )
-            ],
+        httpx2_mock.add_response(
+            method="POST",
+            url=f"{API}/items/",
+            match_json={"type": "folder", "title": "Recordings"},
             json={"id": FOLDER_ID, "type": "folder", "depth": 1},
         )
-    responses.post(
-        f"{API}/items/{FOLDER_ID}/children/",
-        json={"id": FILE_ID, "policy": POLICY_URL},
+    httpx2_mock.add_response(
+        method="POST",
+        url=f"{API}/items/{FOLDER_ID}/children/",
+        json=file_item or {"id": FILE_ID, "policy": policy_url},
     )
-    responses.put(POLICY_URL)
-    responses.post(f"{API}/items/{FILE_ID}/upload-ended/", json={"id": FILE_ID})
+    httpx2_mock.add_response(method="PUT", url=policy_url, status_code=upload_status)
+    httpx2_mock.add_response(
+        method="POST", url=f"{API}/items/{FILE_ID}/upload-ended/", json={"id": FILE_ID}
+    )
 
 
-def mock_share(status=200):
+def mock_share(httpx2_mock, status=200):
     """Mock sharing the file in Drive."""
-    responses.post(
-        f"{API}/items/{FILE_ID}/batch-share/",
-        status=status,
+    httpx2_mock.add_response(
+        method="POST",
+        url=f"{API}/items/{FILE_ID}/batch-share/",
+        status_code=status,
         json={"accesses_created": 1, "invitations_created": 0, "skipped": []},
     )
 
 
-def calls_to(method, url):
-    """Return the calls made with this method to this URL, ignoring the query."""
+def calls_to(httpx2_mock, method, url):
+    """Return the requests made with this method to this URL, ignoring the query."""
     return [
-        call
-        for call in responses.calls
-        if call.request.method == method and call.request.url.split("?")[0] == url
+        request
+        for request in httpx2_mock.get_requests(method=method)
+        if str(request.url).split("?", maxsplit=1)[0] == url
     ]
 
 
@@ -177,11 +196,10 @@ def test_parameters_required(parameters, error):
         DriveBackend(**parameters)
 
 
-@responses.activate
-def test_deliver_success(delivery, audit_events):
+def test_deliver_success(delivery, audit_events, httpx2_mock):
     """The recording is streamed to a new folder, then shared."""
-    mock_upload()
-    mock_share()
+    mock_upload(httpx2_mock)
+    mock_share(httpx2_mock)
 
     assert deliver_recording(str(delivery.pk)) is True
 
@@ -193,23 +211,24 @@ def test_deliver_success(delivery, audit_events):
     assert delivery.credential_expires_at is None
     assert delivery.error == ""
 
-    [create_file] = calls_to("POST", f"{API}/items/{FOLDER_ID}/children/")
-    body = json.loads(create_file.request.body)
+    [create_file] = calls_to(httpx2_mock, "POST", f"{API}/items/{FOLDER_ID}/children/")
+    body = json.loads(create_file.content)
     assert body["size"] == 5
     filename = body["filename"]
     assert filename.startswith("weekly-") and filename.endswith(".mp4")
     assert all(
-        call.request.headers.get("Authorization") == f"Bearer {EXCHANGED_TOKEN}"
-        for call in responses.calls
-        if call.request.url.startswith(API)
+        request.headers.get("Authorization") == f"Bearer {EXCHANGED_TOKEN}"
+        for request in httpx2_mock.get_requests()
+        if str(request.url).startswith(API)
     )
-    [upload] = calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
-    assert upload.request.headers["Content-Length"] == "5"
-    assert upload.request.headers["x-amz-acl"] == "private"
+    [upload] = calls_to(httpx2_mock, "PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert upload.content == b"video"
+    assert upload.headers["Content-Length"] == "5"
+    assert upload.headers["x-amz-acl"] == "private"
 
     # Only the room administrator is shared with: not the starter, a member or a team
-    [share] = calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
-    assert json.loads(share.request.body) == {
+    [share] = calls_to(httpx2_mock, "POST", f"{API}/items/{FILE_ID}/batch-share/")
+    assert json.loads(share.content) == {
         "rows": [{"email": "admin@example.com", "role": "owner"}],
     }
 
@@ -221,95 +240,86 @@ def test_deliver_success(delivery, audit_events):
 
 
 @pytest.mark.parametrize("upload_acl", ["public-read", "default"])
-@responses.activate
-def test_deliver_upload_url_without_acl(delivery, settings, upload_acl):
+def test_deliver_upload_url_without_acl(delivery, settings, upload_acl, httpx2_mock):
     """An upload URL signing no ACL gets none, whatever the setting: an unsigned
     `x-amz-acl` would be refused."""
     settings.RECORDING_DELIVERY_BACKENDS = {
         "drive": drive_definition(upload_acl=upload_acl)
     }
     unsigned_url = "https://storage.example.com/upload?X-Amz-Signature=abc"
-    mock_upload()
-    mock_share()
-    responses.replace(
-        responses.POST,
-        f"{API}/items/{FOLDER_ID}/children/",
-        json={"id": FILE_ID, "policy": unsigned_url},
-    )
-    responses.put(unsigned_url)
+    mock_upload(httpx2_mock, policy_url=unsigned_url)
+    mock_share(httpx2_mock)
 
     assert deliver_recording(str(delivery.pk)) is True
 
-    [upload] = calls_to("PUT", unsigned_url.split("?", maxsplit=1)[0])
-    assert "x-amz-acl" not in upload.request.headers
+    [upload] = calls_to(httpx2_mock, "PUT", unsigned_url.split("?", maxsplit=1)[0])
+    assert "x-amz-acl" not in upload.headers
 
 
-@responses.activate
-def test_deliver_upload_acl_set(delivery, settings):
+def test_deliver_upload_acl_set(delivery, settings, httpx2_mock):
     """The configured ACL is the one sent, Drive having signed it."""
     settings.RECORDING_DELIVERY_BACKENDS = {
         "drive": drive_definition(upload_acl="bucket-owner-full-control")
     }
-    mock_upload()
-    mock_share()
+    mock_upload(httpx2_mock)
+    mock_share(httpx2_mock)
 
     assert deliver_recording(str(delivery.pk)) is True
 
-    [upload] = calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
-    assert upload.request.headers["x-amz-acl"] == "bucket-owner-full-control"
+    [upload] = calls_to(httpx2_mock, "PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert upload.headers["x-amz-acl"] == "bucket-owner-full-control"
 
 
-@responses.activate
-def test_deliver_upload_acl_missing(delivery, settings, schedule_retry):
+def test_deliver_upload_acl_missing(delivery, settings, schedule_retry, httpx2_mock):
     """Drive signing an ACL Meet is told there is none of is a configuration
     error: not tried again, the incomplete file deleted."""
     settings.RECORDING_DELIVERY_BACKENDS = {
         "drive": drive_definition(upload_acl="default")
     }
-    mock_upload()
-    responses.delete(f"{API}/items/{FILE_ID}/", status=204)
+    mock_upload(httpx2_mock)
+    httpx2_mock.add_response(
+        method="DELETE", url=f"{API}/items/{FILE_ID}/", status_code=204
+    )
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
     schedule_retry.assert_not_called()
-    assert not calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
-    assert len(calls_to("DELETE", f"{API}/items/{FILE_ID}/")) == 1
+    assert not calls_to(httpx2_mock, "PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert len(calls_to(httpx2_mock, "DELETE", f"{API}/items/{FILE_ID}/")) == 1
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert "requires an ACL" in delivery.error
     assert delivery.credential is None
 
 
-@responses.activate
-def test_deliver_existing_folder(delivery):
+def test_deliver_existing_folder(delivery, httpx2_mock):
     """The user's recordings folder is reused."""
-    mock_upload(folder_exists=True)
-    mock_share()
+    mock_upload(httpx2_mock, folder_exists=True)
+    mock_share(httpx2_mock)
 
     assert deliver_recording(str(delivery.pk)) is True
 
-    assert not calls_to("POST", f"{API}/items/")
+    assert not calls_to(httpx2_mock, "POST", f"{API}/items/")
 
 
-@responses.activate
-def test_deliver_no_one_to_share_with(delivery):
+def test_deliver_no_one_to_share_with(delivery, httpx2_mock):
     """Without other owners, Drive is not asked to share."""
     models.RecordingAccess.objects.filter(user__email="admin@example.com").delete()
-    mock_upload()
+    mock_upload(httpx2_mock)
 
     assert deliver_recording(str(delivery.pk)) is True
 
     delivery.refresh_from_db()
     assert delivery.status == Status.DELIVERED
-    assert not calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
+    assert not calls_to(httpx2_mock, "POST", f"{API}/items/{FILE_ID}/batch-share/")
 
 
-@responses.activate
-def test_deliver_already_shared(delivery):
+def test_deliver_already_shared(delivery, httpx2_mock):
     """If Drive skips emails for a valid reason, they count as shared."""
-    mock_upload()
-    responses.post(
-        f"{API}/items/{FILE_ID}/batch-share/",
+    mock_upload(httpx2_mock)
+    httpx2_mock.add_response(
+        method="POST",
+        url=f"{API}/items/{FILE_ID}/batch-share/",
         json={
             "accesses_created": 0,
             "invitations_created": 0,
@@ -324,8 +334,7 @@ def test_deliver_already_shared(delivery):
     assert delivery.error == ""
 
 
-@responses.activate
-def test_deliver_share_in_batches(delivery, settings, audit_events):
+def test_deliver_share_in_batches(delivery, settings, audit_events, httpx2_mock):
     """Owners are shared with in batches Drive accepts, a failed one only fails
     its emails."""
     settings.RECORDING_DELIVERY_BACKENDS = {
@@ -338,18 +347,18 @@ def test_deliver_share_in_batches(delivery, settings, audit_events):
             user__email=email,
             role=models.RoleChoices.OWNER,
         )
-    mock_upload()
-    mock_share()
-    mock_share(status=403)
+    mock_upload(httpx2_mock)
+    mock_share(httpx2_mock)
+    mock_share(httpx2_mock, status=403)
 
     assert deliver_recording(str(delivery.pk)) is False
 
-    first, second = calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
-    assert [row["email"] for row in json.loads(first.request.body)["rows"]] == [
+    first, second = calls_to(httpx2_mock, "POST", f"{API}/items/{FILE_ID}/batch-share/")
+    assert [row["email"] for row in json.loads(first.content)["rows"]] == [
         "admin@example.com",
         "owner-1@example.com",
     ]
-    assert [row["email"] for row in json.loads(second.request.body)["rows"]] == [
+    assert [row["email"] for row in json.loads(second.content)["rows"]] == [
         "owner-2@example.com",
     ]
 
@@ -363,11 +372,10 @@ def test_deliver_share_in_batches(delivery, settings, audit_events):
     assert event["lasuite"]["details"]["failures"] == 1
 
 
-@responses.activate
-def test_deliver_share_failure(delivery):
+def test_deliver_share_failure(delivery, httpx2_mock):
     """A file that could not be shared with everyone is partially delivered."""
-    mock_upload()
-    mock_share(status=403)
+    mock_upload(httpx2_mock)
+    mock_share(httpx2_mock, status=403)
 
     assert deliver_recording(str(delivery.pk)) is False
 
@@ -378,29 +386,29 @@ def test_deliver_share_failure(delivery):
     assert delivery.credential is None
 
 
-@responses.activate
-def test_deliver_temporary_failure_retries(delivery, schedule_retry):
+def test_deliver_temporary_failure_retries(delivery, schedule_retry, httpx2_mock):
     """An upload failing temporarily is tried again later, the incomplete file
     deleted."""
-    mock_upload()
-    responses.replace(responses.PUT, POLICY_URL, status=503)
-    responses.delete(f"{API}/items/{FILE_ID}/", status=204)
+    mock_upload(httpx2_mock, upload_status=503)
+    httpx2_mock.add_response(
+        method="DELETE", url=f"{API}/items/{FILE_ID}/", status_code=204
+    )
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
     schedule_retry.assert_called_once_with(60)
-    assert len(calls_to("DELETE", f"{API}/items/{FILE_ID}/")) == 1
+    assert len(calls_to(httpx2_mock, "DELETE", f"{API}/items/{FILE_ID}/")) == 1
     delivery.refresh_from_db()
     assert delivery.status == Status.IN_PROGRESS
     assert delivery.get_credential() == {"token": EXCHANGED_TOKEN}
     assert "503" in delivery.error
 
 
-@responses.activate
-def test_deliver_temporary_failure_last_attempt(delivery, audit_events, schedule_retry):
+def test_deliver_temporary_failure_last_attempt(
+    delivery, audit_events, schedule_retry, httpx2_mock
+):
     """After the last attempt, the delivery fails."""
-    mock_upload()
-    responses.replace(responses.GET, S3_URL, status=503)
+    mock_upload(httpx2_mock, s3_status=503)
 
     assert runner.deliver(str(delivery.pk), 3, schedule_retry=schedule_retry) is False
 
@@ -414,13 +422,13 @@ def test_deliver_temporary_failure_last_attempt(delivery, audit_events, schedule
     assert event["event"]["reason"] == "internal_error"
 
 
-@responses.activate
-def test_deliver_temporary_failure_credential_expiring(delivery, schedule_retry):
+def test_deliver_temporary_failure_credential_expiring(
+    delivery, schedule_retry, httpx2_mock
+):
     """No attempt is queued that the credential would not live to see."""
     delivery.credential_expires_at = timezone.now() + timedelta(seconds=30)
     delivery.save()
-    mock_upload()
-    responses.replace(responses.GET, S3_URL, status=503)
+    mock_upload(httpx2_mock, s3_status=503)
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
@@ -430,11 +438,9 @@ def test_deliver_temporary_failure_credential_expiring(delivery, schedule_retry)
     assert delivery.credential is None
 
 
-@responses.activate
-def test_deliver_temporary_failure_called_directly(delivery):
+def test_deliver_temporary_failure_called_directly(delivery, httpx2_mock):
     """Called directly, as when Celery is off, the task does not try again."""
-    mock_upload()
-    responses.replace(responses.GET, S3_URL, status=503)
+    mock_upload(httpx2_mock, s3_status=503)
 
     assert deliver_recording(str(delivery.pk)) is False
 
@@ -461,11 +467,9 @@ def test_deliver_recording_retries_with_celery():
     mock_retry.assert_called_once_with(countdown=240)
 
 
-@responses.activate
-def test_deliver_recording_not_found(delivery, schedule_retry):
+def test_deliver_recording_not_found(delivery, schedule_retry, httpx2_mock):
     """A recording missing from the object storage is not tried again."""
-    mock_upload()
-    responses.replace(responses.GET, S3_URL, status=404)
+    mock_upload(httpx2_mock, s3_status=404)
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
@@ -475,17 +479,15 @@ def test_deliver_recording_not_found(delivery, schedule_retry):
     assert "(404)" in delivery.error
 
 
-@responses.activate
-def test_deliver_empty_recording(delivery, audit_events, schedule_retry):
+def test_deliver_empty_recording(delivery, audit_events, schedule_retry, httpx2_mock):
     """An empty recording is not sent to Drive."""
-    mock_upload()
-    responses.replace(responses.GET, S3_URL, body=b"", headers={"Content-Length": "0"})
+    mock_upload(httpx2_mock, s3_content=b"")
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
     schedule_retry.assert_not_called()
-    assert not calls_to("POST", f"{API}/items/{FOLDER_ID}/children/")
-    assert not calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert not calls_to(httpx2_mock, "POST", f"{API}/items/{FOLDER_ID}/children/")
+    assert not calls_to(httpx2_mock, "PUT", POLICY_URL.split("?", maxsplit=1)[0])
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert "empty" in delivery.error
@@ -495,15 +497,9 @@ def test_deliver_empty_recording(delivery, audit_events, schedule_retry):
     assert event["lasuite"]["outcome"] == "failure"
 
 
-@responses.activate
-def test_deliver_unexpected_error(delivery, audit_events, schedule_retry):
+def test_deliver_unexpected_error(delivery, audit_events, schedule_retry, httpx2_mock):
     """An unexpected error fails the delivery at once and drops the credential."""
-    mock_upload()
-    responses.replace(
-        responses.POST,
-        f"{API}/items/{FOLDER_ID}/children/",
-        json={"policy": POLICY_URL},
-    )
+    mock_upload(httpx2_mock, file_item={"policy": POLICY_URL})
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
@@ -516,11 +512,12 @@ def test_deliver_unexpected_error(delivery, audit_events, schedule_retry):
     assert event["lasuite"]["outcome"] == "failure"
 
 
-@responses.activate
-def test_deliver_unexpected_error_after_upload(delivery, audit_events, schedule_retry):
+def test_deliver_unexpected_error_after_upload(
+    delivery, audit_events, schedule_retry, httpx2_mock
+):
     """A recording already in Drive is partially delivered when sharing it crashes,
     and not uploaded again."""
-    mock_upload()
+    mock_upload(httpx2_mock)
 
     with mock.patch.object(DriveBackend, "_share", side_effect=RuntimeError("boom")):
         assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
@@ -538,11 +535,10 @@ def test_deliver_unexpected_error_after_upload(delivery, audit_events, schedule_
     assert event["lasuite"]["details"]["destination_id"] == FILE_ID
 
 
-@responses.activate
-def test_deliver_refused(delivery, audit_events, schedule_retry):
+def test_deliver_refused(delivery, audit_events, schedule_retry, httpx2_mock):
     """A refused token is not tried again, and audited as an authentication
     failure."""
-    responses.get(f"{API}/items/", status=401)
+    httpx2_mock.add_response(method="GET", url=LISTING, status_code=401)
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
@@ -555,34 +551,33 @@ def test_deliver_refused(delivery, audit_events, schedule_retry):
     assert event["event"]["reason"] == "authentication_failed"
 
 
-@responses.activate
-def test_deliver_unexpected_listing(delivery, schedule_retry):
+def test_deliver_unexpected_listing(delivery, schedule_retry, httpx2_mock):
     """A listing Drive's versioned API should not give fails the delivery for
     good, and creates no folder: the next delivery would make yet another."""
-    responses.get(
-        f"{API}/items/",
+    httpx2_mock.add_response(
+        method="GET",
+        url=LISTING,
         json={"count": 1, "next": None, "results": [{"id": FOLDER_ID}]},
     )
-    create_folder = responses.post(f"{API}/items/", json={"id": FOLDER_ID})
+    httpx2_mock.add_response(method="POST", url=f"{API}/items/", json={"id": FOLDER_ID})
 
     assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
 
     schedule_retry.assert_not_called()
-    assert create_folder.call_count == 0
+    assert not calls_to(httpx2_mock, "POST", f"{API}/items/")
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert delivery.error == "Drive listed an item without 'type'"
 
 
-@responses.activate
-def test_deliver_expired_credential(delivery, audit_events):
+def test_deliver_expired_credential(delivery, audit_events, httpx2_mock):
     """A credential known to be expired is not even tried."""
     delivery.credential_expires_at = timezone.now() - timedelta(minutes=1)
     delivery.save()
 
     assert deliver_recording(str(delivery.pk)) is False
 
-    assert not responses.calls
+    assert not httpx2_mock.get_requests()
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert "expired" in delivery.error
@@ -591,15 +586,14 @@ def test_deliver_expired_credential(delivery, audit_events):
     assert event["event"]["reason"] == "authentication_failed"
 
 
-@responses.activate
-def test_deliver_without_credential(delivery):
+def test_deliver_without_credential(delivery, httpx2_mock):
     """Without a credential, nothing is tried."""
     delivery.drop_credential()
     delivery.save()
 
     assert deliver_recording(str(delivery.pk)) is False
 
-    assert not responses.calls
+    assert not httpx2_mock.get_requests()
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
     assert "No credential" in delivery.error

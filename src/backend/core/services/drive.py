@@ -6,17 +6,17 @@ See https://github.com/suitenumerique/drive/blob/main/docs/resource_server.md
 """
 
 import logging
+from collections.abc import Iterable
 from urllib.parse import parse_qs, urlparse
 
-import requests
-from requests_toolbelt import StreamingIterator
+import httpx2
 
 logger = logging.getLogger(__name__)
 
-# (connect, read) timeouts, in seconds. The upload one covers a
-# whole recording being relayed to Drive's object storage.
-API_TIMEOUT = (10, 30)
-UPLOAD_TIMEOUT = (10, 1800)
+# Timeouts, in seconds: 10 to connect, then the one given. The upload one
+# covers a whole recording being relayed to Drive's object storage.
+API_TIMEOUT = httpx2.Timeout(30, connect=10)
+UPLOAD_TIMEOUT = httpx2.Timeout(1800, connect=10)
 
 # Items requested per page when listing; Drive caps it at its MAX_PAGE_SIZE (200).
 LIST_PAGE_SIZE = 100
@@ -38,16 +38,14 @@ class DriveError(Exception):
         self.status_code = status_code
 
     @classmethod
-    def from_request_exception(cls, message: str, exc: requests.RequestException):
-        """Build the error from a failed `requests` call, with its status code."""
+    def from_http_error(cls, message: str, exc: httpx2.HTTPError):
+        """Build the error from a failed HTTP call, with its status code."""
 
-        response = getattr(exc, "response", None)
-
-        if response is None:
+        if not isinstance(exc, httpx2.HTTPStatusError):
             # No answer at all: connection error, timeout...
             return cls(message)
 
-        status_code = response.status_code
+        status_code = exc.response.status_code
         return cls(f"{message} ({status_code})", status_code=status_code)
 
 
@@ -73,7 +71,7 @@ class LasuiteDriveClient:
     """
 
     def __init__(self, token: str, *, base_url: str):
-        """Prepare a session authenticated with the user's token."""
+        """Prepare a client authenticated with the user's token."""
 
         self._base_url = (base_url or "").rstrip("/")
 
@@ -83,37 +81,37 @@ class LasuiteDriveClient:
         if not token:
             raise DriveError("A token is required to call Drive.")
 
-        self._session = requests.Session()
-        self._session.headers.update(
-            {
+        self._client = httpx2.Client(
+            headers={
                 "Authorization": f"Bearer {token}",
                 "Content-Type": "application/json",
-            }
+            },
+            timeout=API_TIMEOUT,
+            follow_redirects=True,
         )
 
     def __enter__(self):
-        """Allow use as a context manager, closing the session on exit."""
+        """Allow use as a context manager, closing the client on exit."""
         return self
 
     def __exit__(self, *args):
-        """Close the underlying HTTP session."""
+        """Close the underlying HTTP client."""
         self.close()
 
     def close(self):
-        """Release the underlying HTTP session."""
-        self._session.close()
+        """Release the underlying HTTP client."""
+        self._client.close()
 
     def _request(self, method, path, **kwargs):
         """Perform an authenticated call to the external API and return its body."""
 
         url = f"{self._base_url}{path}"
-        kwargs.setdefault("timeout", API_TIMEOUT)
 
         try:
-            response = self._session.request(method, url, **kwargs)
+            response = self._client.request(method, url, **kwargs)
             response.raise_for_status()
-        except requests.RequestException as exc:
-            raise DriveError.from_request_exception(
+        except httpx2.HTTPError as exc:
+            raise DriveError.from_http_error(
                 f"Drive call failed: {method} {path}", exc
             ) from exc
 
@@ -225,21 +223,25 @@ class LasuiteDriveClient:
         self,
         *,
         policy_url: str,
-        stream,
-        content_length,
+        stream: Iterable[bytes],
+        content_length: int,
         content_type,
         acl: str | None = None,
     ):
-        """Push `stream` to the presigned URL, without buffering it as a whole.
+        """Push the chunks of `stream` to the presigned URL, without buffering
+        them as a whole.
 
         `acl` must be the one Drive signed (its AWS_S3_UPLOAD_ACL): the URL does not
         carry the value, only whether one is signed. It is sent only then, an
         unsigned `x-amz-acl` being refused by the object storage.
         """
 
-        # `StreamingIterator` makes `requests` send the size instead of chunking the
-        # body, which presigned S3 uploads reject.
-        headers = {"Content-Type": content_type}
+        # An explicit Content-Length makes httpx2 send the size instead of chunking
+        # the body, which presigned S3 uploads reject.
+        headers = {
+            "Content-Length": str(content_length),
+            "Content-Type": content_type,
+        }
 
         if signs_header(policy_url, "x-amz-acl"):
             if not acl:
@@ -249,17 +251,17 @@ class LasuiteDriveClient:
             headers["x-amz-acl"] = acl
 
         try:
-            # A bare `requests.put`, not the authenticated session: the presigned
+            # A bare `httpx2.put`, not the authenticated client: the presigned
             # URL carries its own credentials
-            response = requests.put(
+            response = httpx2.put(
                 policy_url,
-                data=StreamingIterator(content_length, stream),
+                content=stream,
                 headers=headers,
                 timeout=UPLOAD_TIMEOUT,
             )
             response.raise_for_status()
-        except requests.RequestException as exc:
-            raise DriveError.from_request_exception(
+        except httpx2.HTTPError as exc:
+            raise DriveError.from_http_error(
                 "Upload to Drive's object storage failed", exc
             ) from exc
 

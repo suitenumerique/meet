@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from django.conf import settings
 
-import requests
+import httpx2
 from lasuite.configuration.values import SecretFileValue
 
 from core import utils
@@ -20,9 +20,12 @@ if TYPE_CHECKING:
     from core.models import RecordingDelivery
     from core.recording.delivery.authentication.base import Credential
 
-# (connect, read) timeouts of the object storage download, in seconds. The read
-# one has to accommodate a whole recording being relayed.
-DOWNLOAD_TIMEOUT = (10, 1800)
+# Timeouts of the object storage download, in seconds: 10 to connect, then one
+# accommodating a whole recording being relayed.
+DOWNLOAD_TIMEOUT = httpx2.Timeout(1800, connect=10)
+
+# Size of the chunks the recording is relayed in, in bytes.
+DOWNLOAD_CHUNK_SIZE = 1024 * 1024
 
 
 def is_temporary(status_code: int | None) -> bool:
@@ -44,9 +47,12 @@ def read_secret(variable: str) -> str | None:
 
 @dataclass(frozen=True)
 class RecordingStream:
-    """An open download of the recording from the object storage."""
+    """An open download of the recording from the object storage.
 
-    raw: Any
+    `chunks` yields the bytes as stored, `size` of them in all.
+    """
+
+    chunks: Iterator[bytes]
     size: int
     content_type: str
 
@@ -55,7 +61,7 @@ class RecordingStream:
 class RecordingFile:
     """The recording in the object storage.
 
-    This class should always be used to reach the file. No backend deals with 
+    This class should always be used to reach the file. No backend deals with
     signed URLs.
     """
 
@@ -78,35 +84,46 @@ class RecordingFile:
         )
 
         message = "Could not download the recording from the object storage"
-        try:
-            response = requests.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT)
-            response.raise_for_status()
-        except requests.RequestException as exc:
-            status_code = getattr(getattr(exc, "response", None), "status_code", None)
-            error_class = (
-                DeliveryTemporaryError if is_temporary(status_code) else DeliveryError
-            )
-            suffix = f" ({status_code})" if status_code else ""
-            raise error_class(f"{message}{suffix}") from exc
-
-        with response:
-            content_length = response.headers.get("Content-Length")
-            if content_length is None:
-                raise DeliveryError(
-                    "The object storage did not return the recording size."
+        with httpx2.Client(timeout=DOWNLOAD_TIMEOUT, follow_redirects=True) as client:
+            try:
+                response = client.send(client.build_request("GET", url), stream=True)
+                response.raise_for_status()
+            except httpx2.HTTPError as exc:
+                status_code = (
+                    exc.response.status_code
+                    if isinstance(exc, httpx2.HTTPStatusError)
+                    else None
                 )
+                error_class = (
+                    DeliveryTemporaryError
+                    if is_temporary(status_code)
+                    else DeliveryError
+                )
+                suffix = f" ({status_code})" if status_code else ""
+                raise error_class(f"{message}{suffix}") from exc
 
-            size = int(content_length)
-            if size == 0:
-                raise DeliveryError("The recording is empty.")
+            try:
+                content_length = response.headers.get("Content-Length")
+                if content_length is None:
+                    raise DeliveryError(
+                        "The object storage did not return the recording size."
+                    )
 
-            yield RecordingStream(
-                raw=response.raw,
-                size=size,
-                content_type=response.headers.get(
-                    "Content-Type", "application/octet-stream"
-                ),
-            )
+                size = int(content_length)
+                if size == 0:
+                    raise DeliveryError("The recording is empty.")
+
+                # Raw bytes, as the size counts them: not decoded from any
+                # Content-Encoding
+                yield RecordingStream(
+                    chunks=response.iter_raw(DOWNLOAD_CHUNK_SIZE),
+                    size=size,
+                    content_type=response.headers.get(
+                        "Content-Type", "application/octet-stream"
+                    ),
+                )
+            finally:
+                response.close()
 
 
 @dataclass(frozen=True)

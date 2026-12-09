@@ -146,7 +146,7 @@ class DriveBackend(BaseBackend):
             try:
                 drive.upload_content(
                     policy_url=item["policy"],
-                    stream=stream.raw,
+                    stream=stream.chunks,
                     content_length=stream.size,
                     content_type=stream.content_type,
                     acl=self.upload_acl,
