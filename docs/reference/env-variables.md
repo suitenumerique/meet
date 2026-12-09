@@ -56,7 +56,7 @@ their switch is set:
 | `DJANGO_ALLOWED_HOSTS`{#DJANGO_ALLOWED_HOSTS} | **Yes** | -- | Comma-separated list of allowed hostnames |
 | `DJANGO_CSRF_TRUSTED_ORIGINS`{#DJANGO_CSRF_TRUSTED_ORIGINS} | No | -- | Comma-separated HTTPS origins allowed to send form posts from another domain. Requests from Meet's own domain, through the reverse proxy, need nothing here |
 | `NUM_PROXIES`{#NUM_PROXIES} | No | `1` | Proxies in front of the backend that append to `X-Forwarded-For`; rate limits and audit events read the client's address that many entries from the right. If it is too low, every client gets a proxy's address; if it is too high, a client can pick its own. The Docker Compose template sets `2`: the reverse proxy and the frontend's nginx |
-| `DJANGO_LANGUAGE_CODE`{#DJANGO_LANGUAGE_CODE} | No | `en-us` | Default language code for the Django backend |
+| `DJANGO_LANGUAGE_CODE`{#DJANGO_LANGUAGE_CODE} | No | `en-us` | Default language code for the Django backend, and the fallback language of the interface when the visitor's browser language is not supported |
 | `DJANGO_LANGUAGES`{#DJANGO_LANGUAGES} | No | English, French, Dutch, German, Spanish | Languages a user's profile can store, as `code,name` pairs separated by `;`, e.g. `en-us,English;fr-fr,French`. The interface's language picker keeps its own fixed list. |
 | `SESSION_COOKIE_AGE`{#SESSION_COOKIE_AGE} | No | `43200` | Session cookie lifetime in seconds, 12 hours by default |
 | `DJANGO_SUPERUSER_EMAIL`{#DJANGO_SUPERUSER_EMAIL} | Helm only | -- | Email of the admin account the Helm chart's `createsuperuser` Job creates |
