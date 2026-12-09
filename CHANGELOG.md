@@ -8,6 +8,52 @@ and this project adheres to
 
 <!-- towncrier release notes start -->
 
+## [1.40.0] - 2026-12-09
+
+### Added
+
+- ✨(backend) Require application domain
+- ✨(backend) add room end-to-end encryption mode, behind ENCRYPTION_ENABLED
+- ✨(frontend) auto-open picture-in-picture on tab switch and screen share
+- 👷(ci) check that migration numbers are unique
+
+### Changed
+
+- ⚡️(docker) load DINUM styles and Marianne font from the HTML head
+- ⚡️(frontend) load hidden intro slides on hover of the next button
+- ⚡️(frontend) optimize the government brand SVGs of the DINUM image
+- ⚡️(frontend) request relevant translations with the global ones
+- ⚡️(frontend) request the config and the user ahead of the bundle
+- ⚡️(frontend) shorten the homepage fade-in from 500ms to 300ms
+- ⚡️(frontend) show the page without waiting for settings translations
+- ⬆️(summary) upgrade base image to python 3.13.18-alpine3.24
+- 🔨(release) build the changelog from towncrier news fragments
+- 🔨(release) date the upgrade notes when preparing a release
+
+### Fixed
+
+- ♿️(frontend) announce the full screen share warning #2006
+- ♿️(frontend) announce the recording waiting-for-tracks message #2008
+- ♿️(frontend) keep focus on the speaker test button while it plays
+- ♿️(frontend) turn the speaker test button into a toggle that stops the test
+- ⬆️(frontend) bump livekit-client to 2.26.0
+- ⬆️(summary) update ffmpeg to 8.1.4-r0
+- 🐛(frontend) clarify that transcription includes audio recording
+- 🐛(frontend) collect metadata for transcribed screen recordings
+- 🐛(frontend) ignore notifications from people not allowed to send them
+- 🐛(frontend) show recording settings tabs to participants allowed to
+- 🐛(summary) clean up interrupted recording downloads
+- 👷(ci) renew the trivy ignore list of the agents image
+- 🔒️(agents) upgrade glibc to fix CVE-2026-136270
+- 🔒️(agents) upgrade shadow to fix CVE-2026-135901
+- 🔒️(backend) upgrade django to 5.2.20 to fix security issues
+- 🔒️(backend) upgrade joserfc to 1.7.7 to fix CVE-2026-119284
+- 🔒️(frontend) bump nginx to 1.31.10 to fix CVE-2026-132779
+- 🔒️(frontend) upgrade busybox to 1.37.0-r32 to fix CVE-2026-140044
+- 🔒️(summary) upgrade busybox and zlib to fix CVE-2026-140044 and CVE-2026-85091
+- 🔒️(summary) upgrade sqlite-libs to 3.54.1-r0 to fix CVEs
+- 🔥(summary) remove apk floors shipped by the base image
+
 ## [1.39.0] - 2026-11-29
 
 ### Added

@@ -1,7 +1,7 @@
 
 [project]
 name = "summary"
-version = "1.39.0"
+version = "1.40.0"
 requires-python = ">=3.13"
 dependencies = [
     "certifi>=2026.10.19",
