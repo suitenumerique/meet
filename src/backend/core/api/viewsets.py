@@ -516,7 +516,6 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             models.Recording.objects.filter(pk=recording.pk).update(
                 status=models.RecordingStatusChoices.FAILED_TO_START
             )
-            delivery_service.abandon(recording, "The recording failed to start.")
             return drf_response.Response(
                 {"error": f"Recording failed to start for room {room.slug}"},
                 status=drf_status.HTTP_502_BAD_GATEWAY,

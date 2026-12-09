@@ -48,7 +48,8 @@ def is_delivered(recording: models.Recording) -> bool:
 def has_file(recording: models.Recording) -> bool:
     """Tell whether the file of a recording is in storage, or about to be.
 
-    The recording alone decides whether it can be delivered.
+    The recording alone decides whether it can be delivered: when it fails, its
+    delivery stays pending, with a credential that nothing uses.
     """
     return recording.is_savable() or recording.is_saved
 
@@ -148,7 +149,7 @@ def report_unclaimed(delivery: models.RecordingDelivery) -> bool:
     """
 
     # What was read before claiming it may be stale: another dispatch may have
-    # claimed it meanwhile, or the recording may have been abandoned.
+    # claimed it meanwhile or failed it.
     delivery.refresh_from_db()
     if delivery.status == Status.FAILED:
         logger.warning(
@@ -259,20 +260,3 @@ def redeliver(recording: models.Recording) -> bool:
         delivery.save()
 
     return dispatch(recording)
-
-
-def abandon(recording: models.Recording, reason: str) -> None:
-    """Give up a delivery that has not started: the recording will never be saved."""
-
-    try:
-        delivery = recording.delivery
-    except models.RecordingDelivery.DoesNotExist:
-        return
-
-    if delivery.status != Status.PENDING:
-        return
-
-    delivery.drop_credential()
-    delivery.status = Status.FAILED
-    delivery.error = reason
-    delivery.save()

@@ -51,7 +51,8 @@ class BaseAuthentication(ABC):
     def capture(self, request, *, session_key: str) -> Credential | None:
         """The recording starts: return what the delivery will need.
 
-        e.g. an exchanged token.
+        e.g. an exchanged token. Give it an expiration whenever possible: nothing
+        drops the credential of a recording that fails before being delivered.
 
         Raises:
             DeliveryAuthenticationError

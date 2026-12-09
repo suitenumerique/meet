@@ -1151,28 +1151,6 @@ def test_start_recording_delivery_transcript(
     assert not hasattr(Recording.objects.get(), "delivery")
 
 
-def test_start_recording_delivery_worker_error_drops_credential(
-    mock_worker_service_factory, mock_worker_manager, settings, drive_delivery
-):
-    """A recording that fails to start drops its credential, but others may share
-    it."""
-    settings.RECORDING_ENABLE = True
-    mock_worker_manager.start = mock.Mock(side_effect=RecordingStartError("boom"))
-    room = RoomFactory()
-    client, user = _start_recording_client(room)
-    _log_in_to_drive(client, user)
-
-    response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-recording/", {"mode": "screen_recording"}
-    )
-
-    assert response.status_code == 502
-    delivery = Recording.objects.get().delivery
-    assert delivery.status == "failed"
-    assert delivery.error == "The recording failed to start."
-    assert delivery.credential is None
-
-
 def test_start_recording_delivery_twice_in_a_session(
     mock_worker_service_factory, mock_worker_manager, settings, drive_delivery
 ):

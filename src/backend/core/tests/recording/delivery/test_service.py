@@ -390,12 +390,12 @@ def test_dispatch_recording_without_file_nor_delivery(recording_status):
 def test_dispatch_claimed_meanwhile(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     mock_task, test_backends, current, expected, caplog
 ):
-    """A delivery read as pending, but claimed or abandoned meanwhile, is not
+    """A delivery read as pending, but claimed or failed meanwhile, is not
     delivered, and its current status is the one logged."""
     delivery = factories.RecordingDeliveryFactory(backend="queued")
     stale = models.RecordingDelivery.objects.get(pk=delivery.pk)
     models.RecordingDelivery.objects.filter(pk=delivery.pk).update(
-        status=current, error="abandoned" if current == Status.FAILED else ""
+        status=current, error="boom" if current == Status.FAILED else ""
     )
 
     with (
@@ -408,7 +408,7 @@ def test_dispatch_claimed_meanwhile(  # pylint: disable=too-many-arguments,too-m
     delivery.refresh_from_db()
     assert delivery.status == current
     if current == Status.FAILED:
-        assert "cannot be delivered: abandoned" in caplog.text
+        assert "cannot be delivered: boom" in caplog.text
     else:
         assert "already in_progress" in caplog.text
 
@@ -574,7 +574,7 @@ def test_redeliver_recording_without_file(test_backends, recording_status):
     delivery = factories.RecordingDeliveryFactory(
         backend="inline",
         status=Status.FAILED,
-        error="The recording failed.",
+        error="No token in the session.",
         recording__status=recording_status,
     )
 
@@ -583,45 +583,4 @@ def test_redeliver_recording_without_file(test_backends, recording_status):
     assert not RecordingBackend.calls
     delivery.refresh_from_db()
     assert delivery.status == Status.FAILED
-    assert delivery.error == "The recording failed."
-
-
-# abandon
-
-
-def test_abandon_drops_the_credential(encryption_key):
-    """A recording that will never be saved drops its credential, others may
-    share it."""
-    delivery = factories.RecordingDeliveryFactory()
-    delivery.set_credential({"token": "exchanged-token"}, None)
-    delivery.save()
-
-    service.abandon(delivery.recording, "The recording failed.")
-
-    delivery.refresh_from_db()
-    assert delivery.status == Status.FAILED
-    assert delivery.error == "The recording failed."
-    assert delivery.credential is None
-
-
-def test_abandon_without_delivery():
-    """A recording without delivery has nothing to abandon."""
-    recording = factories.RecordingFactory(mode="transcript")
-
-    service.abandon(recording, "The recording failed.")
-
-    assert not models.RecordingDelivery.objects.exists()
-
-
-@pytest.mark.parametrize(
-    "status", [Status.IN_PROGRESS, Status.DELIVERED, Status.FAILED]
-)
-def test_abandon_only_pending(status):
-    """Only a delivery still waiting for its recording is abandoned."""
-    delivery = factories.RecordingDeliveryFactory(status=status)
-
-    service.abandon(delivery.recording, "The recording failed.")
-
-    delivery.refresh_from_db()
-    assert delivery.status == status
-    assert delivery.error == ""
+    assert delivery.error == "No token in the session."
