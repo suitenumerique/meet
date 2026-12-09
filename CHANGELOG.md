@@ -54,6 +54,10 @@ and this project adheres to
 - 🔒️(summary) upgrade sqlite-libs to 3.54.1-r0 to fix CVEs
 - 🔥(summary) remove apk floors shipped by the base image
 
+### Fixed
+
+- 🔒️(backend) revoke lobby admission of removed authenticated participants
+
 ## [1.39.0] - 2026-11-29
 
 ### Added

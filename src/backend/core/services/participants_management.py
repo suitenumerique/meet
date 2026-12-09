@@ -79,8 +79,8 @@ class ParticipantsManagement:
         PresenceCache().clear(room_name, identity)
 
         try:
-            LobbyService().clear_participant_cache(
-                room_id=uuid.UUID(room_name), participant_id=identity
+            LobbyService().clear_participants_by_livekit_identity(
+                room_id=uuid.UUID(room_name), livekit_identity=identity
             )
         except (ValueError, TypeError) as exc:
             logger.warning(

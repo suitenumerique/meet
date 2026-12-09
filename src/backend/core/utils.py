@@ -75,6 +75,17 @@ def get_publish_sources(
     return room_sources
 
 
+def get_livekit_identity(user, participant_id: Optional[str] = None) -> str:
+    """Return the LiveKit identity a token is issued under for this requester.
+
+    Authenticated users are always identified by their `sub`. Anonymous users
+    are identified by `participant_id` when provided, a random UUID otherwise.
+    """
+    if user.is_anonymous:
+        return participant_id or str(uuid4())
+    return str(user.sub)
+
+
 def generate_token(  # noqa: PLR0917
     room: str,
     user,
@@ -121,11 +132,10 @@ def generate_token(  # noqa: PLR0917
         can_subscribe=True,
     )
 
+    identity = get_livekit_identity(user, participant_id)
     if user.is_anonymous:
-        identity = participant_id or str(uuid4())
         default_username = "Anonymous"
     else:
-        identity = str(user.sub)
         default_username = user.full_name or str(user)
 
     if color is None:

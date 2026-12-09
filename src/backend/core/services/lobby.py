@@ -48,9 +48,18 @@ class LobbyParticipant:
     color: str
     id: str
     entered_at: str
+    livekit_identity: Optional[str] = None
+
+    def __post_init__(self):
+        # Necessary for the transition period following the addition of `livekit_identity`
+        if self.livekit_identity is None:
+            self.livekit_identity = self.id
 
     def to_dict(self) -> Dict[str, str]:
-        """Serialize the participant object to a dict representation."""
+        """Serialize the participant object to its public dict representation.
+
+        Don't include `livekit_identity`.
+        """
         return {
             "status": self.status.value,
             "username": self.username,
@@ -58,6 +67,10 @@ class LobbyParticipant:
             "color": self.color,
             "entered_at": self.entered_at,
         }
+
+    def to_cache_dict(self) -> Dict[str, Optional[str]]:
+        """Serialize the participant object for cache storage."""
+        return {**self.to_dict(), "livekit_identity": self.livekit_identity}
 
     @classmethod
     def from_dict(cls, data: dict) -> "LobbyParticipant":
@@ -72,6 +85,7 @@ class LobbyParticipant:
                 id=data["id"],
                 color=data["color"],
                 entered_at=data["entered_at"],
+                livekit_identity=data.get("livekit_identity"),
             )
         except (KeyError, ValueError) as e:
             logger.exception("Error creating Participant from dict:")
@@ -181,10 +195,14 @@ class LobbyService:
         participant = None
         if participant_id:
             participant = self._get_participant(room.id, participant_id)
+            if participant is not None and participant.livekit_identity != (
+                utils.get_livekit_identity(user, participant.id)
+            ):
+                participant = None
 
         is_new_participant = participant is None
         if is_new_participant:
-            participant = self._create_participant(username)
+            participant = self._create_participant(username, user)
 
         room_id = str(room.id)
         user_role = room.get_role(user)
@@ -242,10 +260,12 @@ class LobbyService:
         )
         self._index_touch(room_id)
 
-    def _create_participant(self, username: str) -> LobbyParticipant:
+    def _create_participant(self, username: str, user) -> LobbyParticipant:
         """Create a new waiting participant without persisting it.
 
         Participant identifiers are minted here, server-side, exclusively.
+        The LiveKit identity the participant will join under is recorded so
+        the entry can be revoked when that identity is removed from the room.
         """
         participant_id = str(uuid.uuid4())
         participant = LobbyParticipant(
@@ -254,6 +274,7 @@ class LobbyService:
             id=participant_id,
             entered_at=timezone.now().isoformat(),
             color=utils.generate_color(participant_id),
+            livekit_identity=utils.get_livekit_identity(user, participant_id),
         )
         return participant
 
@@ -261,7 +282,7 @@ class LobbyService:
         """Persist a participant in the room's lobby."""
         cache.set(
             self._get_cache_key(room_id, participant.id),
-            participant.to_dict(),
+            participant.to_cache_dict(),
             timeout=settings.LOBBY_WAITING_TIMEOUT,
         )
         self._index_add(room_id, participant.id)
@@ -385,7 +406,7 @@ class LobbyService:
             raise
 
         participant.status = status
-        cache.set(cache_key, participant.to_dict(), timeout=timeout)
+        cache.set(cache_key, participant.to_cache_dict(), timeout=timeout)
         self._index_touch(room_id)
 
         return participant
@@ -409,3 +430,44 @@ class LobbyService:
         cache_key = self._get_cache_key(room_id, participant_id)
         cache.delete(cache_key)
         self._index_remove(room_id, participant_id)
+
+    def clear_participants_by_livekit_identity(
+        self, room_id: UUID, livekit_identity: str
+    ) -> None:
+        """Clear every lobby entry whose token is issued under a LiveKit identity.
+
+        The entry keyed by the identity itself is cleared without going through
+        the room index, so an anonymous participant's admission is revoked even
+        if the index was lost.
+        """
+        self.clear_participant_cache(room_id, livekit_identity)
+
+        member_ids = self._index_members(room_id)
+        if not member_ids:
+            return
+
+        keys_by_id = {
+            participant_id: self._get_cache_key(room_id, participant_id)
+            for participant_id in member_ids
+        }
+        data = cache.get_many(list(keys_by_id.values()))
+
+        matched_ids = []
+        for participant_id, cache_key in keys_by_id.items():
+            raw_participant = data.get(cache_key)
+            if raw_participant is None:
+                continue
+            try:
+                participant = LobbyParticipant.from_dict(raw_participant)
+            except LobbyParticipantParsingError:
+                continue
+            if participant.livekit_identity == livekit_identity:
+                matched_ids.append(participant_id)
+
+        if not matched_ids:
+            return
+
+        cache.delete_many(
+            [keys_by_id[participant_id] for participant_id in matched_ids]
+        )
+        self._index_remove(room_id, *matched_ids)
