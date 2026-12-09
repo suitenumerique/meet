@@ -958,7 +958,9 @@ class BaseDelivery(BaseModel):
         verbose_name=_("Destination ID"),
         help_text=_("What the backend created at its destination, e.g. a Drive item."),
     )
-    destination_url = models.URLField(
+    # Not a URLField: a link that does not validate, e.g. to a host without a dot,
+    # must not prevent a delivery that went through from being saved.
+    destination_url = models.CharField(
         max_length=2048,
         blank=True,
         default="",

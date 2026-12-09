@@ -11,8 +11,10 @@ before deliveries existed, is delivered by email.
 """
 
 import logging
+from datetime import timedelta
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 from celery.exceptions import OperationalError as CeleryOperationalError
@@ -167,6 +169,26 @@ def report_unclaimed(delivery: models.RecordingDelivery) -> bool:
     return True
 
 
+def claim(delivery: models.RecordingDelivery) -> bool:
+    """Set a delivery in progress, unless another dispatch did already.
+
+    One in progress for too long was interrupted, e.g. its worker was killed:
+    nothing else would ever end it, so it can be claimed again.
+    """
+
+    now = timezone.now()
+    stuck_since = now - timedelta(
+        seconds=settings.RECORDING_DELIVERY_STUCK_AFTER_SECONDS
+    )
+    claimed = models.RecordingDelivery.objects.filter(
+        Q(status=Status.PENDING)
+        | Q(status=Status.IN_PROGRESS, updated_at__lt=stuck_since),
+        pk=delivery.pk,
+    ).update(status=Status.IN_PROGRESS, updated_at=now)
+
+    return bool(claimed)
+
+
 def dispatch(recording: models.Recording) -> bool:
     """Deliver a finished video recording, by the backend chosen when it started.
 
@@ -184,11 +206,7 @@ def dispatch(recording: models.Recording) -> bool:
     delivery = get_or_create_delivery(recording)
 
     # Avoid dual deliveries due to concurrent dispatch requests
-    claimed = models.RecordingDelivery.objects.filter(
-        pk=delivery.pk, status=Status.PENDING
-    ).update(status=Status.IN_PROGRESS, updated_at=timezone.now())
-
-    if not claimed:
+    if not claim(delivery):
         return report_unclaimed(delivery)
 
     delivery.status = Status.IN_PROGRESS
@@ -214,7 +232,9 @@ def dispatch(recording: models.Recording) -> bool:
         )
         return False
 
-    return True
+    # When Celery is off, the delivery is over already, and may have failed
+    delivery.refresh_from_db(fields=["status"])
+    return delivery.status != Status.FAILED
 
 
 def redeliver(recording: models.Recording) -> bool:
@@ -223,9 +243,12 @@ def redeliver(recording: models.Recording) -> bool:
     A delivery that is over is sent again when its backend needs no credential,
     or it still has one. Once a Drive delivery is over, its token is dropped:
     sending it again would upload the file twice anyway.
+
+    Only a saved recording: before, its file may not be complete, and delivering
+    it would leave nothing to deliver when it ends.
     """
 
-    if not has_file(recording):
+    if not recording.is_saved:
         logger.warning(
             "Recording %s is %s, it cannot be delivered again",
             recording.id,

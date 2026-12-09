@@ -113,6 +113,7 @@ def mock_upload(  # noqa: PLR0913
     s3_content=b"video",
     file_item=None,
     upload_status=200,
+    complete_status=200,
 ):  # pylint: disable=too-many-arguments
     """Mock the object storage and Drive calls of an upload, successful unless
     told otherwise."""
@@ -155,7 +156,10 @@ def mock_upload(  # noqa: PLR0913
     )
     httpx2_mock.add_response(method="PUT", url=POLICY_URL, status_code=upload_status)
     httpx2_mock.add_response(
-        method="POST", url=f"{API}/items/{FILE_ID}/upload-ended/", json={"id": FILE_ID}
+        method="POST",
+        url=f"{API}/items/{FILE_ID}/upload-ended/",
+        status_code=complete_status,
+        json={"id": FILE_ID},
     )
 
 
@@ -403,6 +407,77 @@ def test_deliver_temporary_failure_retries(delivery, schedule_retry, httpx2_mock
     assert delivery.status == Status.IN_PROGRESS
     assert delivery.get_credential() == {"token": EXCHANGED_TOKEN}
     assert "503" in delivery.error
+
+
+@pytest.mark.parametrize("delete_status", [204, 404])
+def test_deliver_unconfirmed_upload_deleted(
+    delivery, schedule_retry, delete_status, httpx2_mock
+):
+    """An upload Drive does not confirm is tried again once the file is gone."""
+    mock_upload(httpx2_mock, complete_status=504)
+    httpx2_mock.add_response(
+        method="DELETE", url=f"{API}/items/{FILE_ID}/", status_code=delete_status
+    )
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_called_once_with(60)
+    delivery.refresh_from_db()
+    assert delivery.status == Status.IN_PROGRESS
+    assert delivery.destination_id == ""
+
+
+def test_deliver_unconfirmed_upload_not_deleted(
+    delivery, audit_events, schedule_retry, httpx2_mock
+):
+    """An upload Drive does not confirm, whose file cannot be deleted, is not tried
+    again: the file may be there already."""
+    mock_upload(httpx2_mock, complete_status=504)
+    httpx2_mock.add_response(
+        method="DELETE", url=f"{API}/items/{FILE_ID}/", status_code=403
+    )
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.PARTIALLY_DELIVERED
+    assert delivery.destination_id == FILE_ID
+    assert delivery.destination_url == f"{FRONTEND}/explorer/items/files/{FILE_ID}"
+    assert delivery.credential is None
+    assert "504" in delivery.error
+
+    [event] = find_events(audit_events, "recording.delivery")
+    assert event["lasuite"]["outcome"] == "failure"
+
+
+def test_deliver_refused_upload_not_deleted(delivery, schedule_retry, httpx2_mock):
+    """An upload Drive refuses to complete fails, deleted or not."""
+    mock_upload(httpx2_mock, complete_status=400)
+    httpx2_mock.add_response(
+        method="DELETE", url=f"{API}/items/{FILE_ID}/", status_code=403
+    )
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+
+
+def test_deliver_incomplete_upload_not_deleted(delivery, schedule_retry, httpx2_mock):
+    """An upload that failed is tried again, even if its file, which Drive does not
+    make available, cannot be deleted."""
+    mock_upload(httpx2_mock, upload_status=503)
+    httpx2_mock.add_response(
+        method="DELETE", url=f"{API}/items/{FILE_ID}/", status_code=403
+    )
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_called_once_with(60)
+    delivery.refresh_from_db()
+    assert delivery.status == Status.IN_PROGRESS
 
 
 def test_deliver_temporary_failure_last_attempt(

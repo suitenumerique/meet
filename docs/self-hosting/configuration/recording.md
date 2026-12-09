@@ -244,7 +244,7 @@ RECORDING_ENCODING_DEFAULT_PROFILE=small
 
 Each recording has a delivery, under `/admin/` → **Core → Recordings**, telling its backend, its status and its last error. A delivery is `delivered`, `partially_delivered` when some of its users could not get it, for example a Drive share that failed, or `failed`. The [audit log](audit-logging.md) records it as `recording.delivery`.
 
-The admin action **Resend notification to external service** delivers a recording again: emails it again, for example. It refuses when the backend needs a credential the delivery no longer has: a recording delivered to Drive cannot be pushed twice.
+The admin action **Resend notification to external service** delivers a recording again: emails it again, for example. It refuses when the recording is not saved yet, or when the backend needs a credential the delivery no longer has: a recording delivered to Drive cannot be pushed twice. A delivery interrupted halfway, for example by a worker that was killed, stays `in_progress`: the action sends it again once [`RECORDING_DELIVERY_STUCK_AFTER_SECONDS`](../../reference/env-variables.md#RECORDING_DELIVERY_STUCK_AFTER_SECONDS) have passed.
 
 ### Push recordings to Drive
 
@@ -268,7 +268,7 @@ A push failing for a reason worth another attempt, a timeout or an error of Driv
     | Resource | Actions | What for |
     |---|---|---|
     | `items` | `list`, `create`, `children`, `upload_ended` | Required |
-    | `items` | `destroy` | Optional: Meet moves the files whose upload failed to the user's trash. Without it, schedule Drive's `clean_pending_items` and `purge_deleted_items` commands |
+    | `items` | `destroy` | Optional: Meet moves the files whose upload failed to the user's trash. Without it, schedule Drive's `clean_pending_items` and `purge_deleted_items` commands, and a push Drive does not confirm the end of is not tried again, as the file could end up in Drive twice |
     | `items` | `batch_share` | Sharing with the room's host and co-hosts |
 
 4. **In Meet**, set the Drive variables:

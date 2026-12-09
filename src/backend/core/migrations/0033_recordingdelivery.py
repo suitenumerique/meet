@@ -24,7 +24,7 @@ class Migration(migrations.Migration):
                 ('credential', models.TextField(blank=True, editable=False, help_text='Encrypted credential to deliver on behalf of the user. Dropped once the delivery is over.', null=True, verbose_name='Credential')),
                 ('credential_expires_at', models.DateTimeField(blank=True, null=True, verbose_name='Credential expiration')),
                 ('destination_id', models.CharField(blank=True, default='', help_text='What the backend created at its destination, e.g. a Drive item.', max_length=255, verbose_name='Destination ID')),
-                ('destination_url', models.URLField(blank=True, default='', max_length=2048, verbose_name='Destination URL')),
+                ('destination_url', models.CharField(blank=True, default='', max_length=2048, verbose_name='Destination URL')),
                 ('error', models.TextField(blank=True, default='', verbose_name='Last error')),
                 ('details', models.JSONField(blank=True, default=dict, help_text='What the backend reported, e.g. the recipients it failed for.', verbose_name='Details')),
                 ('recording', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='delivery', to='core.recording', verbose_name='Recording')),

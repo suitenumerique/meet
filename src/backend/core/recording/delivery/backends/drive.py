@@ -107,8 +107,8 @@ class DriveBackend(BaseBackend):
     def deliver(self, delivery, file, credential) -> DeliveryResult:
         """Upload the recording, then share it.
 
-        The upload may be tried again: an incomplete file is deleted first. The
-        sharing is not: once the file is in Drive, an error carries it.
+        The upload may be tried again, while no complete file can be in Drive.
+        The sharing is not: once the file is in Drive, an error carries it.
         """
 
         token = credential.data.get("token") if credential else None
@@ -127,9 +127,7 @@ class DriveBackend(BaseBackend):
             except DriveError as exc:
                 raise translate(exc) from exc
 
-            result = DeliveryResult(
-                destination_id=item_id, destination_url=self.get_url(item_id)
-            )
+            result = self._get_result(item_id)
 
             try:
                 failures = self._share(drive, delivery, item_id)
@@ -144,6 +142,12 @@ class DriveBackend(BaseBackend):
         """Return the link to a file in Drive's interface."""
         return f"{self.frontend_base_url}/explorer/items/files/{item_id}"
 
+    def _get_result(self, item_id: str) -> DeliveryResult:
+        """Return what the service saves about a file in Drive."""
+        return DeliveryResult(
+            destination_id=item_id, destination_url=self.get_url(item_id)
+        )
+
     def _get_or_create_folder(self, drive: LasuiteDriveClient) -> dict:
         """Return the user's recordings folder, at the root of their Drive."""
         return drive.find_root_folder(self.folder_name) or drive.create_folder(
@@ -153,13 +157,21 @@ class DriveBackend(BaseBackend):
     def _upload(self, drive: LasuiteDriveClient, file, parent_id: str) -> str:
         """Stream the recording to a new file, return its ID.
 
-        A file left incomplete by a failure is deleted, if Drive allows it.
+        A file left incomplete by a failure is deleted, if Drive allows it: until
+        its upload is declared over, Drive does not make it available anyway.
+
+        Raises:
+            DriveError: nothing is available in Drive, trying again is safe.
+            DeliveryError: the file may be available in Drive, trying again could
+                duplicate it.
         """
 
         with file.open() as stream:
             item = drive.create_file(
                 filename=file.name, size=stream.size, parent_id=parent_id
             )
+
+            item_id = item["id"]
 
             try:
                 drive.upload_content(
@@ -169,17 +181,38 @@ class DriveBackend(BaseBackend):
                     content_type=stream.content_type,
                     acl=self.upload_acl,
                 )
-                drive.complete_upload(item["id"])
             except DriveError:
-                try:
-                    drive.delete_item(item["id"])
-                except DriveError:
-                    logger.warning(
-                        "Could not delete the incomplete Drive item %s", item["id"]
-                    )
+                self._delete_incomplete(drive, item_id)
                 raise
 
-        return item["id"]
+        try:
+            drive.complete_upload(item_id)
+        except DriveError as exc:
+            deleted = self._delete_incomplete(drive, item_id)
+            # Without a clear answer, Drive may have made the file available
+            if not deleted and is_temporary(exc.status_code):
+                raise DeliveryError(
+                    f"Drive may not have completed the upload: {exc}",
+                    result=self._get_result(item_id),
+                ) from exc
+            raise
+
+        return item_id
+
+    @staticmethod
+    def _delete_incomplete(drive: LasuiteDriveClient, item_id: str) -> bool:
+        """Delete a file whose upload failed, return whether it is gone."""
+
+        try:
+            drive.delete_item(item_id)
+        except DriveError as exc:
+            if exc.status_code == 404:
+                return True
+            logger.warning(
+                "Could not delete the incomplete Drive item %s: %s", item_id, exc
+            )
+            return False
+        return True
 
     @staticmethod
     def get_share_recipients(delivery: models.RecordingDelivery) -> list[str]:

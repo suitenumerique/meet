@@ -377,13 +377,20 @@ class RecordingDeliveryInline(admin.StackedInline):
         "user",
         "credential_expires_at",
         "destination_id",
-        "destination_url",
+        "destination_link",
         "error",
         "details",
         "created_at",
         "updated_at",
     )
     readonly_fields = fields
+
+    @admin.display(description=_("Destination URL"))
+    def destination_link(self, obj):
+        """Return a link to what the backend created at its destination."""
+        if not obj.destination_url:
+            return self.get_empty_value_display()
+        return format_html('<a href="{0}">{0}</a>', obj.destination_url)
 
     def has_add_permission(self, request, obj=None):
         """Deliveries are created when a recording starts, never by hand."""

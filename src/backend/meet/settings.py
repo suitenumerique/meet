@@ -1004,6 +1004,11 @@ class Base(Configuration):
     RECORDING_DELIVERY_MAX_ATTEMPTS = values.PositiveIntegerValue(
         3, environ_name="RECORDING_DELIVERY_MAX_ATTEMPTS", environ_prefix=None
     )
+    RECORDING_DELIVERY_STUCK_AFTER_SECONDS = StrictlyPositiveIntegerValue(
+        6 * 60 * 60,
+        environ_name="RECORDING_DELIVERY_STUCK_AFTER_SECONDS",
+        environ_prefix=None,
+    )
     RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS = values.PositiveIntegerValue(
         60 * 60,
         environ_name="RECORDING_DELIVERY_SIGNED_URL_EXPIRY_SECONDS",

@@ -2,7 +2,7 @@
 
 # pylint: disable=redefined-outer-name,unused-argument
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest import mock
 
@@ -23,6 +23,7 @@ from core.recording.delivery.authentication.token_exchange import (
 from core.recording.delivery.backends.base import BaseBackend, DeliveryResult
 from core.recording.delivery.exceptions import (
     DeliveryAuthenticationError,
+    DeliveryError,
     DeliveryTemporaryError,
 )
 from core.tests.conftest import drive_definition
@@ -81,6 +82,13 @@ def test_backends(settings, encryption_key):
             "AUTHENTICATION": {"BACKEND": f"{TEST_MODULE}.RefreshingAuthentication"},
         },
     }
+
+
+def set_updated_ago(delivery, seconds):
+    """Make a delivery last updated that many seconds ago."""
+    models.RecordingDelivery.objects.filter(pk=delivery.pk).update(
+        updated_at=datetime.now(tz=timezone.utc) - timedelta(seconds=seconds)
+    )
 
 
 def make_request(user):
@@ -327,6 +335,79 @@ def test_dispatch_never_twice(mock_task, test_backends, status):
     assert delivery.status == status
 
 
+@pytest.mark.parametrize(
+    ("outcome", "expected", "status"),
+    [
+        (None, True, Status.DELIVERED),
+        (
+            DeliveryResult(destination_id="item", failures=["a@example.com"]),
+            True,
+            Status.PARTIALLY_DELIVERED,
+        ),
+        (DeliveryError("refused"), False, Status.FAILED),
+        (DeliveryTemporaryError("busy"), False, Status.FAILED),
+    ],
+)
+def test_dispatch_celery_off(test_backends, outcome, expected, status):
+    """When Celery is off, the delivery is over when dispatched: a failure is
+    not reported as on its way."""
+    RecordingBackend.outcome = outcome
+    delivery = factories.RecordingDeliveryFactory(backend="queued")
+
+    assert service.dispatch(delivery.recording) is expected
+
+    assert len(RecordingBackend.calls) == 1
+    delivery.refresh_from_db()
+    assert delivery.status == status
+
+
+@pytest.mark.parametrize("backend", ["queued", "inline"])
+def test_dispatch_interrupted(test_backends, settings, backend):
+    """A delivery in progress for too long was interrupted: it is delivered."""
+    settings.RECORDING_DELIVERY_STUCK_AFTER_SECONDS = 3600
+    delivery = factories.RecordingDeliveryFactory(
+        backend=backend, status=Status.IN_PROGRESS
+    )
+    set_updated_ago(delivery, 3660)
+
+    assert service.dispatch(delivery.recording) is True
+
+    assert len(RecordingBackend.calls) == 1
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+
+
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_interrupted_once(mock_task, test_backends, settings):
+    """An interrupted delivery claimed again is in progress anew."""
+    settings.RECORDING_DELIVERY_STUCK_AFTER_SECONDS = 3600
+    delivery = factories.RecordingDeliveryFactory(
+        backend="queued", status=Status.IN_PROGRESS
+    )
+    set_updated_ago(delivery, 3660)
+
+    assert service.dispatch(delivery.recording) is True
+    assert service.dispatch(delivery.recording) is True
+
+    mock_task.delay.assert_called_once_with(str(delivery.pk))
+
+
+@pytest.mark.parametrize(
+    "status", [Status.PARTIALLY_DELIVERED, Status.DELIVERED, Status.FAILED]
+)
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_dispatch_over_is_never_interrupted(mock_task, test_backends, status):
+    """A delivery over is not delivered again, however long ago it ended."""
+    delivery = factories.RecordingDeliveryFactory(backend="queued", status=status)
+    set_updated_ago(delivery, 30 * 24 * 3600)
+
+    service.dispatch(delivery.recording)
+
+    mock_task.delay.assert_not_called()
+    delivery.refresh_from_db()
+    assert delivery.status == status
+
+
 @mock.patch("core.recording.delivery.service.deliver_recording")
 def test_dispatch_broker_unavailable(mock_task, test_backends):
     """When the delivery cannot be queued, it stays pending with its credential."""
@@ -477,6 +558,21 @@ def test_deliver_unknown_delivery():
     assert runner.deliver("8e5a7b1e-3a0c-4f63-b8a8-2f1f6f0c9d12") is False
 
 
+@pytest.mark.parametrize("url", ["http://drive:3000/item", "None/item", "drive/item"])
+def test_deliver_link_not_validated(test_backends, url):
+    """A delivery that went through is saved, whatever its link looks like."""
+    RecordingBackend.outcome = DeliveryResult(destination_url=url)
+    delivery = factories.RecordingDeliveryFactory(
+        backend="queued", status=Status.IN_PROGRESS
+    )
+
+    assert runner.deliver(str(delivery.pk)) is True
+
+    delivery.refresh_from_db()
+    assert delivery.status == Status.DELIVERED
+    assert delivery.destination_url == url
+
+
 def test_deliver_retry_cannot_be_queued(test_backends):
     """When another attempt cannot be queued, the delivery fails, rather than
     stay in progress forever."""
@@ -520,7 +616,7 @@ def test_redeliver_without_credential_needed(test_backends, status):
 def test_redeliver_credential_dropped(drive_delivery):
     """A delivery over has dropped its credential: it cannot be sent again."""
     delivery = factories.RecordingDeliveryFactory(
-        backend="drive", status=Status.DELIVERED
+        backend="drive", status=Status.DELIVERED, recording__status="saved"
     )
 
     with mock.patch("core.recording.delivery.service.deliver_recording") as mock_task:
@@ -535,7 +631,9 @@ def test_redeliver_credential_dropped(drive_delivery):
 def test_redeliver_failed_with_credential(mock_task, drive_delivery):
     """A delivery that failed with its credential left, e.g. when queued, is sent
     again."""
-    delivery = factories.RecordingDeliveryFactory(backend="drive", status=Status.FAILED)
+    delivery = factories.RecordingDeliveryFactory(
+        backend="drive", status=Status.FAILED, recording__status="saved"
+    )
     delivery.set_credential({"token": "exchanged-token"}, None)
     delivery.save()
 
@@ -548,7 +646,7 @@ def test_redeliver_failed_with_credential(mock_task, drive_delivery):
 def test_redeliver_in_progress(mock_task, test_backends):
     """A delivery in progress is left alone."""
     delivery = factories.RecordingDeliveryFactory(
-        backend="queued", status=Status.IN_PROGRESS
+        backend="queued", status=Status.IN_PROGRESS, recording__status="saved"
     )
 
     assert service.redeliver(delivery.recording) is True
@@ -556,9 +654,45 @@ def test_redeliver_in_progress(mock_task, test_backends):
     mock_task.delay.assert_not_called()
 
 
+@mock.patch("core.recording.delivery.service.deliver_recording")
+def test_redeliver_interrupted(mock_task, drive_delivery, settings):
+    """An interrupted delivery is sent again, with the credential it still has."""
+    settings.RECORDING_DELIVERY_STUCK_AFTER_SECONDS = 3600
+    delivery = factories.RecordingDeliveryFactory(
+        backend="drive", status=Status.IN_PROGRESS, recording__status="saved"
+    )
+    delivery.set_credential({"token": "exchanged-token"}, None)
+    delivery.save()
+    set_updated_ago(delivery, 3660)
+
+    assert service.redeliver(delivery.recording) is True
+
+    mock_task.delay.assert_called_once_with(str(delivery.pk))
+    delivery.refresh_from_db()
+    assert delivery.get_credential() == {"token": "exchanged-token"}
+
+
+@pytest.mark.parametrize("recording_status", ["active", "stopped"])
+def test_redeliver_recording_not_saved(test_backends, recording_status):
+    """A resend from the admin does not use up the delivery of a recording that
+    is not over: it is still delivered when it ends."""
+    delivery = factories.RecordingDeliveryFactory(
+        backend="inline", recording__status=recording_status
+    )
+
+    assert service.redeliver(delivery.recording) is False
+
+    assert not RecordingBackend.calls
+    delivery.refresh_from_db()
+    assert delivery.status == Status.PENDING
+
+    assert service.dispatch(delivery.recording) is True
+    assert len(RecordingBackend.calls) == 1
+
+
 def test_redeliver_without_delivery():
     """A recording started before deliveries existed is delivered by email."""
-    recording = factories.RecordingFactory(mode="screen_recording", status="stopped")
+    recording = factories.RecordingFactory(mode="screen_recording", status="saved")
     factories.UserRecordingAccessFactory(recording=recording)
 
     with mock.patch("core.recording.delivery.backends.email.send_email.delay"):
