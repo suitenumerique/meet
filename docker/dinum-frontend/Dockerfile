@@ -63,7 +63,7 @@ RUN npx webpack --mode production
 
 
 # ---- Front-end image ----
-FROM nginx/nginx-unprivileged:1.31.9-alpine3.24 AS frontend-production
+FROM nginx/nginx-unprivileged:1.31.10-alpine3.24 AS frontend-production
 
 USER root
 RUN apk add --no-cache --upgrade 'libxml2>=2.13.9-r3' \
