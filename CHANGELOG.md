@@ -12,7 +12,7 @@ and this project adheres to
 
 - ✨(summary) make the STT request timeout configurable
 - ✨(summary) make ASR response format configurable #1946
-- ✨(backend) deliver recordings through pluggable backends, one pushing them to Drive
+- ✨(backend) deliver recordings through pluggable backends, one pushing them to LaSuite Drive
 
 ### Fixed
 

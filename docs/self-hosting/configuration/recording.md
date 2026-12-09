@@ -253,11 +253,11 @@ The admin action **Resend notification to external service** delivers a recordin
 
 #### The token Meet calls Drive with
 
-Meet calls Drive as a [resource server](https://github.com/suitenumerique/drive/blob/main/docs/resource_server.md), on behalf of the user who started the recording. The user's access token is exchanged with [Menshen](https://github.com/suitenumerique/menshen) for a token targeting Drive when the user logs in, the only time their access token is sure to be fresh, and kept encrypted in their session. A recording that starts gets a copy, dropped once the delivery is over. The token is shared by the recordings of the session, and never revoked: it stays valid until it expires, even if the user logs out or is disabled meanwhile.
+Meet calls Drive as a [resource server](https://github.com/suitenumerique/drive/blob/main/docs/resource_server.md), on behalf of the user who started the recording. The user's access token is exchanged with [Menshen](https://github.com/suitenumerique/menshen) for a token targeting Drive. The token is requested when the user logs in, the only time their access token is sure to be fresh, and kept encrypted in their session. A recording that starts gets a copy, dropped once the delivery is over. The token is shared by the recordings of the session, and never revoked: it stays valid until it expires, even if the user logs out or is disabled meanwhile.
 
 Without a valid token, a recording still starts, but is not pushed. The user may have logged in while Menshen was unavailable or before recordings were pushed to Drive, or be embedding Meet without a session of their own. Until they log in again, their recordings are delivered by [`RECORDING_DELIVERY_DRIVE_FALLBACK`](../../reference/env-variables.md#RECORDING_DELIVERY_DRIVE_FALLBACK), `email` by default, or not at all when it is empty. The audit log's `recording.delivery` tells which, in `fallback`.
 
-A push failing for a reason worth another attempt, a timeout or an error of Drive or of the object storage, is tried again, up to [`RECORDING_DELIVERY_MAX_ATTEMPTS`](../../reference/env-variables.md#RECORDING_DELIVERY_MAX_ATTEMPTS) times, waiting 1, 2, 4… minutes in between, unless the token would have expired by then. Once the file is in Drive, it is not uploaded again. The push runs in a Celery worker: without [`CELERY_ENABLED`](../../reference/env-variables.md#CELERY_ENABLED), it runs within the request ending the recording, and is not tried again.
+A push failing for a reason worth another attempt, a timeout or an error of Drive or of the object storage, is tried again, up to [`RECORDING_DELIVERY_MAX_ATTEMPTS`](../../reference/env-variables.md#RECORDING_DELIVERY_MAX_ATTEMPTS) times, with backoff. The push runs in a Celery worker: without [`CELERY_ENABLED`](../../reference/env-variables.md#CELERY_ENABLED), it runs within the request ending the recording, and is not tried again.
 
 #### Set it up
 
@@ -285,7 +285,7 @@ A push failing for a reason worth another attempt, a timeout or an error of Driv
     OIDC_STORE_REFRESH_TOKEN_KEY_FILE=/run/secrets/fernet_key
     ```
 
-    `RECORDING_DELIVERY_DRIVE_AUDIENCE` is the audience Drive is registered under in Menshen. `RECORDING_DELIVERY_DRIVE_SCOPE` holds the scopes of the actions above, as named in Drive's `MENSHEN_REQUIRED_SCOPES`. Menshen refuses the whole exchange if its rule does not grant one of them: leave out the scopes of the actions you do not allow, such as `drive:item:destroy`. [`OIDC_STORE_REFRESH_TOKEN_KEY`](../../reference/env-variables.md#OIDC_STORE_REFRESH_TOKEN_KEY) tells how to generate the key. Secrets are read from the file `NAME_FILE` points to, or from `NAME` itself. The backend refuses to start when one of these is missing.
+    `RECORDING_DELIVERY_DRIVE_AUDIENCE` is the audience Drive is registered under in Menshen. `RECORDING_DELIVERY_DRIVE_SCOPE` holds the scopes of the actions above, as named in Drive's `MENSHEN_REQUIRED_SCOPES`. Menshen refuses the whole exchange if its rule does not grant one of them. [`OIDC_STORE_REFRESH_TOKEN_KEY`](../../reference/env-variables.md#OIDC_STORE_REFRESH_TOKEN_KEY) tells how to generate the key. Secrets are read from the file `NAME_FILE` points to, or from `NAME` itself. The backend refuses to start when one of these is missing.
 
 ### Your own delivery backend
 
@@ -309,27 +309,8 @@ Each alias takes:
 `RECORDING_DELIVERY_EXTRA_BACKENDS` is plain JSON, never a secret: name the variable holding one in `PARAMETERS`, and read it with `read_secret()`, which follows the same `_FILE` rules as Meet's own secrets.
 
 ```python title="acme_meet/delivery.py"
-import requests
-
-from core.recording.delivery.backends.base import (
-    BaseBackend,
-    DeliveryResult,
-    is_temporary,
-    read_secret,
-)
-from core.recording.delivery.exceptions import (
-    DeliveryError,
-    DeliveryInvalidBackendError,
-    DeliveryTemporaryError,
-)
-
-
 class WebhookBackend(BaseBackend):
-    """Tell a webhook a recording is ready.
-
-    Runs in a Celery worker, the default: the call may be slow, and is tried
-    again when the webhook fails temporarily.
-    """
+    """Tell a webhook a recording is ready."""
 
     def __init__(self, *, url, secret_variable):
         self.url = url
@@ -338,16 +319,14 @@ class WebhookBackend(BaseBackend):
             raise DeliveryInvalidBackendError(f"{secret_variable} is not set.")
 
     def deliver(self, delivery, file, credential):
-        response = requests.post(
-            self.url,
-            json={"recording": str(delivery.recording_id), "name": file.name},
-            headers={"Authorization": f"Bearer {self.secret}"},
-            timeout=10,
-        )
-        if not response.ok:
-            error = DeliveryTemporaryError if is_temporary(response.status_code) else DeliveryError
-            raise error(f"The webhook answered {response.status_code}")
-        return DeliveryResult(destination_id=response.json()["id"])
+        response = POST self.url
+            body {recording: delivery.recording_id, name: file.name}
+            with the bearer token self.secret
+        if response failed:
+            if is_temporary(response.status):
+                raise DeliveryTemporaryError
+            raise DeliveryError
+        return DeliveryResult(destination_id=response.id)
 ```
 
 `deliver()` makes the recording available to its users, and returns a `DeliveryResult`: what it created, and the users it failed for, if any. Meet saves it, and the status: a backend never writes the delivery.
@@ -356,6 +335,10 @@ class WebhookBackend(BaseBackend):
 - **Errors.** Raise `DeliveryTemporaryError` for an attempt worth repeating, a timeout, a 429 or a 5xx, but only while nothing exists at the destination: clean up first. Once something exists, raise `DeliveryError` with `result=` what it is, or report the users it failed for in the result. Any other error fails the delivery.
 - **Where it runs.** By default, in a Celery worker, tried again on `DeliveryTemporaryError`. With `inline = True`, directly in the request ending the recording, once, never tried again: only for a `deliver()` that returns at once because it hands its slow work to tasks of its own, as the email backend queues one email task per user.
 - **One instance per alias.** It holds nothing about a user: the delivery and the credential come as arguments.
+
+#### Contribute to the codebase
+
+If you built a generic delivery backend, feel free to open a pull request and we will gladly review it.
 
 ## Test it
 

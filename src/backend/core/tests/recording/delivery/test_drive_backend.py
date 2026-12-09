@@ -31,7 +31,11 @@ pytestmark = pytest.mark.django_db
 Status = models.RecordingDeliveryStatusChoices
 
 S3_URL = "https://s3.example.com/recordings/recording.mp4"
-POLICY_URL = "https://storage.example.com/upload?X-Amz-Signature=abc"
+# Drive signs its AWS_S3_UPLOAD_ACL into the upload URL
+POLICY_URL = (
+    "https://storage.example.com/upload"
+    "?X-Amz-SignedHeaders=content-length%3Bhost%3Bx-amz-acl&X-Amz-Signature=abc"
+)
 FOLDER_ID = "0b3c0ae4-91f9-4c47-a9fa-5d7a0c3f8f01"
 FILE_ID = "8e5a7b1e-3a0c-4f63-b8a8-2f1f6f0c9d12"
 # Opaque tokens shorter than 43 characters are refused by the client
@@ -201,6 +205,7 @@ def test_deliver_success(delivery, audit_events):
     )
     [upload] = calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
     assert upload.request.headers["Content-Length"] == "5"
+    assert upload.request.headers["x-amz-acl"] == "private"
 
     # Only the room administrator is shared with: not the starter, a member or a team
     [share] = calls_to("POST", f"{API}/items/{FILE_ID}/batch-share/")
@@ -213,6 +218,66 @@ def test_deliver_success(delivery, audit_events):
     assert event["lasuite"]["details"]["backend"] == "drive"
     assert event["lasuite"]["details"]["destination_id"] == FILE_ID
     assert EXCHANGED_TOKEN not in str(audit_events)
+
+
+@pytest.mark.parametrize("upload_acl", ["public-read", "default"])
+@responses.activate
+def test_deliver_upload_url_without_acl(delivery, settings, upload_acl):
+    """An upload URL signing no ACL gets none, whatever the setting: an unsigned
+    `x-amz-acl` would be refused."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": drive_definition(upload_acl=upload_acl)
+    }
+    unsigned_url = "https://storage.example.com/upload?X-Amz-Signature=abc"
+    mock_upload()
+    mock_share()
+    responses.replace(
+        responses.POST,
+        f"{API}/items/{FOLDER_ID}/children/",
+        json={"id": FILE_ID, "policy": unsigned_url},
+    )
+    responses.put(unsigned_url)
+
+    assert deliver_recording(str(delivery.pk)) is True
+
+    [upload] = calls_to("PUT", unsigned_url.split("?", maxsplit=1)[0])
+    assert "x-amz-acl" not in upload.request.headers
+
+
+@responses.activate
+def test_deliver_upload_acl_set(delivery, settings):
+    """The configured ACL is the one sent, Drive having signed it."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": drive_definition(upload_acl="bucket-owner-full-control")
+    }
+    mock_upload()
+    mock_share()
+
+    assert deliver_recording(str(delivery.pk)) is True
+
+    [upload] = calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert upload.request.headers["x-amz-acl"] == "bucket-owner-full-control"
+
+
+@responses.activate
+def test_deliver_upload_acl_missing(delivery, settings, schedule_retry):
+    """Drive signing an ACL Meet is told there is none of is a configuration
+    error: not tried again, the incomplete file deleted."""
+    settings.RECORDING_DELIVERY_BACKENDS = {
+        "drive": drive_definition(upload_acl="default")
+    }
+    mock_upload()
+    responses.delete(f"{API}/items/{FILE_ID}/", status=204)
+
+    assert runner.deliver(str(delivery.pk), schedule_retry=schedule_retry) is False
+
+    schedule_retry.assert_not_called()
+    assert not calls_to("PUT", POLICY_URL.split("?", maxsplit=1)[0])
+    assert len(calls_to("DELETE", f"{API}/items/{FILE_ID}/")) == 1
+    delivery.refresh_from_db()
+    assert delivery.status == Status.FAILED
+    assert "requires an ACL" in delivery.error
+    assert delivery.credential is None
 
 
 @responses.activate

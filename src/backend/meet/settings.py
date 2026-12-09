@@ -982,6 +982,14 @@ class Base(Configuration):
                     environ_name="RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE",
                     environ_prefix=None,
                 ),
+                # Drive's AWS_S3_UPLOAD_ACL: the ACL its upload URLs sign, which must
+                # be sent as signed. "default" when Drive signs none; Meet then
+                # sends none either, as whenever the URL does not sign one.
+                "upload_acl": values.Value(
+                    "private",
+                    environ_name="RECORDING_DELIVERY_DRIVE_UPLOAD_ACL",
+                    environ_prefix=None,
+                ),
             },
             # The user's access token is exchanged with Menshen, when they log in,
             # for a token targeting Drive. Its lifetime, set by Menshen's exchange
@@ -1010,9 +1018,9 @@ class Base(Configuration):
                     ),
                 },
             },
-            # Without a token when the recording starts, e.g. the user logged in
-            # while Menshen was unavailable: deliver by this alias, or, empty, not
-            # at all.
+            # Without a token when the recording starts (e.g. the user logged in
+            # while Menshen was unavailable): deliver by this method (alias), 
+            # or not at all (if `None`)
             "FALLBACK": values.Value(
                 "email",
                 environ_name="RECORDING_DELIVERY_DRIVE_FALLBACK",

@@ -9,9 +9,25 @@ import pytest
 import requests
 import responses
 
-from core.services.drive import DriveError, DriveResponseError, LasuiteDriveClient
+from core.services.drive import (
+    DriveConfigurationError,
+    DriveError,
+    DriveResponseError,
+    LasuiteDriveClient,
+    signs_header,
+)
 
 API = "https://drive.example.com/external_api/v1.0"
+UPLOAD_URL = "https://storage.example.com/upload"
+# As boto3 presigns a `put_object` with an ACL
+SIGNED_ACL_URL = (
+    f"{UPLOAD_URL}?X-Amz-Algorithm=AWS4-HMAC-SHA256"
+    "&X-Amz-SignedHeaders=content-length%3Bhost%3Bx-amz-acl&X-Amz-Signature=abc"
+)
+UNSIGNED_ACL_URL = (
+    f"{UPLOAD_URL}?X-Amz-Algorithm=AWS4-HMAC-SHA256"
+    "&X-Amz-SignedHeaders=content-length%3Bhost&X-Amz-Signature=abc"
+)
 ITEM_ID = "6f0b2b43-bf2b-4c4f-9a35-7f34f3c1d0a1"
 
 
@@ -280,16 +296,32 @@ def test_delete_item(drive):
     assert len(responses.calls) == 1
 
 
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        (SIGNED_ACL_URL, True),
+        (SIGNED_ACL_URL.replace("x-amz-acl", "X-Amz-Acl"), True),
+        (UNSIGNED_ACL_URL, False),
+        (UPLOAD_URL, False),
+    ],
+)
+def test_signs_header(url, expected):
+    """A header is signed when the URL's X-Amz-SignedHeaders lists it."""
+    assert signs_header(url, "x-amz-acl") is expected
+
+
 @responses.activate
 def test_upload_content(drive):
-    """The content is streamed to the presigned URL with its size."""
-    responses.put("https://storage.example.com/upload")
+    """The content is streamed to the presigned URL with its size and the ACL
+    it signs."""
+    responses.put(SIGNED_ACL_URL)
 
     drive.upload_content(
-        policy_url="https://storage.example.com/upload",
+        policy_url=SIGNED_ACL_URL,
         stream=io.BytesIO(b"video"),
         content_length=5,
         content_type="video/mp4",
+        acl="private",
     )
 
     request = responses.calls[0].request
@@ -300,13 +332,43 @@ def test_upload_content(drive):
 
 
 @responses.activate
+def test_upload_content_acl_not_signed(drive):
+    """An ACL the URL does not sign is not sent: the storage would refuse it."""
+    responses.put(UNSIGNED_ACL_URL)
+
+    drive.upload_content(
+        policy_url=UNSIGNED_ACL_URL,
+        stream=io.BytesIO(b"video"),
+        content_length=5,
+        content_type="video/mp4",
+        acl="private",
+    )
+
+    assert "x-amz-acl" not in responses.calls[0].request.headers
+
+
+@responses.activate
+def test_upload_content_acl_missing(drive):
+    """A URL signing an ACL, with none to send, is not uploaded to."""
+    with pytest.raises(DriveConfigurationError, match="requires an ACL"):
+        drive.upload_content(
+            policy_url=SIGNED_ACL_URL,
+            stream=io.BytesIO(b"video"),
+            content_length=5,
+            content_type="video/mp4",
+        )
+
+    assert not responses.calls
+
+
+@responses.activate
 def test_upload_content_failure(drive):
     """A failed upload raises, with its status code."""
-    responses.put("https://storage.example.com/upload", status=503)
+    responses.put(UPLOAD_URL, status=503)
 
     with pytest.raises(DriveError) as excinfo:
         drive.upload_content(
-            policy_url="https://storage.example.com/upload",
+            policy_url=UPLOAD_URL,
             stream=io.BytesIO(b"video"),
             content_length=5,
             content_type="video/mp4",

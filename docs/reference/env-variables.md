@@ -255,6 +255,7 @@ See [Recording](../self-hosting/configuration/recording.md) for setup, and [Conf
 | `RECORDING_DELIVERY_DRIVE_FALLBACK`{#RECORDING_DELIVERY_DRIVE_FALLBACK} | No | `email` | Alias delivering a recording when there is no token to call Drive with as it starts. Empty, it is not delivered. |
 | `RECORDING_DELIVERY_DRIVE_FOLDER_NAME`{#RECORDING_DELIVERY_DRIVE_FOLDER_NAME} | No | `Recordings` | Folder, at the root of the user's Drive, recordings are pushed to |
 | `RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE`{#RECORDING_DELIVERY_DRIVE_SHARE_BATCH_SIZE} | No | `100` | Most emails a recording is shared with in one call to Drive's batch share. Drive refuses larger batches: keep it within Drive's `BATCH_SHARE_MAX_ROWS` |
+| `RECORDING_DELIVERY_DRIVE_UPLOAD_ACL`{#RECORDING_DELIVERY_DRIVE_UPLOAD_ACL} | No | `private` | Drive's `AWS_S3_UPLOAD_ACL`: the ACL Drive signs into its upload URLs, which Meet must send as is. `default` when Drive signs none. Meet sends no ACL whenever the upload URL does not sign one. |
 | `SCREEN_RECORDING_BASE_URL`{#SCREEN_RECORDING_BASE_URL} | No | -- | **Deprecated.** Use [`RECORDING_DOWNLOAD_BASE_URL`](#RECORDING_DOWNLOAD_BASE_URL) instead. Still accepted but logs a warning. |
 
 ### Transcription

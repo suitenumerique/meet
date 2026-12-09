@@ -21,7 +21,12 @@ from core.recording.delivery.exceptions import (
     DeliveryInvalidBackendError,
     DeliveryTemporaryError,
 )
-from core.services.drive import DriveError, DriveResponseError, LasuiteDriveClient
+from core.services.drive import (
+    DriveConfigurationError,
+    DriveError,
+    DriveResponseError,
+    LasuiteDriveClient,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +37,7 @@ SHARE_ROLE = "owner"
 def translate(error: DriveError) -> DeliveryError:
     """Turn an error of Drive's client into one of the delivery family."""
 
-    if isinstance(error, DriveResponseError):
+    if isinstance(error, (DriveConfigurationError, DriveResponseError)):
         return DeliveryError(str(error))
     if error.status_code in (401, 403):
         return DeliveryAuthenticationError(str(error))
@@ -51,6 +56,8 @@ class DriveBackend(BaseBackend):
         folder_name: folder at the root of the user's Drive, created when missing.
         share_batch_size: most emails shared with in one call. Drive refuses
             larger batches: keep it within Drive's BATCH_SHARE_MAX_ROWS.
+        upload_acl: Drive's AWS_S3_UPLOAD_ACL, signed into its upload URLs, so
+            sent along when the URL signs an ACL. "default" or empty: none.
     """
 
     def __init__(
@@ -60,6 +67,7 @@ class DriveBackend(BaseBackend):
         frontend_base_url: str | None = None,
         folder_name: str = "Recordings",
         share_batch_size: int = 100,
+        upload_acl: str | None = "private",
     ):
         missing = [
             name
@@ -80,6 +88,8 @@ class DriveBackend(BaseBackend):
         self.frontend_base_url = frontend_base_url.rstrip("/")
         self.folder_name = folder_name
         self.share_batch_size = share_batch_size
+        # Drive's own sentinel for "let the bucket's default ACL apply"
+        self.upload_acl = None if upload_acl in (None, "", "default") else upload_acl
 
     def deliver(self, delivery, file, credential) -> DeliveryResult:
         """Upload the recording, then share it.
@@ -122,8 +132,7 @@ class DriveBackend(BaseBackend):
             self.folder_name
         )
 
-    @staticmethod
-    def _upload(drive: LasuiteDriveClient, file, parent_id: str) -> str:
+    def _upload(self, drive: LasuiteDriveClient, file, parent_id: str) -> str:
         """Stream the recording to a new file, return its ID.
 
         A file left incomplete by a failure is deleted, if Drive allows it.
@@ -140,6 +149,7 @@ class DriveBackend(BaseBackend):
                     stream=stream.raw,
                     content_length=stream.size,
                     content_type=stream.content_type,
+                    acl=self.upload_acl,
                 )
                 drive.complete_upload(item["id"])
             except DriveError:

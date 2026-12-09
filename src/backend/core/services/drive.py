@@ -6,6 +6,7 @@ See https://github.com/suitenumerique/drive/blob/main/docs/resource_server.md
 """
 
 import logging
+from urllib.parse import parse_qs, urlparse
 
 import requests
 from requests_toolbelt import StreamingIterator
@@ -19,6 +20,14 @@ UPLOAD_TIMEOUT = (10, 1800)
 
 # Items requested per page when listing; Drive caps it at its MAX_PAGE_SIZE (200).
 LIST_PAGE_SIZE = 100
+
+
+def signs_header(presigned_url: str, header: str) -> bool:
+    """Tell whether a SigV4 presigned URL signs `header`, which must then be sent."""
+
+    query = parse_qs(urlparse(presigned_url).query)
+    signed = query.get("X-Amz-SignedHeaders", [""])[0].lower().split(";")
+    return header.lower() in signed
 
 
 class DriveError(Exception):
@@ -46,6 +55,13 @@ class DriveResponseError(DriveError):
     """Raised when Drive answers, but not as its versioned API defines.
 
     A breaking change on Drive's side: trying again would not help.
+    """
+
+
+class DriveConfigurationError(DriveError):
+    """Raised when Meet is not configured as this Drive instance requires.
+
+    Trying again would not help.
     """
 
 
@@ -205,15 +221,32 @@ class LasuiteDriveClient:
 
         self._request("DELETE", f"/items/{item_id}/")
 
-    def upload_content(self, *, policy_url: str, stream, content_length, content_type):
-        """Push `stream` to the presigned URL, without buffering it as a whole."""
+    def upload_content(
+        self,
+        *,
+        policy_url: str,
+        stream,
+        content_length,
+        content_type,
+        acl: str | None = None,
+    ):
+        """Push `stream` to the presigned URL, without buffering it as a whole.
+
+        `acl` must be the one Drive signed (its AWS_S3_UPLOAD_ACL): the URL does not
+        carry the value, only whether one is signed. It is sent only then, an
+        unsigned `x-amz-acl` being refused by the object storage.
+        """
 
         # `StreamingIterator` makes `requests` send the size instead of chunking the
         # body, which presigned S3 uploads reject.
-        headers = {
-            "Content-Type": content_type,
-            "x-amz-acl": "private",
-        }
+        headers = {"Content-Type": content_type}
+
+        if signs_header(policy_url, "x-amz-acl"):
+            if not acl:
+                raise DriveConfigurationError(
+                    "Drive's upload URL requires an ACL, but none is configured."
+                )
+            headers["x-amz-acl"] = acl
 
         try:
             # A bare `requests.put`, not the authenticated session: the presigned
