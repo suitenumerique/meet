@@ -90,7 +90,11 @@ const drawStroke = (
 
     ctx.fillStyle = stroke.color
     ctx.beginPath()
-    ctx.roundRect(pillX, pillY, pillWidth, pillHeight, 4)
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(pillX, pillY, pillWidth, pillHeight, 4)
+    } else {
+      ctx.rect(pillX, pillY, pillWidth, pillHeight)
+    }
     ctx.fill()
 
     ctx.fillStyle = '#ffffff'
@@ -114,7 +118,8 @@ export const ScreenShareAnnotationOverlay = ({
   const activeStrokeIdRef = useRef<string | null>(null)
   const activePointerIdRef = useRef<number | null>(null)
 
-  const transport = annotationsStore.transport
+  const transport = snap.transport
+  const canAnnotate = snap.canAnnotate
 
   const findSiblingVideo = useCallback((): HTMLVideoElement | null => {
     const parent = canvasRef.current?.parentElement
@@ -275,7 +280,7 @@ export const ScreenShareAnnotationOverlay = ({
   }
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!isAnnotating || !snap.canAnnotate || !trackSid || !transport) return
+    if (!isAnnotating || !canAnnotate || !trackSid || !transport) return
     if (e.button !== 0) return
 
     const point = mapPointerEvent(e, true)

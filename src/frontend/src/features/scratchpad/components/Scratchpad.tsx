@@ -170,10 +170,10 @@ export const Scratchpad = () => {
   const [copied, setCopied] = useState(false)
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const yText = scratchpadStore.yText
-  const awareness = scratchpadStore.awareness
-  const undoManager = scratchpadStore.undoManager
-  const provider = scratchpadStore.provider
+  const yText = snap.yText
+  const awareness = snap.awareness
+  const undoManager = snap.undoManager
+  const provider = snap.provider
   const isReadOnly = snap.isReadOnly
 
   const placeholderText = isReadOnly
