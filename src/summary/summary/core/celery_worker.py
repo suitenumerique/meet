@@ -178,39 +178,43 @@ def transcribe_audio(
             # provided to STT endpoints in our context. It can be overridden
             # for endpoints that do not support it (e.g. "verbose_json").
             url = urljoin(base_url.rstrip("/") + "/", "audio/transcriptions")
-            res = requests.post(
-                url,
-                data={
-                    "model": settings.whisperx_asr_model,
-                    "language": language,
-                    "timestamp_granularities": ["word", "segment"],
-                    "response_format": settings.whisperx_response_format,
-                },
-                files={"file": audio_file},
-                headers={"Authorization": f"Bearer {api_key}"},
-                timeout=(
-                    settings.whisperx_connect_timeout,
-                    settings.whisperx_read_timeout,
-                ),
-            )
-            if res.status_code == 400:
-                logger.info(
-                    "WhisperX rejected the transcription request (HTTP 400): "
-                    "either the audio file is corrupted, or the API does not "
-                    "support a request parameter such as response_format=%s: %s",
-                    settings.whisperx_response_format,
-                    res.text,
-                )
-                raise CorruptedAudioFile("WhisperX coudln't decode the audio file.")
-
+            res = None
             try:
+                res = requests.post(
+                    url,
+                    data={
+                        "model": settings.whisperx_asr_model,
+                        "language": language,
+                        "timestamp_granularities": ["word", "segment"],
+                        "response_format": settings.whisperx_response_format,
+                    },
+                    files={"file": audio_file},
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    timeout=(
+                        settings.whisperx_connect_timeout,
+                        settings.whisperx_read_timeout,
+                    ),
+                )
                 res.raise_for_status()
-            except requests.exceptions.HTTPError:
-                logger.error("WhisperX transcription failed")
-                # We reraise the error so that it can be retried by celery
-                raise requests.exceptions.HTTPError("WhisperX request failed") from None
+                transcription_json: dict[str, Any] = res.json()
+            except requests.RequestException as exc:
+                error_type = type(exc).__name__
+                status_code = res.status_code if res is not None else None
+                details = f"error_type={error_type} http_status={status_code}"
+                message = f"WhisperX request failed | {details}"
+                logger.error(
+                    "%s response_format=%s",
+                    message,
+                    settings.whisperx_response_format,
+                )
+                if status_code == 400:
+                    raise CorruptedAudioFile(
+                        f"WhisperX couldn't decode the audio file | {details}"
+                    ) from None
+                if isinstance(exc, requests.HTTPError):
+                    raise requests.HTTPError(message) from None
+                raise requests.RequestException(message) from None
 
-            transcription_json: dict[str, Any] = res.json()
             # We remove the "usage" key from the transcription_json dictionary
             # as it may cause issues with parsing inside the Transcription model
             # Some API don't share the exact same structure for the "usage" key
@@ -295,11 +299,11 @@ def resolve_speaker_identities_and_apply_to(
         )
         return transcription
 
-    except Exception:
+    except Exception as exc:
         logger.error(
-            "resolve_speaker_identities failed for task %s; skipping"
-            " speaker assignment.",
+            "Speaker assignment failed | task_id=%s error_type=%s",
             task_id,
+            type(exc).__name__,
         )
         return transcription
 
@@ -561,8 +565,12 @@ def process_audio_transcribe_v2_task(
                 recording_metadata=payload.metadata,
                 task_id=job_id,
             )
-        except Exception as e:
-            logger.error(f"Failed to resolve speaker identities, skipping: {e}")
+        except Exception as exc:
+            logger.error(
+                "Speaker assignment failed | task_id=%s error_type=%s",
+                job_id,
+                type(exc).__name__,
+            )
 
     should_push_to_docs = _should_push_to_docs(payload)
     # We do it synchronously for now
@@ -759,7 +767,7 @@ def handle_summarize_v2_failed(  # noqa: PLR0917
 
     Tracks the failure event in analytics and sends a failure webhook to the client.
     """
-    logger.warn(
+    logger.error(
         "Summary task %s failed, no more retries left, sending failure webhook.",
         task_id,
     )

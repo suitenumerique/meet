@@ -139,14 +139,17 @@ def test_transcription_retries_download_errors_by_status(
         retry.assert_not_called()
         failure = raised.value
         assert not isinstance(failure, RetryableRecordingDownloadError)
-        assert str(status_code) not in str(failure)
 
     assert failure.__cause__ is None
     assert failure.__suppress_context__
     error_type = "Timeout" if status_code is None else "HTTPError"
+    details = f"error_type={error_type} http_status={status_code} retryable={retryable}"
     assert "https://storage.example.com/private.webm?[redacted]" in caplog.text
-    assert f"error_type={error_type}" in caplog.text
-    assert f"http_status={status_code} retryable={retryable}" in caplog.text
+    assert any(
+        record.levelno == logging.ERROR and details in record.getMessage()
+        for record in caplog.records
+    )
+    assert details in str(failure)
     for private_value in ("password", "signature=secret", "private response reason"):
         assert private_value not in caplog.text
         assert private_value not in str(failure)
@@ -164,7 +167,7 @@ def test_download_malformed_url_is_not_retried(monkeypatch, tmp_path, caplog, ur
     """A malformed URL fails for good: no retry can make it valid."""
     monkeypatch.setattr(file_service.tempfile, "tempdir", str(tmp_path))
 
-    with caplog.at_level(logging.WARNING, logger=file_service.__name__):
+    with caplog.at_level(logging.ERROR, logger=file_service.__name__):
         with pytest.raises(FileServiceException) as raised:
             FileService()._download_from_cloud_storage_url(url)
 

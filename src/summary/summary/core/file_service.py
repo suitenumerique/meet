@@ -384,19 +384,14 @@ class FileService:
             status_code = exc.response.status_code if exc.response is not None else None
             retryable = _is_retryable_download_error(exc)
             error_type = type(exc).__name__
-            logger.warning(
-                "Recording download failed | error_type=%s http_status=%s retryable=%s",
-                error_type,
-                status_code,
-                retryable,
+            message = (
+                f"Recording download failed | error_type={error_type}"
+                f" http_status={status_code} retryable={retryable}"
             )
+            logger.error("%s", message)
             if retryable:
-                raise RetryableRecordingDownloadError(
-                    "Recording download failed."
-                ) from None
-            raise FileServiceException(
-                "Recording download failed with a non-retryable error."
-            ) from None
+                raise RetryableRecordingDownloadError(message) from None
+            raise FileServiceException(message) from None
         finally:
             if local_path is not None and not download_complete:
                 try:
@@ -427,9 +422,20 @@ class FileService:
     def read_cloud_storage_json(self, cloud_storage_url: str) -> dict:
         """Read and parse a JSON file from a url."""
         logger.info("Reading JSON: %s", redact_url(cloud_storage_url))
-        res = requests.get(cloud_storage_url, timeout=(10, 100))
-        res.raise_for_status()
-        return res.json()
+        res = None
+        try:
+            res = requests.get(cloud_storage_url, timeout=(10, 100))
+            res.raise_for_status()
+            return res.json()
+        except requests.RequestException as exc:
+            error_type = type(exc).__name__
+            status_code = res.status_code if res is not None else None
+            message = (
+                f"Metadata download failed | error_type={error_type}"
+                f" http_status={status_code}"
+            )
+            logger.error("%s", message)
+            raise FileServiceException(message) from None
 
     @contextmanager
     def prepare_audio_file(

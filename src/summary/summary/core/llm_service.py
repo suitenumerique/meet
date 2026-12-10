@@ -140,6 +140,13 @@ class LLMService:
             response = self._client.chat.completions.create(**params)
             return response.choices[0].message.content
 
-        except Exception:
-            logger.error("LLM call failed")
-            raise LLMException("LLM call failed") from None
+        except Exception as exc:
+            error_type = type(exc).__name__
+            status_code = (
+                exc.status_code if isinstance(exc, openai.APIStatusError) else None
+            )
+            message = (
+                f"LLM call failed | error_type={error_type} http_status={status_code}"
+            )
+            logger.error("%s", message)
+            raise LLMException(message) from None
