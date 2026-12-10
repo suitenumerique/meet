@@ -7,6 +7,7 @@ event Sentry would send: sensitive content is redacted and useful locals remain.
 import json
 import logging
 from collections.abc import Callable, Iterator
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from unittest.mock import Mock
@@ -22,8 +23,9 @@ from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.stdlib import StdlibIntegration
 from sentry_sdk.transport import Transport
 
-from summary.core import file_service, webhook_service
+from summary.core import celery_worker, file_service, webhook_service
 from summary.core import sentry as sentry_module
+from summary.core.exceptions import CleanedValidationError
 from summary.core.file_service import FileService, FileServiceException
 from summary.core.llm_service import LLMException, LLMService
 from summary.core.privacy import redact_url
@@ -328,6 +330,34 @@ def test_sentry_llm_failure_redacts_prompts(
         "LLM call failed | error_type=InternalServerError http_status=500"
         in caplog.text
     )
+
+
+def test_sentry_redacts_whisperx_response_without_segments(sentry_events, monkeypatch):
+    """Keep the transcript out of Sentry when WhisperX omits segments."""
+    storage = Mock()
+    storage.prepare_audio_file.return_value = nullcontext((Mock(), {"duration": 1}))
+    monkeypatch.setattr(celery_worker, "file_service", storage)
+    manager = Mock()
+    monkeypatch.setattr(celery_worker, "metadata_manager", manager)
+    response = Mock(status_code=200)
+    response.json.return_value = {"text": CANARY}
+    monkeypatch.setattr(celery_worker.requests, "post", Mock(return_value=response))
+
+    with pytest.raises(CleanedValidationError, match="segments") as raised:
+        celery_worker.process_audio_transcribe_v2_task.run(
+            {
+                "user_sub": "user",
+                "tenant_id": "test-tenant",
+                "received_at": "2026-01-01T10:00:00Z",
+                "cloud_storage_url": "https://example.com/audio.wav",
+                "language": "en",
+            }
+        )
+
+    manager.track_transcription_metadata.assert_not_called()
+    sentry_sdk.capture_exception(raised.value)
+    [event] = sentry_events()
+    assert CANARY not in event
 
 
 def test_init_sentry_uses_the_event_scrubber(monkeypatch: pytest.MonkeyPatch) -> None:
