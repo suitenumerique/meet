@@ -269,6 +269,10 @@
         }
       }
     },
+    "scratchpad": {
+      "open": "Close shared notes",
+      "closed": "Open shared notes"
+    },
     "info": {
       "open": "Hide information",
       "closed": "Show information"
@@ -432,6 +436,7 @@
       "participants": "Participants",
       "effects": "Backgrounds and Effects",
       "chat": "Messages in the chat",
+      "scratchpad": "Shared notes",
       "transcript": "Transcribe",
       "screenRecording": "Record",
       "admin": "Host settings",
@@ -442,6 +447,7 @@
       "participants": "participants",
       "effects": "Backgrounds and Effects",
       "chat": "messages",
+      "scratchpad": "shared notes",
       "transcript": "transcribe",
       "screenRecording": "record",
       "admin": "host settings",
@@ -454,6 +460,18 @@
   "chat": {
     "disclaimer": "The messages are visible to participants only at the time they are sent. All messages are deleted at the end of the call.",
     "messagesLog": "Chat messages"
+  },
+  "scratchpad": {
+    "disclaimer": "Notes are shared in real time with everyone in the call and cleared when everyone leaves.",
+    "readOnlyDisclaimer": "You have read-only access to the shared notes.",
+    "placeholder": "Write shared meeting notes in Markdown…",
+    "readOnlyPlaceholder": "No notes yet.",
+    "editorLabel": "Shared meeting notes editor",
+    "collaboratorsLabel": "Active collaborators",
+    "youLabel": "{{name}} (you)",
+    "copy": "Copy notes",
+    "copied": "Copied to clipboard",
+    "download": "Download as Markdown"
   },
   "moreTools": {
     "body": "Access more tools to enhance your meetings.",
