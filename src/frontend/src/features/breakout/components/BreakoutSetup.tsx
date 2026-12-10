@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
@@ -54,6 +55,9 @@ export const BreakoutSetup = ({ roomId }: { roomId: string }) => {
     ...roomNames.map((label, value) => ({ value, label })),
   ]
 
+  // A second Enter before the re-render that disables Open would send a
+  // second request, which the server refuses.
+  const opening = useRef(false)
   const open = useMutation({
     mutationFn: () =>
       createBreakoutSession(roomId, {
@@ -67,10 +71,18 @@ export const BreakoutSetup = ({ roomId }: { roomId: string }) => {
     // A failed open leaves the metadata as it was, so nothing else refetches.
     onError: () =>
       queryClient.invalidateQueries({ queryKey: breakoutSessionKey(roomId) }),
+    onSettled: () => {
+      opening.current = false
+    },
   })
 
+  const openRooms = () => {
+    if (opening.current) return
+    opening.current = true
+    open.mutate()
+  }
   const canOpen = !open.isPending && placed
-  useOpenShortcut(() => open.mutate(), canOpen)
+  useOpenShortcut(openRooms, canOpen)
 
   // Deals the guests across the rooms at random. Hosts keep whatever room
   // they were given by hand, and stay in the main room otherwise.
@@ -134,12 +146,12 @@ export const BreakoutSetup = ({ roomId }: { roomId: string }) => {
         <Text variant="warning">{t('setup.notInBrowser')}</Text>
       )}
       {isRecording && <Text variant="warning">{t('setup.recording')}</Text>}
-      {open.isError && <ErrorNote />}
+      {open.isError && <ErrorNote error={open.error} />}
       <Button
         variant="primary"
         fullWidth
         isDisabled={!canOpen}
-        onPress={() => open.mutate()}
+        onPress={openRooms}
       >
         {t('setup.open')}
       </Button>

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReceivedChatMessage } from '@livekit/components-core'
 import { appendDivider, appendRow, chatStore, resetChatStore } from './chat'
 
@@ -27,5 +27,14 @@ describe('chat rows', () => {
     appendDivider('Room 1')
     appendRow(message(undefined, 2000))
     expect(chatStore.rows.at(-1)?.hideMetadata).toBe(false)
+  })
+
+  it('keeps apart two dividers written in one millisecond', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+    appendDivider('Everyone')
+    appendDivider('Room 1')
+    now.mockRestore()
+    const ids = chatStore.rows.map((row) => row.id)
+    expect(new Set(ids).size).toBe(2)
   })
 })

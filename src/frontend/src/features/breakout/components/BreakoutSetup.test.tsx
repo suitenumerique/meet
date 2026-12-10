@@ -209,7 +209,10 @@ describe('BreakoutSetup', () => {
     fireEvent.click(screen.getByRole('button', { name: 'setup.shuffle' }))
     await screen.findByText('setup.allAssigned')
     fireEvent.click(screen.getByRole('button', { name: 'setup.open' }))
-    await screen.findByRole('alert')
+    // The server's reason, since retrying cannot clear a refusal.
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Already active.'
+    )
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: ['breakoutSession', 'room-1'],
     })

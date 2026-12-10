@@ -70,7 +70,8 @@ class RoomManagement:
 
         The `room_name` corresponds to the LiveKit room identifier
         (i.e. the Room model's UUID as a string). Writers of the same room
-        take turns, so no write drops a key another one set.
+        take turns, so no write drops a key another one set, unless a
+        timed-out write lands after its lock expired.
 
         Raises:
             RoomNotFoundException: the room does not exist in LiveKit.
@@ -97,7 +98,9 @@ class RoomManagement:
             cls._update_metadata(room_name, metadata, remove_keys)
         except MetadataWriteTimeout:
             # The write may still land, so the lock is left to expire and the
-            # next writer reads after it.
+            # next writer reads after it. One landing after the lock expires
+            # still drops the next writer's keys: LiveKit offers no
+            # compare-and-set, so no lock bound closes that window.
             release = False
             raise
         finally:

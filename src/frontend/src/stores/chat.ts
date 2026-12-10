@@ -67,11 +67,14 @@ export function appendRow(msg: ReceivedChatMessage, toEveryRoom = false) {
   })
 }
 
+// Two dividers can land in one millisecond, so the count keeps their ids apart.
+let dividerCount = 0
+
 // Written by this browser, so it never counts as unread.
 export function appendDivider(label: string) {
   const timestamp = Date.now()
   chatStore.rows.push({
-    id: `divider-${timestamp}`,
+    id: `divider-${++dividerCount}`,
     message: '',
     timestamp,
     hideMetadata: true,

@@ -100,6 +100,8 @@ export const usePublishSourcesManager = () => {
           if (result.status === 'rejected') throw result.reason
         }
 
+        // With only admins and owners connected, an empty recipient list would
+        // reach every participant, so no notice goes out.
         if (!enabled && restrictedRemoteParticipants.length > 0) {
           /*
            * We can't rely solely on the ParticipantPermissionsChanged event here,

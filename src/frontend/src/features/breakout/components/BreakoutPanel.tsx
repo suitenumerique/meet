@@ -56,14 +56,23 @@ const ActiveSession = ({
   const move = useMutation({
     mutationFn: (body: MoveBreakoutParticipant) =>
       moveBreakoutParticipant(roomId, session.id, body),
-    onSuccess: (moved) =>
-      queryClient.setQueryData(breakoutSessionKey(roomId), moved),
-    onError: () =>
+    // The answer shows the move even when the read after it fails. A close
+    // sent or answered first leaves its session out: only the session still
+    // listed, with no close behind it, takes the answer. Another host's move
+    // may land while it travels, so the session is read again after every move.
+    onSuccess: (moved) => {
+      if (close.isPending || close.isSuccess) return
+      queryClient.setQueryData<BreakoutSession | null>(
+        breakoutSessionKey(roomId),
+        (current) => (current?.id === moved.id ? moved : current)
+      )
+    },
+    onSettled: () =>
       queryClient.invalidateQueries({ queryKey: breakoutSessionKey(roomId) }),
   })
 
   // The main room holds whoever is here and in no room, latecomers included.
-  const { people } = useAssignablePeople()
+  const { people, hasNonBrowsers } = useAssignablePeople()
   const assigned = new Set(
     session.rooms.flatMap((room) => room.participants.map((p) => p.identity))
   )
@@ -148,7 +157,13 @@ const ActiveSession = ({
           </li>
         ))}
       </ul>
-      {(close.isError || move.isError) && <ErrorNote />}
+      {/* A phone caller or an agent is in the main room, and listed nowhere. */}
+      {hasNonBrowsers && (
+        <Text variant="warning">{t('setup.notInBrowser')}</Text>
+      )}
+      {/* A failed close stays failed: each failure shows its own reason. */}
+      {close.isError && <ErrorNote error={close.error} />}
+      {move.isError && <ErrorNote error={move.error} />}
       {canMove && isInARoom && (
         <Button
           variant="secondary"
@@ -180,10 +195,13 @@ export const BreakoutPanel = () => {
   // The split the metadata announces, null outside one. readSplit returns a
   // new object only when the split itself changed: an open, a move or a close.
   const announced = readSplit(useRoomInfo().metadata)
+  const { t } = useTranslation('rooms', { keyPrefix: 'breakout' })
   const {
     data: session,
     isPending,
     isError,
+    isFetching,
+    refetch,
   } = useQuery({
     queryKey: breakoutSessionKey(roomId),
     queryFn: () => fetchBreakoutSession(roomId as string),
@@ -210,8 +228,20 @@ export const BreakoutPanel = () => {
       gap="1rem"
     >
       {isError && <ErrorNote />}
+      {/* A failed first read is never retried on its own. */}
+      {isError && session === undefined && (
+        <Button
+          variant="secondary"
+          fullWidth
+          isDisabled={isFetching}
+          onPress={() => void refetch()}
+        >
+          {t('retry')}
+        </Button>
+      )}
       {session && (
         <ActiveSession
+          key={session.id}
           roomId={roomId}
           session={session}
           canMove={canOpen}

@@ -898,6 +898,7 @@
   "breakout": {
     "roomName": "Ruimte {{number}}",
     "error": "De actie is mislukt. Probeer het opnieuw.",
+    "retry": "Opnieuw proberen",
     "setup": {
       "you": "{{name}} (jij)",
       "roomCount": "Aantal ruimtes",

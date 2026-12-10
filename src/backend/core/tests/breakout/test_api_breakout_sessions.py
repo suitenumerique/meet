@@ -16,6 +16,7 @@ from livekit.api import EgressStatus
 from rest_framework.test import APIClient
 
 from core import models
+from core.breakout import services
 from core.factories import (
     RecordingFactory,
     RoomFactory,
@@ -157,6 +158,22 @@ def test_api_breakout_sessions_create_twenty_rooms(livekit, owner_room):
 
     assert response.status_code == 201
     assert models.BreakoutRoom.objects.count() == 20
+
+
+@pytest.mark.parametrize("count, status", [(1000, 201), (1001, 400)])
+def test_api_breakout_sessions_create_participant_ceiling(
+    livekit, owner_room, count, status
+):
+    """A split holds at most a thousand participants."""
+    room, client = owner_room
+    identities = [f"p{index}" for index in range(count)]
+
+    response = client.post(
+        url(room), payload(identities[:500], identities[500:]), "json"
+    )
+
+    assert response.status_code == status
+    assert models.BreakoutAssignment.objects.count() == (count if status == 201 else 0)
 
 
 def test_api_breakout_sessions_create_while_active(livekit, owner_room):
@@ -478,6 +495,21 @@ def test_api_breakout_sessions_move_to_a_missing_room(livekit, owner_room):
 
     assert move(client, room, session, "alice", 2).status_code == 400
     livekit.room.update_room_metadata.assert_not_awaited()
+
+
+def test_api_breakout_sessions_move_past_the_participant_ceiling(livekit, owner_room):
+    """A move adding someone past the ceiling is refused; one inside the split moves."""
+    room, client = owner_room
+    session = open_split(client, room)
+
+    with mock.patch.object(services, "MAX_PARTICIPANTS", 2):
+        assert move(client, room, session, "carol", 0).status_code == 400
+        assert move(client, room, session, "alice", 1).status_code == 200
+
+    assert {
+        a.identity: a.breakout_room.position
+        for a in models.BreakoutAssignment.objects.all()
+    } == {"alice": 1, "bob": 1}
 
 
 def test_api_breakout_sessions_move_in_a_closed_session(livekit, owner_room):
