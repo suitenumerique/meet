@@ -46,20 +46,23 @@ class _CapturingTransport(Transport):
     def capture_envelope(self, envelope):
         """Store each serialized event of the envelope."""
         for item in envelope.items:
-            if item.type == "event":
+            if item.type in {"event", "transaction"}:
                 self.events.append(item.payload.get_bytes().decode())
 
 
 @pytest.fixture
-def sentry_events() -> Iterator[SentryEvents]:
+def sentry_events(request: pytest.FixtureRequest) -> Iterator[SentryEvents]:
     """Initialize Sentry as in production, with an in-memory transport."""
     transport = _CapturingTransport()
     sentry_sdk.init(
         dsn="https://public@sentry.example.com/1",
+        release="test-release",
         transport=transport,
+        traces_sample_rate=getattr(request, "param", None),
         send_default_pii=False,
         include_local_variables=True,
         before_send=sentry_module.before_send,
+        before_send_transaction=sentry_module.before_send,
         before_breadcrumb=sentry_module.before_breadcrumb,
         event_scrubber=sentry_module.build_event_scrubber(),
         default_integrations=False,
@@ -74,7 +77,7 @@ def sentry_events() -> Iterator[SentryEvents]:
         return transport.events
 
     yield flush
-    sentry_sdk.init()  # Disable Sentry for the following tests
+    sentry_sdk.init(release="test-release")  # Disable Sentry for the following tests
 
 
 @pytest.fixture
@@ -101,6 +104,25 @@ def missing_recording_url() -> Iterator[str]:
         finally:
             server.shutdown()
             thread.join()
+
+
+@pytest.mark.parametrize("sentry_events", [1.0], indirect=True)
+def test_sentry_http_span_excludes_signed_query(
+    sentry_events: SentryEvents, missing_recording_url: str
+) -> None:
+    """The HTTP client span keeps its endpoint and omits the signed query."""
+    with (
+        sentry_sdk.isolation_scope(),
+        sentry_sdk.start_transaction(name="recording download"),
+    ):
+        requests.get(missing_recording_url, timeout=5)
+
+    [event] = sentry_events()
+    assert CANARY not in event
+    [span] = json.loads(event)["spans"]
+    assert span["data"]["url"].endswith("/recordings/recording-123.mp4")
+    assert "http.query" not in span["data"]
+    assert "http.fragment" not in span["data"]
 
 
 def test_sentry_download_404_excludes_signed_url(

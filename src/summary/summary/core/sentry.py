@@ -123,6 +123,11 @@ def before_send(event, hint):
     request = event.get("request", {})
     request.pop("data", None)
     request.pop("query_string", None)
+    # The HTTP integration stores these separately from the URL string.
+    for span in event.get("spans", ()):
+        data = span.get("data") or {}
+        data.pop("http.query", None)
+        data.pop("http.fragment", None)
     return _scrub_strings(event)
 
 
