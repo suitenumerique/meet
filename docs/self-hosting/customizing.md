@@ -164,7 +164,7 @@ A new install usually starts with these:
     |---|---|
     | [Letting other applications create and manage rooms](../reference/external-api.md) | Off |
     | [The ways those applications sign in](../reference/external-api.md#getting-a-token) | All off |
-    | [The Outlook add-in](../reference/external-api-addons.md) | Off |
+    | [The Outlook add-in](configuration/outlook-addin.md) | Off |
     | [Showing Meet inside another application's page](../reference/external-api.md#signing-a-user-in-to-an-iframe) | Allowed |
     | [Signing the user in to Meet there](../reference/env-variables.md#USER_ACCESS_TOKEN_ENABLED) | Off |
     | [Who joins a room another application created](../reference/env-variables.md#EXTERNAL_API_DEFAULT_ACCESS_LEVEL) | **Open to trusted people**: signed-in users join directly, others wait |

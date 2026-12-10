@@ -8,7 +8,7 @@ The session endpoints under `/api/v1.0/addons/sessions/` need [`ADDONS_ENABLED=T
 
 | Add-on | What it does | Status |
 |---|---|---|
-| [Outlook](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook) | Adds a meeting link to an Outlook email or calendar event | Available |
+| [Outlook](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook) | Adds a meeting link to an Outlook email or calendar event | Available: [serve it](../self-hosting/configuration/outlook-addin.md) |
 | Thunderbird | The same for Thunderbird | In progress: [#1581](https://github.com/suitenumerique/meet/pull/1581) |
 | Zimbra | Adds a meeting link to a Zimbra calendar event | Requested: [#618](https://github.com/suitenumerique/meet/issues/618) |
 
