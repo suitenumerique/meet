@@ -118,6 +118,7 @@ def test_sentry_download_404_excludes_signed_url(
     assert CANARY not in event
     assert CANARY not in caplog.text
     assert "/recordings/recording-123.mp4?[redacted]" in caplog.text
+    assert "error_type=HTTPError http_status=404 retryable=False" in caplog.text
     parsed = json.loads(event)
     assert [item["type"] for item in parsed["exception"]["values"]] == [
         "FileServiceException"
@@ -127,6 +128,9 @@ def test_sentry_download_404_excludes_signed_url(
     )
     assert download_vars["extension"] == "'.mp4'"
     assert download_vars["cloud_storage_url"] == "[Filtered]"
+    assert download_vars["error_type"] == "'HTTPError'"
+    assert download_vars["status_code"] == "404"
+    assert download_vars["retryable"] == "False"
     breadcrumbs = parsed["breadcrumbs"]["values"]
     assert any(crumb.get("type") == "http" for crumb in breadcrumbs)
     assert any(

@@ -24,6 +24,7 @@ from summary.core.file_service import (
     CorruptedAudioFile,
     FileService,
     FileServiceException,
+    RetryableRecordingDownloadError,
     TranscribeError,
 )
 from summary.core.llm_service import LLMException, LLMObservability, LLMService
@@ -502,6 +503,7 @@ def call_webhook_v2_task(
     bind=True,
     autoretry_for=[
         exceptions.RequestException,
+        RetryableRecordingDownloadError,
     ],
     max_retries=settings.celery_max_retries,
     queue=settings.transcribe_queue_v2,

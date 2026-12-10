@@ -1,6 +1,7 @@
 """Unit tests for the file service."""
 
 import json
+import logging
 from collections.abc import Callable, Iterator
 from io import BytesIO
 from pathlib import Path
@@ -10,12 +11,14 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 import requests
 from botocore.stub import Stubber
+from celery.exceptions import Retry
 
-from summary.core import file_service
+from summary.core import celery_worker, file_service
 from summary.core.file_service import (
     FileService,
     FileServiceException,
     MediaInfo,
+    RetryableRecordingDownloadError,
     extract_audio_from_media,
     get_media_info,
 )
@@ -53,10 +56,10 @@ def download_response(monkeypatch, tmp_path) -> requests.Response:
     [
         pytest.param(
             requests.exceptions.ChunkedEncodingError,
-            FileServiceException,
+            RetryableRecordingDownloadError,
             id="broken-transfer",
         ),
-        pytest.param(requests.Timeout, FileServiceException, id="timeout"),
+        pytest.param(requests.Timeout, RetryableRecordingDownloadError, id="timeout"),
         pytest.param(OSError, OSError, id="io-error"),
         pytest.param(KeyboardInterrupt, KeyboardInterrupt, id="keyboard-interrupt"),
     ],
@@ -82,10 +85,118 @@ def test_download_response_close_failure_removes_file(
         download_response, "close", Mock(side_effect=requests.ConnectionError)
     )
 
-    with pytest.raises(FileServiceException):
+    with pytest.raises(RetryableRecordingDownloadError):
         FileService()._download_from_cloud_storage_url(RECORDING_URL)
 
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("status_code", "retryable"),
+    [
+        pytest.param(404, False, id="not-found"),
+        pytest.param(403, False, id="expired-signature"),
+        pytest.param(400, False, id="bad-request"),
+        pytest.param(408, True, id="request-timeout"),
+        pytest.param(429, True, id="too-many-requests"),
+        pytest.param(503, True, id="unavailable"),
+        pytest.param(None, True, id="no-response"),
+    ],
+)
+def test_transcription_retries_download_errors_by_status(
+    download_response, monkeypatch, caplog, status_code, retryable
+):
+    """Retry request failures according to status and keep request details private."""
+    url = "https://user:password@storage.example.com/private.webm?signature=secret"
+    if status_code is None:
+        file_service.requests.get.side_effect = requests.Timeout(f"Timeout for {url}")
+    else:
+        download_response.status_code = status_code
+        download_response.url = url
+        download_response.reason = "private response reason"
+
+    task = celery_worker.process_audio_transcribe_v2_task
+    retry = Mock(side_effect=Retry)
+    monkeypatch.setattr(task, "retry", retry)
+    expected_error = Retry if retryable else FileServiceException
+    with caplog.at_level(logging.INFO, logger=file_service.__name__):
+        with pytest.raises(expected_error) as raised:
+            task.run(
+                {
+                    "user_sub": "user",
+                    "language": "en",
+                    "cloud_storage_url": url,
+                    "tenant_id": "test-tenant",
+                    "received_at": "2026-01-01T10:00:00Z",
+                }
+            )
+
+    if retryable:
+        retry.assert_called_once()
+        failure = retry.call_args.kwargs["exc"]
+        assert isinstance(failure, RetryableRecordingDownloadError)
+    else:
+        retry.assert_not_called()
+        failure = raised.value
+        assert not isinstance(failure, RetryableRecordingDownloadError)
+        assert str(status_code) not in str(failure)
+
+    assert failure.__cause__ is None
+    assert failure.__suppress_context__
+    error_type = "Timeout" if status_code is None else "HTTPError"
+    assert "https://storage.example.com/private.webm?[redacted]" in caplog.text
+    assert f"error_type={error_type}" in caplog.text
+    assert f"http_status={status_code} retryable={retryable}" in caplog.text
+    for private_value in ("password", "signature=secret", "private response reason"):
+        assert private_value not in caplog.text
+        assert private_value not in str(failure)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param("storage.example.com/recording.webm", id="missing-schema"),
+        pytest.param("ftp://storage.example.com/recording.webm", id="invalid-schema"),
+        pytest.param("https://", id="invalid-url"),
+    ],
+)
+def test_download_malformed_url_is_not_retried(monkeypatch, tmp_path, caplog, url):
+    """A malformed URL fails for good: no retry can make it valid."""
+    monkeypatch.setattr(file_service.tempfile, "tempdir", str(tmp_path))
+
+    with caplog.at_level(logging.WARNING, logger=file_service.__name__):
+        with pytest.raises(FileServiceException) as raised:
+            FileService()._download_from_cloud_storage_url(url)
+
+    assert not isinstance(raised.value, RetryableRecordingDownloadError)
+    assert "http_status=None retryable=False" in caplog.text
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("retryable_statuses", "expected_error"),
+    [
+        pytest.param([403, 404], RetryableRecordingDownloadError, id="broadened"),
+        pytest.param([], FileServiceException, id="narrowed"),
+    ],
+)
+def test_download_retryable_statuses_are_configurable(
+    download_response, monkeypatch, retryable_statuses, expected_error
+):
+    """The retry policy follows FILE_DOWNLOAD_RETRYABLE_STATUS_LIST."""
+    monkeypatch.setattr(
+        file_service,
+        "settings",
+        file_service.settings.model_copy(
+            update={"file_download_retryable_status_list": retryable_statuses}
+        ),
+    )
+    download_response.status_code = 404 if retryable_statuses else 503
+
+    with pytest.raises(FileServiceException) as raised:
+        FileService()._download_from_cloud_storage_url(RECORDING_URL)
+
+    assert type(raised.value) is expected_error
 
 
 def test_prepare_audio_file_keeps_download_until_context_exit(

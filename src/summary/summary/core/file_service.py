@@ -268,6 +268,33 @@ class FileServiceException(Exception):
     pass
 
 
+class RetryableRecordingDownloadError(FileServiceException):
+    """A recording download failed with a request error eligible for retry."""
+
+
+# Request errors raised before anything is sent: retrying cannot fix the URL.
+_MALFORMED_URL_ERRORS = (
+    requests.exceptions.InvalidURL,
+    requests.exceptions.InvalidSchema,
+    requests.exceptions.MissingSchema,
+    requests.exceptions.URLRequired,
+)
+
+
+def _is_retryable_download_error(exc: requests.RequestException) -> bool:
+    """Tell whether retrying a failed recording download may succeed.
+
+    HTTP errors are retried only for the configured status codes, so that
+    permanent failures such as an expired signature (403) or a missing object
+    (404) reach the failure webhook without waiting for retries. Errors
+    without a response (timeouts, interrupted transfers) are retried, except
+    malformed URLs.
+    """
+    if exc.response is not None:
+        return exc.response.status_code in settings.file_download_retryable_status_list
+    return not isinstance(exc, _MALFORMED_URL_ERRORS)
+
+
 def _build_s3_client():
     """Build an S3 client for the configured endpoint and region.
 
@@ -319,8 +346,7 @@ class FileService:
         )
 
         if not cloud_storage_url:
-            logger.warning("Invalid cloud_storage_url '%s'", cloud_storage_url)
-            raise ValueError("Invalid cloud_storage_url")
+            raise ValueError("Missing or empty cloud_storage_url")
 
         extension = Path(urlparse(cloud_storage_url).path).suffix.lower()
         local_path: Path | None = None
@@ -354,9 +380,22 @@ class FileService:
             download_complete = True
             return local_path
 
-        except requests.RequestException:
+        except requests.RequestException as exc:
+            status_code = exc.response.status_code if exc.response is not None else None
+            retryable = _is_retryable_download_error(exc)
+            error_type = type(exc).__name__
+            logger.warning(
+                "Recording download failed | error_type=%s http_status=%s retryable=%s",
+                error_type,
+                status_code,
+                retryable,
+            )
+            if retryable:
+                raise RetryableRecordingDownloadError(
+                    "Recording download failed."
+                ) from None
             raise FileServiceException(
-                "Unexpected error while downloading object from cloud_storage_url."
+                "Recording download failed with a non-retryable error."
             ) from None
         finally:
             if local_path is not None and not download_complete:
@@ -364,7 +403,8 @@ class FileService:
                     local_path.unlink(missing_ok=True)
                 except OSError as exc:
                     logger.warning(
-                        "Failed to remove temporary download %s: %s", local_path, exc
+                        "Failed to remove temporary recording download | errno=%s",
+                        exc.errno,
                     )
 
     def _validate_duration(self, duration_seconds: float) -> None:

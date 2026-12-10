@@ -593,6 +593,7 @@ Every variable marked **Yes** must be set for the service to start, even with su
 | `CELERY_BROKER_URL` | No | `redis://redis/0` | Celery broker URL |
 | `CELERY_RESULT_BACKEND`{#CELERY_RESULT_BACKEND} | No | `redis://redis/0` | Celery result backend URL |
 | `CELERY_MAX_RETRIES`{#CELERY_MAX_RETRIES} | No | `1` | Maximum retries for a failed Celery task |
+| `FILE_DOWNLOAD_RETRYABLE_STATUS_LIST`{#FILE_DOWNLOAD_RETRYABLE_STATUS_LIST} | No | `[408, 429, 500, 502, 503, 504]` | HTTP status codes for which a failed file download is retried, up to `CELERY_MAX_RETRIES` times. Timeouts and interrupted transfers are always retried; any other status fails the task immediately |
 | `TRANSCRIBE_QUEUE_V2`{#TRANSCRIBE_QUEUE_V2} | No | `transcribe-queue-v2` | Celery queue name for transcription tasks |
 | `SUMMARIZE_QUEUE_V2`{#SUMMARIZE_QUEUE_V2} | No | `summarize-queue-v2` | Celery queue name for summarization tasks |
 | `CALL_WEBHOOK_QUEUE_V2`{#CALL_WEBHOOK_QUEUE_V2} | No | `call-webhook-queue-v2` | Celery queue name for result-callback tasks |
