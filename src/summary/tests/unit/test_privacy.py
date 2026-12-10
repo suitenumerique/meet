@@ -10,6 +10,7 @@ import requests
 import responses
 
 from summary.core import analytics, celery_worker, docs_service, webhook_service
+from summary.core.exceptions import RetryableHTTPError
 from summary.core.file_service import (
     CorruptedAudioFile,
     FileService,
@@ -30,14 +31,20 @@ def test_url_redaction():
 
 
 def test_sentry_scrubs_events_and_breadcrumbs():
-    """Untrusted exception messages and breadcrumb data never leave in events."""
+    """Keep application text and scrub URLs, request data, and breadcrumbs."""
+    redacted_url = "https://example.com/file?[redacted]"
     event = {
         "request": {"url": URL, "data": CANARY, "query_string": CANARY},
+        "logentry": {
+            "message": "Download failed at %s",
+            "formatted": f"Download failed at {URL}",
+            "params": (URL,),
+        },
         "exception": {
             "values": [
                 {
                     "type": "ValueError",
-                    "value": CANARY,
+                    "value": f"Download failed at {URL}",
                     "stacktrace": {"frames": [{"vars": {"job_id": "job-1"}}]},
                 }
             ]
@@ -46,7 +53,16 @@ def test_sentry_scrubs_events_and_breadcrumbs():
     }
     result = before_send(event, {})
     assert CANARY not in str(result)
+    assert result["request"] == {"url": redacted_url}
+    assert result["logentry"] == {
+        "message": "Download failed at %s",
+        "formatted": f"Download failed at {redacted_url}",
+        "params": [redacted_url],
+    }
     assert result["exception"]["values"][0]["type"] == "ValueError"
+    assert result["exception"]["values"][0]["value"] == (
+        f"Download failed at {redacted_url}"
+    )
     assert result["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"] == {
         "job_id": "job-1"
     }
@@ -129,8 +145,11 @@ def test_webhook_failure_keeps_retry_category(monkeypatch, settings_override, ca
         Mock(side_effect=requests.ReadTimeout(URL)),
     )
     payload = SummarizeWebhookSuccessPayload(job_id="job", summary_data_url=URL)
-    with pytest.raises(requests.RequestException) as exc:
+    with pytest.raises(RetryableHTTPError) as exc:
         webhook_service.call_webhook_v2(tenant_id="test-tenant", payload=payload)
+    assert isinstance(
+        exc.value, tuple(celery_worker.call_webhook_v2_task.autoretry_for)
+    )
     assert "error_type=ReadTimeout http_status=None" in str(exc.value)
     assert CANARY not in str(exc.value)
     assert exc.value.__suppress_context__
@@ -148,9 +167,7 @@ def test_webhook_http_failure_logs_status(monkeypatch, settings_override, caplog
     payload = SummarizeWebhookSuccessPayload(job_id="job", summary_data_url=URL)
     with responses.RequestsMock() as upstream:
         upstream.post(tenant.webhook_url, status=403, body=CANARY)
-        with pytest.raises(
-            requests.RequestException, match="Webhook delivery failed"
-        ) as exc:
+        with pytest.raises(RetryableHTTPError, match="Webhook delivery failed") as exc:
             webhook_service.call_webhook_v2(tenant_id=tenant.id, payload=payload)
     assert "error_type=HTTPError http_status=403" in str(exc.value)
     assert (
@@ -168,13 +185,12 @@ def test_docs_logs_final_status_after_retries(monkeypatch, caplog):
     url = f"https://example.com/docs?signature={CANARY}"
     with responses.RequestsMock() as upstream:
         unavailable = upstream.post(url, status=503, body=CANARY)
-        with pytest.raises(
-            requests.RequestException, match="Docs delivery failed"
-        ) as exc:
+        with pytest.raises(RetryableHTTPError, match="Docs delivery failed") as exc:
             docs_service._post_with_retries(url=url, data={"content": CANARY})
         assert unavailable.call_count == 2
     assert exc.value.__suppress_context__
     assert "error_type=HTTPError http_status=503" in str(exc.value)
+    assert exc.value.args[1] == "https://example.com/docs?[redacted]"
     assert "Docs delivery failed | error_type=HTTPError http_status=503" in caplog.text
     assert CANARY not in caplog.text
 
@@ -183,9 +199,9 @@ def test_docs_logs_final_status_after_retries(monkeypatch, caplog):
     ("status", "expected_error", "error_type"),
     [
         (400, CorruptedAudioFile, "HTTPError"),
-        (503, requests.HTTPError, "HTTPError"),
-        (200, requests.RequestException, "JSONDecodeError"),
-        (None, requests.RequestException, "ReadTimeout"),
+        (503, RetryableHTTPError, "HTTPError"),
+        (200, RetryableHTTPError, "JSONDecodeError"),
+        (None, RetryableHTTPError, "ReadTimeout"),
     ],
 )
 def test_whisperx_failure_keeps_safe_diagnostics(
@@ -211,6 +227,7 @@ def test_whisperx_failure_keeps_safe_diagnostics(
     assert exc.value.__suppress_context__
     details = f"error_type={error_type} http_status={status}"
     assert details in str(exc.value)
+    assert exc.value.args[1] == url
     assert any(
         record.levelno == logging.ERROR and details in record.getMessage()
         for record in caplog.records
@@ -233,8 +250,21 @@ def test_metadata_download_failures_are_safe(caplog, status, error_type):
             FileService().read_cloud_storage_json(url)
     assert exc.value.__suppress_context__
     assert f"error_type={error_type} http_status={status}" in str(exc.value)
+    assert exc.value.args[1] == "https://example.com/metadata?[redacted]"
     assert f"error_type={error_type} http_status={status}" in caplog.text
     assert CANARY not in caplog.text
+
+
+def test_safe_http_error_round_trips_through_celery():
+    """Celery preserves the exception class and redacted diagnostic arguments."""
+    error = RetryableHTTPError("Webhook delivery failed", URL, "HTTPError", 503)
+    backend = celery_worker.celery.backend
+
+    restored = backend.exception_to_python(backend.prepare_exception(error))
+
+    assert type(restored) is RetryableHTTPError
+    assert restored.args == error.args
+    assert CANARY not in str(restored)
 
 
 def test_analytics_failure_does_not_chain_payload(monkeypatch):
@@ -310,8 +340,12 @@ def test_invalid_llm_json_is_sanitized():
     ("url", "expected"),
     [
         (None, "[redacted]"),
+        ("example.com/path", "[redacted]"),
+        ("ftp://example.com/path", "[redacted]"),
+        ("https:///path", "[redacted]"),
         ("https://[invalid?secret=value", "[redacted]"),
         ("https://example.com/path#fragment", "https://example.com/path"),
+        ("https://example.com/path#fragment?secret", "https://example.com/path"),
         ("https://example.com/path?", "https://example.com/path?[redacted]"),
     ],
 )

@@ -14,17 +14,15 @@ from celery import Celery, Task, signals
 from celery.utils.log import get_task_logger
 from openai.types.audio import Transcription
 from pydantic import SecretStr, ValidationError
-from requests import exceptions
 
 from summary.core.analytics import MetadataManager, get_analytics
 from summary.core.config import get_settings
 from summary.core.docs_service import create_document_in_lasuite_docs
-from summary.core.exceptions import CleanedValidationError
+from summary.core.exceptions import CleanedValidationError, RetryableHTTPError
 from summary.core.file_service import (
     CorruptedAudioFile,
     FileService,
     FileServiceException,
-    RetryableRecordingDownloadError,
     TranscribeError,
 )
 from summary.core.llm_service import LLMException, LLMObservability, LLMService
@@ -198,22 +196,20 @@ def transcribe_audio(
                 res.raise_for_status()
                 transcription_json: dict[str, Any] = res.json()
             except requests.RequestException as exc:
-                error_type = type(exc).__name__
                 status_code = res.status_code if res is not None else None
-                details = f"error_type={error_type} http_status={status_code}"
-                message = f"WhisperX request failed | {details}"
+                if status_code == 400:
+                    error_class = CorruptedAudioFile
+                    message = "WhisperX couldn't decode the audio file"
+                else:
+                    error_class = RetryableHTTPError
+                    message = "WhisperX request failed"
+                error = error_class(message, url, type(exc).__name__, status_code)
                 logger.error(
                     "%s response_format=%s",
-                    message,
+                    error,
                     settings.whisperx_response_format,
                 )
-                if status_code == 400:
-                    raise CorruptedAudioFile(
-                        f"WhisperX couldn't decode the audio file | {details}"
-                    ) from None
-                if isinstance(exc, requests.HTTPError):
-                    raise requests.HTTPError(message) from None
-                raise requests.RequestException(message) from None
+                raise error from None
 
             # We remove the "usage" key from the transcription_json dictionary
             # as it may cause issues with parsing inside the Transcription model
@@ -489,7 +485,7 @@ def _should_auto_create_summary(payload: TranscribeTaskJob) -> bool:
 @celery.task(
     max_retries=3,
     queue=settings.call_webhook_queue_v2,
-    autoretry_for=[exceptions.RequestException],
+    autoretry_for=[RetryableHTTPError],
 )
 def call_webhook_v2_task(
     payload: dict,
@@ -505,10 +501,7 @@ def call_webhook_v2_task(
 
 @celery.task(
     bind=True,
-    autoretry_for=[
-        exceptions.RequestException,
-        RetryableRecordingDownloadError,
-    ],
+    autoretry_for=[RetryableHTTPError],
     max_retries=settings.celery_max_retries,
     queue=settings.transcribe_queue_v2,
 )

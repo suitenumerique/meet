@@ -1,11 +1,40 @@
-"""Validation errors suitable for logging and transport."""
+"""Errors suitable for logging and transport."""
 
 from typing import get_args
 
 from pydantic import SecretStr, ValidationError
 from pydantic_core import ErrorType, PydanticCustomError
 
+from summary.core.privacy import redact_url
+
 _BUILTIN_ERROR_TYPES = frozenset(get_args(ErrorType))
+
+
+class RedactedHTTPError(Exception):
+    """An upstream failure with diagnostics safe for logs and task results."""
+
+    def __init__(
+        self,
+        message: str,
+        url: str,
+        error_type: str,
+        status_code: int | None,
+        retryable: bool | None = None,
+    ) -> None:
+        """Store only the operation, redacted URL, and safe metadata in the args."""
+        super().__init__(message, redact_url(url), error_type, status_code, retryable)
+
+    def __str__(self) -> str:
+        """Include the safe diagnostics in the exception text Sentry captures."""
+        message, url, error_type, status_code, retryable = self.args
+        details = f"{message} | error_type={error_type} http_status={status_code}"
+        if retryable is not None:
+            details += f" retryable={retryable}"
+        return f"{details} upstream_url={url}"
+
+
+class RetryableHTTPError(RedactedHTTPError):
+    """An upstream failure eligible for a task retry."""
 
 
 def clean_validation_errors(errors: list[dict]) -> list[dict]:

@@ -17,6 +17,7 @@ import requests
 from botocore.config import Config
 
 from summary.core.config import get_settings
+from summary.core.exceptions import RedactedHTTPError, RetryableHTTPError
 from summary.core.privacy import redact_url
 from summary.core.shared_models import WhisperXResponse
 
@@ -43,8 +44,8 @@ class NoAudioInFileError(TranscribeError):
     error_code = "no_audio_in_file"
 
 
-class CorruptedAudioFile(TranscribeError):
-    """Raised when a media file does not contain any audio."""
+class CorruptedAudioFile(RedactedHTTPError, TranscribeError):
+    """Raised when WhisperX rejects the audio file."""
 
     error_code = "corrupted_audio_file"
 
@@ -262,13 +263,13 @@ def extract_audio_from_media(media_info: MediaInfo) -> Path:
     return output_path
 
 
-class FileServiceException(Exception):
+class FileServiceException(RedactedHTTPError):
     """Base exception for file service operations."""
 
     pass
 
 
-class RetryableRecordingDownloadError(FileServiceException):
+class RetryableRecordingDownloadError(FileServiceException, RetryableHTTPError):
     """A recording download failed with a request error eligible for retry."""
 
 
@@ -383,15 +384,18 @@ class FileService:
         except requests.RequestException as exc:
             status_code = exc.response.status_code if exc.response is not None else None
             retryable = _is_retryable_download_error(exc)
-            error_type = type(exc).__name__
-            message = (
-                f"Recording download failed | error_type={error_type}"
-                f" http_status={status_code} retryable={retryable}"
+            error_class = (
+                RetryableRecordingDownloadError if retryable else FileServiceException
             )
-            logger.error("%s", message)
-            if retryable:
-                raise RetryableRecordingDownloadError(message) from None
-            raise FileServiceException(message) from None
+            error = error_class(
+                "Recording download failed",
+                cloud_storage_url,
+                type(exc).__name__,
+                status_code,
+                retryable,
+            )
+            logger.error("%s", error)
+            raise error from None
         finally:
             if local_path is not None and not download_complete:
                 try:
@@ -428,14 +432,15 @@ class FileService:
             res.raise_for_status()
             return res.json()
         except requests.RequestException as exc:
-            error_type = type(exc).__name__
             status_code = res.status_code if res is not None else None
-            message = (
-                f"Metadata download failed | error_type={error_type}"
-                f" http_status={status_code}"
+            error = FileServiceException(
+                "Metadata download failed",
+                cloud_storage_url,
+                type(exc).__name__,
+                status_code,
             )
-            logger.error("%s", message)
-            raise FileServiceException(message) from None
+            logger.error("%s", error)
+            raise error from None
 
     @contextmanager
     def prepare_audio_file(

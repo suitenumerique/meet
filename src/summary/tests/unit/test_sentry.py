@@ -26,6 +26,7 @@ from summary.core import file_service, webhook_service
 from summary.core import sentry as sentry_module
 from summary.core.file_service import FileService, FileServiceException
 from summary.core.llm_service import LLMException, LLMService
+from summary.core.privacy import redact_url
 from summary.core.shared_models import SummarizeWebhookSuccessPayload, WhisperXResponse
 
 CANARY = "CANARY-MEETING-CONTENT"
@@ -110,6 +111,7 @@ def test_sentry_download_404_excludes_signed_url(
         except FileServiceException as exc:
             assert exc.__cause__ is None
             assert exc.__suppress_context__
+            assert exc.args[1] == redact_url(missing_recording_url)
             sentry_sdk.capture_exception()
         else:
             pytest.fail("the download should have failed")
@@ -123,12 +125,19 @@ def test_sentry_download_404_excludes_signed_url(
     assert [item["type"] for item in parsed["exception"]["values"]] == [
         "FileServiceException"
     ]
+    assert (
+        "error_type=HTTPError http_status=404 retryable=False"
+        in (parsed["exception"]["values"][0]["value"])
+    )
+    assert (
+        f"upstream_url={redact_url(missing_recording_url)}"
+        in (parsed["exception"]["values"][0]["value"])
+    )
     download_vars = next(
         frame_vars for frame_vars in _local_vars(event) if "extension" in frame_vars
     )
     assert download_vars["extension"] == "'.mp4'"
     assert download_vars["cloud_storage_url"] == "[Filtered]"
-    assert download_vars["error_type"] == "'HTTPError'"
     assert download_vars["status_code"] == "404"
     assert download_vars["retryable"] == "False"
     breadcrumbs = parsed["breadcrumbs"]["values"]
@@ -148,8 +157,8 @@ def test_sentry_chained_http_error_excludes_signed_url(
             response = requests.get(missing_recording_url, timeout=5)
             response.raise_for_status()
         except requests.HTTPError as exc:
-            raise FileServiceException("Download failed") from exc
-    except FileServiceException:
+            raise RuntimeError("Download failed") from exc
+    except RuntimeError:
         sentry_sdk.capture_exception()
 
     [event] = sentry_events()
@@ -157,9 +166,10 @@ def test_sentry_chained_http_error_excludes_signed_url(
     exceptions = json.loads(event)["exception"]["values"]
     assert [item["type"] for item in exceptions] == [
         "HTTPError",
-        "FileServiceException",
+        "RuntimeError",
     ]
-    assert all(item["value"] == "[Filtered]" for item in exceptions)
+    assert redact_url(missing_recording_url) in exceptions[0]["value"]
+    assert exceptions[1]["value"] == "Download failed"
 
 
 def test_sentry_excludes_webhook_debug_content(
@@ -302,6 +312,7 @@ def test_sentry_llm_failure_redacts_prompts(
         )
     except LLMException as exc:
         assert "error_type=InternalServerError http_status=500" in str(exc)
+        assert exc.args[1] == "https://llm.example.com/v1/chat/completions"
         sentry_sdk.capture_exception()
     else:
         pytest.fail("the LLM call should have failed")
@@ -309,14 +320,13 @@ def test_sentry_llm_failure_redacts_prompts(
     [event] = sentry_events()
     assert CANARY not in event
     assert CANARY not in caplog.text
+    assert json.loads(event)["exception"]["values"][0]["value"] == (
+        "LLM call failed | error_type=InternalServerError http_status=500"
+        " upstream_url=https://llm.example.com/v1/chat/completions"
+    )
     assert (
         "LLM call failed | error_type=InternalServerError http_status=500"
         in caplog.text
-    )
-    assert any(
-        frame_vars.get("error_type") == "'InternalServerError'"
-        and frame_vars.get("status_code") == "500"
-        for frame_vars in _local_vars(event)
     )
 
 
