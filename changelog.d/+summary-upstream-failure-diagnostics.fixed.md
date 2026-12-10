@@ -1,1 +1,1 @@
-🐛(summary) restore upstream failure diagnostics
+🐛(summary) show upstream errors and redacted URLs in Sentry

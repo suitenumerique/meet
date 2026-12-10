@@ -6,6 +6,7 @@ import logging
 import requests
 
 from summary.core.config import get_settings
+from summary.core.exceptions import RetryableHTTPError
 from summary.core.privacy import dump_for_transport
 from summary.core.shared_models import (
     WebhookPayloads,
@@ -42,14 +43,15 @@ def call_webhook_v2(
         )
         response.raise_for_status()
     except requests.RequestException as exc:
-        error_type = type(exc).__name__
         status_code = exc.response.status_code if exc.response is not None else None
-        message = (
-            f"Webhook delivery failed | error_type={error_type}"
-            f" http_status={status_code}"
+        error = RetryableHTTPError(
+            "Webhook delivery failed",
+            tenant.webhook_url,
+            type(exc).__name__,
+            status_code,
         )
-        logger.error("%s", message)
-        raise requests.RequestException(message) from None
+        logger.error("%s", error)
+        raise error from None
 
     try:
         response_data = response.json()
