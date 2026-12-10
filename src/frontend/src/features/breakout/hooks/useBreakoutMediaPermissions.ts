@@ -47,8 +47,12 @@ export const useBreakoutMediaPermissions = (
 
   useEffect(() => {
     // Not connected: the list already sent stands, and the SDK sends it again
-    // on reconnecting.
-    if (listenersKey === undefined) return
+    // on reconnecting. A new join of the same room sends Conference's empty
+    // list again, so the next connection has it to lift.
+    if (listenersKey === undefined) {
+      if (restrictedBeforeConnect) restricted.current = true
+      return
+    }
     const listeners: string[] | null = JSON.parse(listenersKey)
     // Nothing was restricted, so there is nothing to lift.
     if (listeners === null && !restricted.current) return
@@ -66,7 +70,7 @@ export const useBreakoutMediaPermissions = (
         allowAll: true,
       }))
     )
-  }, [room, listenersKey])
+  }, [room, listenersKey, restrictedBeforeConnect])
 
   // A phone caller or an older tab never restricts itself: stop playing it.
   useEffect(() => {

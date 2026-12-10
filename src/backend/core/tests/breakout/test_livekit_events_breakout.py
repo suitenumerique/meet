@@ -4,6 +4,7 @@ Test that a meeting ending closes its breakout session.
 # pylint: disable=W0621,W0613,W0212
 
 import json
+import time
 from unittest import mock
 
 from django.test import override_settings
@@ -44,11 +45,28 @@ def open_session(room):
     return session
 
 
-def finished(service, room):
-    """Deliver the meeting's room_finished event."""
+def finished(service, room, created_at=None):
+    """Deliver the meeting's room_finished event, by default sent now."""
     data = mock.MagicMock()
     data.room.name = str(room.id)
+    data.created_at = int(time.time()) + 1 if created_at is None else created_at
     service._handle_room_finished(data)
+
+
+@mock.patch.object(LobbyService, "clear_room_cache")
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_handle_room_finished_late_keeps_a_split_opened_since(
+    mock_delete_dispatch_rule, mock_clear_cache, livekit, service
+):
+    """A late room_finished, or LiveKit's retry of one, keeps a split the next
+    meeting opened after LiveKit finished the room."""
+    room = RoomFactory()
+    session = open_session(room)
+
+    finished(service, room, int(time.time()) - 30)
+
+    session.refresh_from_db()
+    assert session.is_active
 
 
 @mock.patch.object(LobbyService, "clear_room_cache")
@@ -85,10 +103,13 @@ def test_handle_room_finished_closes_breakout_session(
     assert response.status_code == 201
 
 
-def started(service, room):
-    """Deliver the meeting's room_started event."""
+def started(service, room, creation_time=None):
+    """Deliver the meeting's room_started event, by default for a room created now."""
     data = mock.MagicMock()
     data.room.name = str(room.id)
+    data.room.creation_time = (
+        int(time.time()) + 1 if creation_time is None else creation_time
+    )
     service._handle_room_started(data)
 
 
@@ -109,6 +130,27 @@ def test_handle_room_started_closes_a_stale_breakout_session(
     assert not session.is_active
     request = livekit.room.update_room_metadata.await_args.args[0]
     assert json.loads(request.metadata) == {"access_level": "public"}
+
+
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+def test_handle_room_started_again_keeps_a_split_opened_since(
+    mock_ensure_dispatch_rule, livekit, service
+):
+    """A late room_started, or LiveKit's retry of one, keeps a split opened after
+    LiveKit created the room."""
+    room = RoomFactory()
+    creation_time = int(time.time()) - 5
+    started(service, room, creation_time)
+    session = open_session(room)
+    livekit.room.list_rooms.return_value = live_room(
+        json.dumps({"access_level": "public", "breakout": {"session_id": "s"}})
+    )
+
+    started(service, room, creation_time)
+
+    session.refresh_from_db()
+    assert session.is_active
+    livekit.room.update_room_metadata.assert_not_awaited()
 
 
 @mock.patch("core.services.room_management.RoomManagement.delete_room")

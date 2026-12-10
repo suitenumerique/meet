@@ -882,6 +882,7 @@
   "breakout": {
     "roomName": "Salle {{number}}",
     "error": "L'action a échoué. Veuillez réessayer.",
+    "retry": "Réessayer",
     "setup": {
       "you": "{{name}} (vous)",
       "roomCount": "Nombre de salles",

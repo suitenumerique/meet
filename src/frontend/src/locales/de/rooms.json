@@ -882,6 +882,7 @@
   "breakout": {
     "roomName": "Raum {{number}}",
     "error": "Die Aktion ist fehlgeschlagen. Bitte erneut versuchen.",
+    "retry": "Erneut versuchen",
     "setup": {
       "you": "{{name}} (du)",
       "roomCount": "Anzahl der Räume",

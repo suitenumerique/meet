@@ -183,6 +183,22 @@ describe('useBreakoutMediaPermissions', () => {
     expect(permissions).not.toHaveBeenCalled()
   })
 
+  it('lifts the deny a new join of the same room sends again', () => {
+    setUp('alice', [remote('bob')])
+    const { rerender } = renderHook(() => useBreakoutMediaPermissions(true))
+    expect(permissions).toHaveBeenLastCalledWith(true, [])
+
+    // A new room.connect() fires SignalConnected, and Conference denies all.
+    h.state = ConnectionState.Disconnected
+    rerender()
+    h.state = ConnectionState.Connecting
+    rerender()
+    ;(permissions as unknown as (allowAll: boolean) => void)(false)
+    h.state = ConnectionState.Connected
+    rerender()
+    expect(permissions).toHaveBeenLastCalledWith(true, [])
+  })
+
   it('lets everyone listen and plays everyone again when the split closes', () => {
     const carol = remote('carol')
     setUp('alice', [carol], split({ alice: 0, carol: 1 }))

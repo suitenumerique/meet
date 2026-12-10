@@ -101,8 +101,9 @@ export const MainNotificationToast = () => {
       const isAboutMyRights =
         notification.type === NotificationType.PermissionsRemoved
       if (isFromAnotherRoom && !isAboutMyRights) return
-      // In a split, a browser's notice from a sender not yet known may come from
-      // another room; the backend's own notices carry no sender at all.
+      // In a split, a browser's notice from a sender not yet known, or already
+      // gone, may come from another room: LiveKit passes no identity then, so a
+      // room-mate's is dropped too. The backend's own notices carry no sender.
       if (!participant && isSplit && SENT_BY_BROWSERS.has(notification.type))
         return
 
@@ -177,10 +178,16 @@ export const MainNotificationToast = () => {
   const triggerNotificationSoundIfRoomIsSmall = useCallback(
     (type: NotificationType) => {
       if (!data) return
-      if (room.numParticipants >= data.max_participants_for_sound) return
+      // In a split, the bound counts this browser's room alone, as the toast does.
+      const count = isSplit
+        ? [...room.remoteParticipants.values()].filter((p) =>
+            isInMyBreakoutRoom(p.identity)
+          ).length + 1
+        : room.numParticipants
+      if (count >= data.max_participants_for_sound) return
       triggerNotificationSound(type)
     },
-    [room, data, triggerNotificationSound]
+    [room, data, triggerNotificationSound, isSplit, isInMyBreakoutRoom]
   )
 
   useEffect(() => {

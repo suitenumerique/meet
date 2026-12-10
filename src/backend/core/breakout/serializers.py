@@ -9,6 +9,9 @@ from rest_framework import serializers
 from core import models
 from core.api.serializers import BaseValidationOnlySerializer
 
+# Every assignment is a row and an entry of the metadata every browser receives.
+MAX_PARTICIPANTS = 1000
+
 
 class BreakoutAssignmentSerializer(serializers.ModelSerializer):
     """A participant assigned to a breakout room."""
@@ -67,12 +70,17 @@ class OpenBreakoutSessionSerializer(BaseValidationOnlySerializer):
     stop_recording = serializers.BooleanField(default=False)
 
     def validate_rooms(self, rooms):
-        """Reject a participant assigned to two rooms."""
+        """Reject a split too large for a meeting, or a participant in two rooms."""
         identities = [
             participant["identity"]
             for room in rooms
             for participant in room["participants"]
         ]
+        if len(identities) > MAX_PARTICIPANTS:
+            raise serializers.ValidationError(
+                _("A split holds at most %(max)d participants.")
+                % {"max": MAX_PARTICIPANTS}
+            )
         if len(identities) != len(set(identities)):
             raise serializers.ValidationError(
                 _("A participant can be assigned to one room only.")

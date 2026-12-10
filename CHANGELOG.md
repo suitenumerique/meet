@@ -8,6 +8,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(fullstack) split a meeting into breakout rooms and bring everyone back
+- ✨(frontend) move someone to another breakout room while rooms are open
+
 ## [1.37.0] - 2026-11-01
 
 ### Changed
@@ -111,8 +116,6 @@ and this project adheres to
 - 🔒️(backend) audit writes and bulk actions made in the Django admin
 - ✨(backend) audit recordings, transcripts and summaries
 - ✨(backend) audit transit code issuance and exchange
-- ✨(fullstack) split a meeting into breakout rooms and bring everyone back
-- ✨(frontend) move someone to another breakout room while rooms are open
 
 ### Changed
 

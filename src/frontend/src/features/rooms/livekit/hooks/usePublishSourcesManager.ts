@@ -88,7 +88,9 @@ export const usePublishSourcesManager = () => {
           newSources
         )
 
-        if (!enabled) {
+        // With only admins and owners connected, an empty recipient list would
+        // reach every participant, so no notice goes out.
+        if (!enabled && unprivilegedRemoteParticipants.length > 0) {
           /*
            * We can't rely solely on the ParticipantPermissionsChanged event here,
            * because for local participants it is emitted twice (once from Participant, once from LocalParticipant).

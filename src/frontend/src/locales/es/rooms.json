@@ -877,6 +877,7 @@
   "breakout": {
     "roomName": "Sala {{number}}",
     "error": "La acción ha fallado. Inténtalo de nuevo.",
+    "retry": "Reintentar",
     "setup": {
       "you": "{{name}} (tú)",
       "roomCount": "Número de salas",

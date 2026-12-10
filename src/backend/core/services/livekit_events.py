@@ -4,6 +4,7 @@
 
 import re
 import uuid
+from datetime import UTC, datetime
 from enum import Enum
 from logging import getLogger
 
@@ -308,8 +309,11 @@ class LiveKitEventsService:
         # even if it was closed.
         if room.is_deleted:
             # The LiveKit room goes with it, so the key needs no removal.
-            breakout_services.close_active_sessions(room_id)
-            self._close_deleted_room(room_id)
+            # Each runs even when the other fails.
+            try:
+                self._close_deleted_room(room_id)
+            finally:
+                breakout_services.close_active_sessions(room_id)
             return
 
         # Update through the queryset to skip the full_clean run by save()
@@ -319,11 +323,31 @@ class LiveKitEventsService:
 
         # A split still open when the room starts again ends, its key included.
         # It runs after the dial-in rule, so a failed key removal never leaves
-        # the room without one, and runs even when that rule fails.
+        # the room without one, and runs even when that rule fails. A split
+        # opened since LiveKit created the room is the new meeting's, so a late
+        # event, or LiveKit's retry of one, keeps it.
         try:
             self._ensure_dispatch_rule(room)
         finally:
-            breakout_services.close_active_sessions(room_id, clear_metadata=True)
+            breakout_services.close_active_sessions(
+                room_id,
+                clear_metadata=True,
+                opened_before=self._created_at(data.room),
+            )
+
+    @staticmethod
+    def _created_at(livekit_room):
+        """When LiveKit created the room, None where the event does not say."""
+        if not livekit_room.creation_time:
+            return None
+        return datetime.fromtimestamp(livekit_room.creation_time, tz=UTC)
+
+    @staticmethod
+    def _finished_at(data):
+        """When LiveKit finished the room, None where the event does not say."""
+        if not data.created_at:
+            return None
+        return datetime.fromtimestamp(data.created_at, tz=UTC)
 
     def _ensure_dispatch_rule(self, room):
         """Give the room its phone dial-in rule, where telephony is on."""
@@ -368,7 +392,11 @@ class LiveKitEventsService:
             raise ActionFailedError("Failed to process room finished event") from e
 
         # The split's metadata ended with the room, and nobody is left to close it.
-        breakout_services.close_active_sessions(room_id)
+        # A split opened since LiveKit finished the room is the next meeting's, so
+        # a late event, or LiveKit's retry of one, keeps it.
+        breakout_services.close_active_sessions(
+            room_id, opened_before=self._finished_at(data)
+        )
 
         if settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED:
             try:

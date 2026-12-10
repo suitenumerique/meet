@@ -49,6 +49,8 @@ export const ChatProvider = () => {
   // room never is, an older tab's included, unless a host sent it to every room.
   useEffect(() => {
     let latest: ReceivedChatMessage | undefined
+    // useChat starts its list over when the same room connects again.
+    if (chatMessages.length < seen.current) seen.current = 0
     for (; seen.current < chatMessages.length; seen.current++) {
       const message = chatMessages[seen.current]
       const toEveryRoom = isToEveryRoom(message)

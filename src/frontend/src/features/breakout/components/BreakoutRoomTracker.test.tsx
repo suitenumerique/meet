@@ -163,8 +163,18 @@ describe('BreakoutRoomTracker', () => {
     expect(h.toasts).toEqual([])
     rerender(showing(split, false))
     expect(h.sound).toHaveBeenCalledTimes(1)
+    expect(h.mic).toHaveBeenCalledWith(false)
     rerender(showing('', false))
-    expect(h.toasts.map((toast) => toast.closed)).toEqual([true])
+    expect(h.toasts.map((toast) => toast.closed)).toEqual([false, true])
+  })
+
+  it('marks the chat of a tab the split itself mounted where the flag was off', () => {
+    resetChatStore()
+    const { rerender } = render(showing('', false))
+    rerender(showing(split, false))
+    expect(chatStore.rows.map((row) => row.divider)).toEqual([
+      'chatRoom Room 1',
+    ])
   })
 
   it('isolates a tab whose flag turns on after it mounted', () => {

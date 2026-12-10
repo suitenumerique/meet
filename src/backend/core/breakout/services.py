@@ -10,6 +10,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import exceptions
 
 from core import models
+from core.breakout.serializers import MAX_PARTICIPANTS
 from core.recording.worker.exceptions import RecordingStopError
 from core.recording.worker.factories import get_worker_service
 from core.recording.worker.mediator import WorkerServiceMediator
@@ -62,14 +63,24 @@ def has_active_session(room):
     return active_sessions(room.id).exists()
 
 
-def close_active_sessions(room_id, clear_metadata=False):
-    """Close the meeting's split; clear_metadata also takes its key off a live room."""
-    sessions = active_sessions(room_id)
-    # LiveKit reloads a room with its metadata, so every browser would stay split.
-    # A failed removal keeps the session active, so a host's Close tries again.
-    if clear_metadata and sessions.exists():
-        _write_metadata(room_id, remove_keys=[METADATA_KEY])
-    sessions.update(is_active=False, updated_at=timezone.now())
+def close_active_sessions(room_id, clear_metadata=False, opened_before=None):
+    """Close the meeting's split; clear_metadata also takes its key off a live room.
+
+    With opened_before, a split opened since then stays open.
+    """
+    # Under the meeting's row lock, deleted room included, so a move cannot
+    # write the split back after this, and an open checking its session after
+    # its write sees this close.
+    with transaction.atomic():
+        models.Room.all_objects.select_for_update().filter(pk=room_id).first()
+        sessions = active_sessions(room_id)
+        if opened_before is not None:
+            sessions = sessions.filter(created_at__lt=opened_before)
+        # LiveKit reloads a room with its metadata, so every browser would stay split.
+        # A failed removal keeps the session active, so a host's Close tries again.
+        if clear_metadata and sessions.exists():
+            _write_metadata(room_id, remove_keys=[METADATA_KEY])
+        sessions.update(is_active=False, updated_at=timezone.now())
 
 
 def lock_room_row(room):
@@ -181,7 +192,9 @@ def open_session(room, user, rooms, stop_recording=False):
     except MediaServerError:
         # A write cut off by its deadline may still have landed; take it back.
         # Should that fail too, the session stays active, so a close retries.
-        with contextlib.suppress(MediaServerError):
+        # The row lock keeps a move from writing the split back before the delete.
+        with contextlib.suppress(MediaServerError), transaction.atomic():
+            lock_room_row(room)
             _write_metadata(room.id, remove_keys=[METADATA_KEY])
             session.delete()
         raise
@@ -189,7 +202,26 @@ def open_session(room, user, rooms, stop_recording=False):
     if not is_live:
         session.delete()
         raise MediaServerError()
-    return session
+    # A close between the commit and the write found no key; take it off now.
+    # Should that fail, the session goes active again, so a close retries.
+    with transaction.atomic():
+        lock_room_row(room)
+        session.refresh_from_db(fields=["is_active"])
+        if session.is_active:
+            return session
+        current = active_sessions(room.id).first()
+        if current is not None:
+            # A split opened since may have written before this one landed.
+            _write_metadata(room.id, metadata={METADATA_KEY: _split_metadata(current)})
+            return session
+        try:
+            _write_metadata(room.id, remove_keys=[METADATA_KEY])
+        except MediaServerError:
+            session.is_active = True
+            session.save(update_fields=["is_active", "updated_at"])
+        else:
+            return session
+    raise MediaServerError()
 
 
 def move_participant(session, identity, position):
@@ -207,6 +239,15 @@ def move_participant(session, identity, position):
                 raise exceptions.ValidationError(
                     {"room": _("This room does not exist.")}
                 ) from error
+            # The cap an open checks holds for a split grown one move at a time.
+            assignments = session.assignments.exclude(identity=identity)
+            if assignments.count() >= MAX_PARTICIPANTS:
+                raise exceptions.ValidationError(
+                    {
+                        "identity": _("A split holds at most %(max)d participants.")
+                        % {"max": MAX_PARTICIPANTS}
+                    }
+                )
             models.BreakoutAssignment.objects.update_or_create(
                 session=session,
                 identity=identity,

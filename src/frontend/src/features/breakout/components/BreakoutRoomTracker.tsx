@@ -54,7 +54,8 @@ const InBreakoutMeeting = ({
   const room = useRoomContext()
   useEffect(() => {
     // A new room starts muted: a microphone left on would reach new people at once.
-    const changed = lastRoomName !== undefined && roomName !== lastRoomName
+    // Mounted by the split itself, a flag-off tab comes from the main room.
+    const changed = roomName !== (lastRoomName ?? null)
     const muted = changed && room.localParticipant.isMicrophoneEnabled
     if (muted) void room.localParticipant.setMicrophoneEnabled(false)
     // moved also covers a browser that loads straight into its room; changed
@@ -73,8 +74,9 @@ const InBreakoutMeeting = ({
 
   // The chat marks each change of who this browser's messages reach.
   useEffect(() => {
-    if (lastRoomName === undefined) return
-    if (roomName === lastRoomName && isSplit === wasSplit) return
+    // Mounted by the split itself, a flag-off tab comes from the whole meeting.
+    if (roomName === (lastRoomName ?? null) && isSplit === (wasSplit ?? false))
+      return
     if (!isSplit) appendDivider(t('chatAll'))
     else if (roomName) appendDivider(t('chatRoom', { room: roomName }))
     else appendDivider(t('chatMain'))
