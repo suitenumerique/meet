@@ -21,6 +21,13 @@ import { ParticipantPlaceholder } from './ParticipantPlaceholder'
 import { ParticipantTileFocus } from './participantTileFocus/ParticipantTileFocus'
 import { FullScreenShareWarning } from './FullScreenShareWarning'
 import { ScreenShareZoomableVideo } from '@/features/rooms/livekit/components/ScreenShareZoomableVideo'
+import {
+  ScreenShareAnnotateButton,
+  ScreenShareAnnotationOverlay,
+} from '@/features/annotations'
+import { annotationsStore } from '@/stores/annotations'
+import { useSnapshot } from 'valtio'
+import { css } from '@/styled-system/css'
 import { useTranslation } from 'react-i18next'
 import { getShortcutDescriptorById } from '@/features/shortcuts/catalog'
 import { formatShortcutLabel } from '@/features/shortcuts/formatLabels'
@@ -92,6 +99,15 @@ export const ParticipantTile: (
   const isScreenShare = trackReference.source != Track.Source.Camera
   const isRemoteScreenShare =
     isScreenShare && !trackReference.participant.isLocal
+  const screenShareTrackSid =
+    isScreenShare && isTrackReference(trackReference)
+      ? trackReference.publication.trackSid
+      : undefined
+  const annotationsSnap = useSnapshot(annotationsStore)
+  const isAnnotatingThisTile = Boolean(
+    screenShareTrackSid &&
+    annotationsSnap.activeTrackSid === screenShareTrackSid
+  )
   const [hasKeyboardFocus, setHasKeyboardFocus] = React.useState(false)
 
   const participantColor = getParticipantColor(trackReference.participant)
@@ -153,9 +169,49 @@ export const ParticipantTile: (
     // there without the dead fullscreen button.
     trackMedia =
       isRemoteScreenShare && !disableTileControls ? (
-        <ScreenShareZoomableVideo tileRef={tileRef}>
+        <ScreenShareZoomableVideo
+          tileRef={tileRef}
+          trackSid={screenShareTrackSid}
+        >
           {videoTrack}
         </ScreenShareZoomableVideo>
+      ) : isScreenShare ? (
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+          }}
+        >
+          {videoTrack}
+          <ScreenShareAnnotationOverlay
+            trackSid={screenShareTrackSid}
+            isAnnotating={isAnnotatingThisTile}
+          />
+          {!disableTileControls && annotationsSnap.canAnnotate && (
+            <div
+              className={css({
+                position: 'absolute',
+                bottom: '12px',
+                right: '12px',
+                zIndex: 2,
+                display: 'flex',
+                alignItems: 'center',
+                backgroundColor: 'primaryDark.50',
+                borderRadius: '2rem',
+                padding: '0.5rem',
+                opacity: 0.7,
+                transition: 'opacity 200ms linear',
+                _hover: {
+                  opacity: 0.95,
+                },
+              })}
+              style={isAnnotatingThisTile ? { opacity: 0.95 } : undefined}
+            >
+              <ScreenShareAnnotateButton trackSid={screenShareTrackSid} />
+            </div>
+          )}
+        </div>
       ) : (
         videoTrack
       )
@@ -193,13 +249,15 @@ export const ParticipantTile: (
               )}
             </>
           )}
-          {!disableMetadata && !disableTileControls && (
-            <ParticipantTileFocus
-              trackRef={trackReference}
-              tileRef={tileRef}
-              hasKeyboardFocus={hasKeyboardFocus}
-            />
-          )}
+          {!disableMetadata &&
+            !disableTileControls &&
+            !isAnnotatingThisTile && (
+              <ParticipantTileFocus
+                trackRef={trackReference}
+                tileRef={tileRef}
+                hasKeyboardFocus={hasKeyboardFocus}
+              />
+            )}
         </ParticipantContextIfNeeded>
       </TrackRefContextIfNeeded>
       <KeyboardShortcutHint

@@ -851,6 +851,11 @@
     "fullScreenEntered": "Full screen enabled",
     "fullScreenExited": "Full screen disabled"
   },
+  "screenShareAnnotations": {
+    "startAnnotating": "Annotate screen share",
+    "stopAnnotating": "Stop annotating (Escape)",
+    "canvasLabel": "Live screen share annotation canvas"
+  },
   "shortcutsPanel": {
     "title": "Keyboard shortcuts",
     "categories": {

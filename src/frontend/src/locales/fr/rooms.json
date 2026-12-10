@@ -851,6 +851,11 @@
     "fullScreenEntered": "Plein écran activé",
     "fullScreenExited": "Plein écran désactivé"
   },
+  "screenShareAnnotations": {
+    "startAnnotating": "Annoter le partage d'écran",
+    "stopAnnotating": "Arrêter d'annoter (Échap)",
+    "canvasLabel": "Zone d'annotation en direct du partage d'écran"
+  },
   "shortcutsPanel": {
     "title": "Raccourcis clavier",
     "categories": {
