@@ -2,7 +2,7 @@
 [project]
 name = "agents"
 version = "1.40.0"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "livekit-agents==1.8.9",
     "livekit-plugins-deepgram==1.8.9",
@@ -25,7 +25,7 @@ dev = [
 package = false
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py314"
 
 [tool.ruff.lint]
 select = [
@@ -43,6 +43,7 @@ select = [
     "RUF100",  # Ruff unused-noqa
     "S",  # flake8-bandit
     "T20", # flake8-print
+    "UP",  # pyupgrade
     "W",  # pycodestyle warning
 ]
 

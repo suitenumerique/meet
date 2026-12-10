@@ -3,8 +3,6 @@
 import json
 from unittest import mock
 
-from django.test import override_settings
-
 import pytest
 
 from core import models
@@ -18,16 +16,6 @@ from core.factories import (
 )
 
 pytestmark = pytest.mark.django_db
-
-# Admin pages render static files: serve them without a manifest.
-plain_storages = override_settings(
-    STORAGES={
-        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
-        "staticfiles": {
-            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
-        },
-    }
-)
 
 
 @pytest.fixture(name="staff_client")
@@ -390,7 +378,6 @@ def test_failed_bulk_deletion_is_audited_as_a_failure(audit_events, staff_client
     assert {event["lasuite"]["outcome"] for event in events} == {"failure"}
 
 
-@plain_storages
 def test_reading_the_admin_emits_nothing(audit_events, staff_client):
     """Browsing is not audited: only writes are."""
     room = RoomFactory()
@@ -428,7 +415,6 @@ def test_non_staff_user_reaching_the_admin_is_recorded(audit_events, client):
     assert event["log"]["level"] == "warning"
 
 
-@plain_storages
 def test_non_staff_user_is_recorded_once_per_refused_view(audit_events, client):
     """Landing on the login page after the refusal records nothing more."""
     client.force_login(UserFactory(is_staff=False))

@@ -2,10 +2,10 @@
 [project]
 name = "summary"
 version = "1.40.0"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 dependencies = [
     "certifi>=2026.10.19",
-    "fastapi[standard]>=0.105.0",
+    "fastapi[standard-no-fastapi-cloud-cli]==0.165.0",
     "uvicorn>=0.24.0",
     "pydantic>=2.5.0",
     "pydantic-settings>=2.1.0",
@@ -40,7 +40,7 @@ build-backend = "setuptools.build_meta"
 
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py315"
 
 [tool.ruff.lint]
 select = [
@@ -58,6 +58,7 @@ select = [
     "RUF100",  # Ruff unused-noqa
     "S",  # flake8-bandit
     "T20", # flake8-print
+    "UP",  # pyupgrade
     "W",  # pycodestyle warning
 ]
 ignore= ["PLR2004"]
@@ -70,11 +71,3 @@ ignore= ["PLR2004"]
 [tool.ruff.lint.pydocstyle]
 # Use Google-style docstrings.
 convention = "google"
-
-[tool.ruff.lint.flake8-bugbear]
-extend-immutable-calls = [
-  "fastapi.Depends",
-  "fastapi.params.Depends",
-  "fastapi.params.Query",
-  "fastapi.Query",
-]

@@ -12,17 +12,17 @@ authors = [{ "name" = "DINUM", "email" = "dev@mail.numerique.gouv.fr" }]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Framework :: Django",
-    "Framework :: Django :: 5",
+    "Framework :: Django :: 6",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.15",
 ]
 description = "A simple video and phone conferencing tool, powered by LiveKit"
 keywords = ["Django", "Contacts", "Templates", "RBAC"]
 license = "MIT"
-requires-python = ">=3.13"
+requires-python = ">=3.15"
 dependencies = [
     "boto3==1.43.118",
     "Brotli==1.2.1",
@@ -40,7 +40,7 @@ dependencies = [
     "django-storages[s3]==1.14.6",
     "django-timezone-field>=5.1",
     "django-pydantic-field==0.5.6",
-    "django==5.2.20",
+    "django==6.1.4",
     "djangorestframework==3.18.3",
     "drf_spectacular==0.30.0",
     "dockerflow==2026.3.4",
@@ -136,6 +136,7 @@ select = [
     "S", # flake8-bandit
     "SLF", # flake8-self
     "T20", # flake8-print
+    "UP", # pyupgrade
 ]
 ignore= ["DJ001", "PLR2004"]
 

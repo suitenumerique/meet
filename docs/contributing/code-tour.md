@@ -38,7 +38,7 @@ meet/
 
 ## Backend
 
-A [Django](https://www.djangoproject.com/) 5.2 project in three parts:
+A [Django](https://www.djangoproject.com/) 6.1 project in three parts:
 
 - [`meet`](https://github.com/suitenumerique/meet/tree/main/src/backend/meet), the project, holds the settings and the root URLs.
 - [`core`](https://github.com/suitenumerique/meet/tree/main/src/backend/core), an app, holds the code.
