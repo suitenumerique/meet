@@ -41,8 +41,15 @@ def call_webhook_v2(
             timeout=(10, 20),
         )
         response.raise_for_status()
-    except requests.RequestException:
-        raise requests.RequestException("Webhook delivery failed") from None
+    except requests.RequestException as exc:
+        error_type = type(exc).__name__
+        status_code = exc.response.status_code if exc.response is not None else None
+        message = (
+            f"Webhook delivery failed | error_type={error_type}"
+            f" http_status={status_code}"
+        )
+        logger.error("%s", message)
+        raise requests.RequestException(message) from None
 
     try:
         response_data = response.json()

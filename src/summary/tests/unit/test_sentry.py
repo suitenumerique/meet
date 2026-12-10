@@ -279,7 +279,9 @@ def test_sentry_store_transcript_failure_redacts_transcript(
     assert store_transcript_vars["transcript"] == "[Filtered]"
 
 
-def test_sentry_llm_failure_redacts_prompts(sentry_events: SentryEvents) -> None:
+def test_sentry_llm_failure_redacts_prompts(
+    sentry_events: SentryEvents, caplog
+) -> None:
     """A failed LLM call does not send the prompts, even from OpenAI internals."""
     client = openai.OpenAI(
         api_key="test-key",
@@ -298,13 +300,24 @@ def test_sentry_llm_failure_redacts_prompts(sentry_events: SentryEvents) -> None
             user_prompt=f"Transcript: {CANARY}",
             name="tldr",
         )
-    except LLMException:
+    except LLMException as exc:
+        assert "error_type=InternalServerError http_status=500" in str(exc)
         sentry_sdk.capture_exception()
     else:
         pytest.fail("the LLM call should have failed")
 
     [event] = sentry_events()
     assert CANARY not in event
+    assert CANARY not in caplog.text
+    assert (
+        "LLM call failed | error_type=InternalServerError http_status=500"
+        in caplog.text
+    )
+    assert any(
+        frame_vars.get("error_type") == "'InternalServerError'"
+        and frame_vars.get("status_code") == "500"
+        for frame_vars in _local_vars(event)
+    )
 
 
 def test_init_sentry_uses_the_event_scrubber(monkeypatch: pytest.MonkeyPatch) -> None:
