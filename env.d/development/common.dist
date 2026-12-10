@@ -22,7 +22,7 @@ DJANGO_EMAIL_APP_BASE_URL=http://localhost:3000
 MEET_BASE_URL="http://localhost:8072"
 
 # Media
-STORAGES_STATICFILES_BACKEND=django.contrib.staticfiles.storage.StaticFilesStorage
+DJANGO_STORAGES_STATICFILES_BACKEND=django.contrib.staticfiles.storage.StaticFilesStorage
 AWS_S3_DOMAIN_REPLACE=http://localhost:9000
 AWS_S3_ENDPOINT_URL=http://garage:9000
 AWS_S3_ACCESS_KEY_ID=meet-access-key

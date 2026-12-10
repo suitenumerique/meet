@@ -1846,6 +1846,15 @@ class Test(Base):
     USE_SWAGGER = True
     EXTERNAL_API_ENABLED = True
 
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
+
     LIVEKIT_CONFIGURATION = {
         "api_key": "devkey-padded-for-minimum-len!-livekit",
         "api_secret": "secret-key-padded-for-minimum-len!-livekit",
