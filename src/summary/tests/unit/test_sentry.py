@@ -17,7 +17,6 @@ import openai
 import pytest
 import requests
 import sentry_sdk
-from botocore.exceptions import ClientError
 from botocore.stub import Stubber
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.integrations.stdlib import StdlibIntegration
@@ -286,31 +285,43 @@ def s3_stubber(monkeypatch: pytest.MonkeyPatch) -> Iterator[Stubber]:
     stubber.assert_no_pending_responses()
 
 
-def test_sentry_store_transcript_failure_redacts_transcript(
-    sentry_events: SentryEvents, s3_stubber: Stubber
+@pytest.mark.parametrize(
+    ("kind", "path"),
+    [("transcript", "transcripts/job-1.json"), ("summary", "summaries/job-1.txt")],
+)
+def test_sentry_upload_failure_redacts_content(
+    sentry_events: SentryEvents, s3_stubber: Stubber, kind: str, path: str
 ) -> None:
-    """A failed S3 upload redacts the transcript while retaining useful locals."""
-    s3_stubber.add_client_error("put_object", service_error_code="InvalidDigest")
+    """S3 upload errors omit meeting content and the response's free-form text."""
+    s3_stubber.add_client_error(
+        "put_object",
+        service_error_code="InvalidDigest",
+        service_message=f"Untrusted storage response {CANARY}",
+        http_status_code=400,
+    )
+    content = (
+        {"transcript": _transcript()} if kind == "transcript" else {"summary": CANARY}
+    )
 
-    try:
-        FileService().store_transcript(transcript=_transcript(), job_id="job-1")
-    except ClientError:
-        sentry_sdk.capture_exception()
-    else:
-        pytest.fail("store_transcript should have failed")
+    with pytest.raises(FileServiceException) as raised:
+        getattr(FileService(), f"store_{kind}")(job_id="job-1", **content)
+    sentry_sdk.capture_exception(raised.value)
 
     [event] = sentry_events()
     assert CANARY not in event
-
-    store_transcript_vars = next(
-        frame_vars
-        for frame_vars in _local_vars(event)
-        if "transcript_path" in frame_vars
+    [exception] = json.loads(event)["exception"]["values"]
+    assert (
+        "S3 upload failed | error_type=ClientError http_status=400"
+        in exception["value"]
     )
-    assert store_transcript_vars["job_id"] == "'job-1'"
-    assert store_transcript_vars["transcript_path"] == "'transcripts/job-1.json'"
-    assert store_transcript_vars["data"] == "[Filtered]"
-    assert store_transcript_vars["transcript"] == "[Filtered]"
+
+    store_vars = next(
+        frame_vars for frame_vars in _local_vars(event) if f"{kind}_path" in frame_vars
+    )
+    assert store_vars["job_id"] == "'job-1'"
+    assert store_vars[f"{kind}_path"] == repr(path)
+    assert store_vars["data"] == "[Filtered]"
+    assert store_vars[kind] == "[Filtered]"
 
 
 def test_sentry_llm_failure_redacts_prompts(

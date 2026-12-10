@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 import boto3
 import requests
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from summary.core.config import get_settings
 from summary.core.exceptions import RedactedHTTPError, RetryableHTTPError
@@ -496,15 +497,28 @@ class FileService:
                 except OSError as e:
                     logger.warning("Failed to remove temporary file %s: %s", path, e)
 
+    def _upload_object(self, key: str, data: bytes) -> None:
+        s3_client = self._s3_client
+        try:
+            s3_client.put_object(Bucket=self._bucket_name, Key=key, Body=data)
+        except ClientError as exc:
+            status_code = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            error = FileServiceException(
+                "S3 upload failed",
+                s3_client.meta.endpoint_url,
+                type(exc).__name__,
+                status_code if isinstance(status_code, int) else None,
+            )
+            logger.error("%s", error)
+            raise error from None
+
     def store_transcript(self, *, transcript: WhisperXResponse, job_id: str) -> None:
         """Store transcript in S3."""
         logger.info("Storing transcript for job id %s", job_id)
         transcript_path = f"{settings.aws_transcript_path}/{job_id}.json"
         logger.debug("Transcript path: %s", transcript_path)
         data = transcript.model_dump_json().encode()
-        self._s3_client.put_object(
-            Bucket=self._bucket_name, Key=transcript_path, Body=data
-        )
+        self._upload_object(transcript_path, data)
         logger.info("Transcript stored successfully for job id %s", job_id)
 
     def get_transcript_signed_url(self, job_id: str) -> str:
@@ -523,9 +537,7 @@ class FileService:
         summary_path = f"{settings.aws_summary_path}/{job_id}.txt"
         logger.debug("Summary path: %s", summary_path)
         data = summary.encode()
-        self._s3_client.put_object(
-            Bucket=self._bucket_name, Key=summary_path, Body=data
-        )
+        self._upload_object(summary_path, data)
         logger.info("Summary stored successfully for job id %s", job_id)
 
     def get_summary_signed_url(self, job_id: str) -> str:
