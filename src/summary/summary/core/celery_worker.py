@@ -216,9 +216,7 @@ def transcribe_audio(
             # Some API don't share the exact same structure for the "usage" key
             transcription_json.pop("usage", None)
 
-            # We force the use of the Transcription model here
-            # to avoid changing too much code for now.
-            # Note that it should be WhisperXResponse instead.
+            # Validate the task's response model before tracking transcription metadata.
             try:
                 transcription = Transcription.model_validate(
                     # We add a dummy "text" to make the model validate,
@@ -226,6 +224,9 @@ def transcribe_audio(
                     {"text": "", **transcription_json},
                     extra="allow",
                     strict=False,
+                )
+                transcription_res = WhisperXResponse.model_validate(
+                    transcription.model_dump()
                 )
             except ValidationError as exc:
                 raise CleanedValidationError(exc, secret_input=True) from None
@@ -255,7 +256,7 @@ def transcribe_audio(
         return None
 
     metadata_manager.track_transcription_metadata(task_id, transcription)
-    return transcription
+    return transcription_res
 
 
 def resolve_speaker_identities_and_apply_to(
@@ -532,13 +533,11 @@ def process_audio_transcribe_v2_task(
     job_id = self.request.id
 
     try:
-        transcription_res = WhisperXResponse(
-            **transcribe_audio(  # type: ignore
-                task_id=job_id,
-                cloud_storage_url=payload.cloud_storage_url.get_secret_value(),
-                language=payload.language,
-                raises=True,
-            ).model_dump()
+        transcription_res = transcribe_audio(
+            task_id=job_id,
+            cloud_storage_url=payload.cloud_storage_url.get_secret_value(),
+            language=payload.language,
+            raises=True,
         )
     except TranscribeError as e:
         failure_payload = TranscribeWebhookFailurePayload(
