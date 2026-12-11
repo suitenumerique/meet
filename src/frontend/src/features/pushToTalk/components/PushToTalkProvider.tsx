@@ -18,8 +18,7 @@ const LEGACY_LONG_PRESS_MS = 300
 
 export const PushToTalkProvider = () => {
   const room = useRoomContext()
-  const { enabled, keyCode, releaseDelayMs, isRecordingKey } =
-    useSnapshot(pushToTalkStore)
+  const { enabled, keyCode, releaseDelayMs } = useSnapshot(pushToTalkStore)
   const { window: pipWindowSnap } = useSnapshot(documentPictureInPictureStore)
   const pipWindow = pipWindowSnap ? documentPictureInPictureStore.window : null
 
@@ -32,8 +31,6 @@ export const PushToTalkProvider = () => {
   canUseMicRef.current = canUseMic
   const releaseDelayRef = useRef(releaseDelayMs)
   releaseDelayRef.current = releaseDelayMs
-  const isRecordingKeyRef = useRef(isRecordingKey)
-  isRecordingKeyRef.current = isRecordingKey
 
   // Automatically mute the microphone when switching into Push-to-Talk mode.
   const prevEnabledRef = useRef(enabled)
@@ -64,7 +61,8 @@ export const PushToTalkProvider = () => {
         setPushToTalkTalking(talking)
       },
       getReleaseDelayMs: () => releaseDelayRef.current,
-      canActivate: () => canUseMicRef.current && !isRecordingKeyRef.current,
+      canActivate: () =>
+        canUseMicRef.current && !pushToTalkStore.isRecordingKey,
     })
 
     registerPushToTalkPointerActions({
@@ -79,13 +77,14 @@ export const PushToTalkProvider = () => {
 
     const cleanups = targets.map((targetWin) => {
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (isRecordingKeyRef.current) return
+        if (pushToTalkStore.isRecordingKey || !canUseMicRef.current) return
         if (
           event.code === keyCode &&
           event.repeat &&
           engine.isSourceActive('keyboard')
         ) {
-          if (keyCode === 'Space') event.preventDefault()
+          event.preventDefault()
+          event.stopPropagation()
           return
         }
         if (
@@ -97,18 +96,16 @@ export const PushToTalkProvider = () => {
         ) {
           return
         }
-        if (keyCode === 'Space') {
-          event.preventDefault()
-        }
+        event.preventDefault()
+        event.stopPropagation()
         engine.press('keyboard')
       }
 
       const handleKeyUp = (event: KeyboardEvent) => {
         if (event.code !== keyCode) return
         if (!engine.isSourceActive('keyboard')) return
-        if (keyCode === 'Space') {
-          event.preventDefault()
-        }
+        event.preventDefault()
+        event.stopPropagation()
         engine.release('keyboard')
       }
 
@@ -122,8 +119,11 @@ export const PushToTalkProvider = () => {
         }
       }
 
-      targetWin.addEventListener('keydown', handleKeyDown)
-      targetWin.addEventListener('keyup', handleKeyUp)
+      // Use capture phase so Space/bound keys are handled before React Aria's
+      // button press handlers (which otherwise activate the last focused UI
+      // control and stop propagation).
+      targetWin.addEventListener('keydown', handleKeyDown, true)
+      targetWin.addEventListener('keyup', handleKeyUp, true)
       targetWin.addEventListener('blur', handleBlur)
       targetWin.document.addEventListener(
         'visibilitychange',
@@ -131,8 +131,8 @@ export const PushToTalkProvider = () => {
       )
 
       return () => {
-        targetWin.removeEventListener('keydown', handleKeyDown)
-        targetWin.removeEventListener('keyup', handleKeyUp)
+        targetWin.removeEventListener('keydown', handleKeyDown, true)
+        targetWin.removeEventListener('keyup', handleKeyUp, true)
         targetWin.removeEventListener('blur', handleBlur)
         targetWin.document.removeEventListener(
           'visibilitychange',
@@ -176,7 +176,7 @@ export const PushToTalkProvider = () => {
       getReleaseDelayMs: () => 0,
       canActivate: () =>
         canUseMicRef.current &&
-        !isRecordingKeyRef.current &&
+        !pushToTalkStore.isRecordingKey &&
         !room.localParticipant.isMicrophoneEnabled,
     })
 
@@ -199,7 +199,7 @@ export const PushToTalkProvider = () => {
 
     const cleanups = targets.map((targetWin) => {
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (isRecordingKeyRef.current || !canUseMicRef.current) return
+        if (pushToTalkStore.isRecordingKey || !canUseMicRef.current) return
         if (holdTimer !== null || legacyEngine.isTalking()) return
         if (room.localParticipant.isMicrophoneEnabled) return
         if (

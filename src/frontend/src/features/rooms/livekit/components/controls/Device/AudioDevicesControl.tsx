@@ -189,6 +189,7 @@ export const AudioDevicesControl = ({
                       ),
                       'polite'
                     )
+                    close()
                   }}
                   aria-label={tRooms('pushToTalk.quickToggle.label')}
                   className={css({
