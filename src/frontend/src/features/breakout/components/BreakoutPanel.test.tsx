@@ -92,7 +92,7 @@ describe('BreakoutPanel', () => {
     })
     rerender(ui())
     await waitFor(() =>
-      expect(vi.mocked(fetchBreakoutSession).mock.calls.length).toBe(calls + 1)
+      expect(vi.mocked(fetchBreakoutSession).mock.calls).toHaveLength(calls + 1)
     )
   })
 
@@ -167,7 +167,7 @@ describe('BreakoutPanel', () => {
     )
     expect(await screen.findByRole('alert')).toBeTruthy()
     await waitFor(() =>
-      expect(vi.mocked(fetchBreakoutSession).mock.calls.length).toBe(calls + 1)
+      expect(vi.mocked(fetchBreakoutSession).mock.calls).toHaveLength(calls + 1)
     )
   })
 

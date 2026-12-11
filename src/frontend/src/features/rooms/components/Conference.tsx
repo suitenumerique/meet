@@ -195,7 +195,7 @@ export const Conference = ({
 
       setIsConnectionWarmedUp(true)
     }
-    prepareConnection()
+    void prepareConnection()
   }, [room, apiConfig, isConnectionWarmedUp])
 
   const isMobile = useIsMobile()
