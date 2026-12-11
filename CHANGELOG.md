@@ -243,6 +243,10 @@ and this project adheres to
 - ✨(backend) allow static feature flags without an analytics backend #1809
 - ⚡️(backend) add an opt-in psycopg connection pool
 
+### Added
+
+- ✨(frontend) share OneToOneFocusLayout between PiP and main room
+
 ### Changed
 
 - ⚡️(backend) hash application secrets with SHA-256
