@@ -8,6 +8,21 @@ and this project adheres to
 
 <!-- towncrier release notes start -->
 
+## [1.41.0] - 2026-12-11
+
+### Added
+
+- 📝(docs) document how to serve the Outlook add-in #2030
+
+### Changed
+
+- ⬆️(ci) upgrade the shared ci workflows to v0.0.2
+
+### Fixed
+
+- 🐛(frontend) publish screen shares on a single layer
+- 🐛(summary) retry recording downloads and improve failure logs
+
 ## [1.40.0] - 2026-12-09
 
 ### Added
