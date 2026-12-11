@@ -1,5 +1,9 @@
 /// <reference types="vite/client" />
 
+// Version of the frontend, from package.json, injected at build time
+// (vite.config.ts).
+declare const __APP_VERSION__: string
+
 // Version of @mediapipe/tasks-vision, injected at build time (vite.config.ts).
 declare const __MEDIAPIPE_VERSION__: string
 

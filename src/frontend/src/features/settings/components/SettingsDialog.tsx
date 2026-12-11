@@ -11,6 +11,7 @@ import { useUser } from '@/features/auth/api/useUser'
 import { LoginButton } from '@/components/LoginButton'
 import { logout } from '@/features/auth/utils/logout'
 import { useMediaQuery } from '@/features/rooms/livekit/hooks/useMediaQuery'
+import { AppVersion } from './AppVersion'
 import { RoomsTab } from './tabs/RoomsTab'
 
 export type SettingsDialogProps = Pick<DialogProps, 'isOpen' | 'onOpenChange'>
@@ -72,6 +73,8 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
         display: 'flex',
         flexDirection: 'column',
         minWidth: '360px',
+        // Fills the tab panel, so that the version sits at its bottom
+        minHeight: '100%',
       })}
     >
       <H lvl={2}>{t('account.heading')}</H>
@@ -104,6 +107,7 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
           i18n.changeLanguage(lang as string)
         }}
       />
+      <AppVersion />
     </div>
   )
 

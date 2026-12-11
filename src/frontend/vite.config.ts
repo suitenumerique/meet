@@ -9,6 +9,8 @@ import { viteStaticCopy } from 'vite-plugin-static-copy'
 const readPackageJson = (path: string) =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf-8'))
 
+const appVersion: string = readPackageJson('./package.json').version
+
 const mediapipeVersion: string = readPackageJson(
   './node_modules/@mediapipe/tasks-vision/package.json'
 ).version
@@ -66,6 +68,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd())
   return {
     define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
       __MEDIAPIPE_VERSION__: JSON.stringify(mediapipeVersion),
     },
     plugins: [
