@@ -39,6 +39,7 @@ import { PictureInPictureConference } from '@/features/pip/components/PictureInP
 import { notifyAutoMutedOnJoin } from '@/features/notifications/utils'
 import { useSnapshot } from 'valtio'
 import { userPreferencesStore } from '@/stores/userPreferences'
+import { pushToTalkStore } from '@/stores/pushToTalk'
 import { userStore } from '@/stores/user'
 import { WatchMediaDeviceErrors } from './WatchMediaDeviceErrors'
 import { MeetDevtools } from '@/features/devtools'
@@ -144,6 +145,7 @@ export const Conference = ({
   }
   const { username } = useSnapshot(userStore)
   const userPreferencesSnap = useSnapshot(userPreferencesStore)
+  const { enabled: isPushToTalkEnabled } = useSnapshot(pushToTalkStore)
   const isMobile = useIsMobile()
 
   const [hasJoined, setHasJoined] = useState(false)
@@ -238,6 +240,7 @@ export const Conference = ({
       userPreferencesSnap.is_auto_mute_large_room_enabled &&
       !hasAutoMutedRef.current &&
       userConfig.audioEnabled &&
+      !isPushToTalkEnabled &&
       room.numParticipants > apiConfig.auto_mute_on_join_threshold
     ) {
       hasAutoMutedRef.current = true
@@ -246,6 +249,7 @@ export const Conference = ({
     }
   }, [
     apiConfig,
+    isPushToTalkEnabled,
     room,
     userConfig.audioEnabled,
     userPreferencesSnap.is_auto_mute_large_room_enabled,
@@ -313,7 +317,7 @@ export const Conference = ({
           serverUrl={serverUrl}
           token={createRoomData?.livekit?.token}
           connect={isConnectionWarmedUp}
-          audio={userConfig.audioEnabled}
+          audio={userConfig.audioEnabled && !isPushToTalkEnabled}
           video={
             userConfig.videoEnabled && {
               processor: BackgroundProcessorFactory.fromProcessorConfig(

@@ -36,6 +36,35 @@
         "disable": "Désactiver la réduction du bruit"
       }
     },
+    "pushToTalk": {
+      "heading": "Appuyer pour parler",
+      "label": "Activer le mode appuyer pour parler",
+      "description": "Garde votre micro coupé et vous permet de maintenir une touche (ou le bouton micro) pour parler.",
+      "ariaLabel": {
+        "enable": "Activer le mode appuyer pour parler",
+        "disable": "Désactiver le mode appuyer pour parler"
+      },
+      "shortcut": {
+        "label": "Touche appuyer pour parler",
+        "change": "Modifier la touche",
+        "cancel": "Annuler",
+        "reset": "Réinitialiser",
+        "listening": "Appuyez sur une touche…",
+        "listeningHint": "Appuyez sur la touche à maintenir pour parler, ou Échap pour annuler.",
+        "invalidKey": "Cette touche ne peut pas être utilisée. Essayez une autre touche (par exemple Espace, V ou Ctrl droit).",
+        "description": "Maintenez cette touche pendant une réunion pour activer temporairement votre micro."
+      },
+      "releaseDelay": {
+        "label": "Délai de relâchement",
+        "description": "Garde le micro ouvert un court instant après le relâchement pour ne pas couper la fin de vos phrases.",
+        "options": {
+          "0": "Aucun (0 ms)",
+          "200": "Court (200 ms)",
+          "400": "Moyen (400 ms)",
+          "600": "Long (600 ms)"
+        }
+      }
+    },
     "speakers": {
       "heading": "Haut-parleurs",
       "label": "Sélectionner votre sortie audio",
