@@ -111,21 +111,23 @@ def _scrub_strings(value):
         )
     if isinstance(value, dict):
         return {key: _scrub_strings(item) for key, item in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_scrub_strings(item) for item in value]
     return value
 
 
 def before_send(event, hint):
-    """Keep exception types and stacks, but discard untrusted message text."""
+    """Keep application log and exception text with URLs scrubbed."""
     del hint
     event.pop("message", None)
-    event.pop("logentry", None)
     request = event.get("request", {})
     request.pop("data", None)
     request.pop("query_string", None)
-    for exception in event.get("exception", {}).get("values", []):
-        exception["value"] = "[Filtered]"
+    # The HTTP integration stores these separately from the URL string.
+    for span in event.get("spans", ()):
+        data = span.get("data") or {}
+        data.pop("http.query", None)
+        data.pop("http.fragment", None)
     return _scrub_strings(event)
 
 

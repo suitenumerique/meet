@@ -21,15 +21,16 @@ def dump_for_transport(model: BaseModel) -> dict:
 
 
 def redact_url(url):
-    """Keep the source identifiable without logging query or user credentials."""
+    """Keep an HTTP URL's scheme, host, and path while masking sensitive parts."""
     if not isinstance(url, str):
         return "[redacted]"
     # Remove query and fragment before parsing, including for malformed URLs.
-    base, has_query, _ = url.partition("?")
-    base = base.partition("#")[0]
+    base, has_query, _ = url.partition("#")[0].partition("?")
     try:
         parts = urlsplit(base)
     except ValueError:
+        return "[redacted]"
+    if parts.scheme not in ("http", "https") or not parts.hostname:
         return "[redacted]"
     authority = parts.netloc.rsplit("@", 1)[-1]
     redacted = urlunsplit(parts._replace(netloc=authority))

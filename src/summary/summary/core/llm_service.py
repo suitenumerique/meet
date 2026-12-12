@@ -7,6 +7,7 @@ import openai
 from langfuse import Langfuse
 
 from summary.core.config import get_settings
+from summary.core.exceptions import RedactedHTTPError
 
 settings = get_settings()
 
@@ -98,6 +99,10 @@ class LLMException(Exception):
     """LLM call failed."""
 
 
+class LLMRequestError(RedactedHTTPError, LLMException):
+    """An LLM call failed with safe HTTP diagnostics."""
+
+
 class LLMService:
     """Service for performing calls to the LLM configured in the settings."""
 
@@ -140,6 +145,17 @@ class LLMService:
             response = self._client.chat.completions.create(**params)
             return response.choices[0].message.content
 
-        except Exception:
-            logger.error("LLM call failed")
-            raise LLMException("LLM call failed") from None
+        except Exception as exc:
+            status_code = (
+                exc.status_code if isinstance(exc, openai.APIStatusError) else None
+            )
+            error = LLMRequestError(
+                "LLM call failed",
+                str(exc.request.url)
+                if isinstance(exc, openai.APIError)
+                else settings.llm_base_url,
+                type(exc).__name__,
+                status_code,
+            )
+            logger.error("%s", error)
+            raise error from None

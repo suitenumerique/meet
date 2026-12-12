@@ -9,6 +9,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
 
 from summary.core.config import get_settings
+from summary.core.exceptions import RetryableHTTPError
 
 settings = get_settings()
 
@@ -23,6 +24,8 @@ def _create_retry_session(api_key: str | None = None):
         backoff_factor=settings.webhook_backoff_factor,
         status_forcelist=settings.webhook_status_forcelist,
         allowed_methods={"POST"},
+        # Keep the final HTTP response available after exhausting status retries.
+        raise_on_status=False,
     )
     session.mount("https://", HTTPAdapter(max_retries=retries))
     if api_key:
@@ -43,8 +46,13 @@ def _post_with_retries(*, url, data, api_key: str | None = None):
         response = session.post(url, json=data, timeout=(20, 3 * 60))
         response.raise_for_status()
         return response
-    except RequestException:
-        raise RequestException("Docs delivery failed") from None
+    except RequestException as exc:
+        status_code = exc.response.status_code if exc.response is not None else None
+        error = RetryableHTTPError(
+            "Docs delivery failed", url, type(exc).__name__, status_code
+        )
+        logger.error("%s", error)
+        raise error from None
     finally:
         session.close()
 
