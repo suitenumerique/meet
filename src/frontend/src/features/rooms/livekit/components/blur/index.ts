@@ -5,6 +5,7 @@ import {
 import type { Track, TrackProcessor } from 'livekit-client'
 import { BackgroundCustomProcessor } from './BackgroundCustomProcessor'
 import { UnifiedBackgroundTrackProcessor } from './UnifiedBackgroundTrackProcessor'
+import { isSegmentationUnavailable } from './segmentationCheck'
 import { FaceLandmarksOptions } from './FaceLandmarksProcessor'
 import selfieSegmenterModelUrl from '@/assets/mediapipe/selfie_segmenter_landscape.tflite?url'
 import faceLandmarkerModelUrl from '@/assets/mediapipe/face_landmarker.task?url'
@@ -41,7 +42,8 @@ export class BackgroundProcessorFactory {
 
   static isSupported() {
     return (
-      supportsBackgroundProcessors() || BackgroundCustomProcessor.isSupported
+      !isSegmentationUnavailable() &&
+      (supportsBackgroundProcessors() || BackgroundCustomProcessor.isSupported)
     )
   }
 
@@ -52,6 +54,7 @@ export class BackgroundProcessorFactory {
     const isVirtual = config.type === ProcessorType.VIRTUAL
 
     if (!isBlur && !isVirtual) return undefined
+    if (isSegmentationUnavailable()) return undefined
 
     if (supportsBackgroundProcessors()) {
       return new UnifiedBackgroundTrackProcessor(config)

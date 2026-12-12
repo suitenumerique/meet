@@ -5,6 +5,7 @@ import {
   ProcessorConfig,
   ProcessorType,
 } from '@/features/rooms/livekit/components/blur'
+import { onSegmentationUnavailable } from '@/features/rooms/livekit/components/blur/segmentationCheck'
 import {
   loadUserChoices,
   type LocalUserChoices as LocalUserChoicesLK,
@@ -134,3 +135,9 @@ export const saveProcessorConfig = (
 ) => {
   userChoicesStore.processorConfig = processorConfig
 }
+
+// An effect this browser cannot segment for is not saved for the next camera;
+// one whose start failed otherwise, a download for one, stays saved.
+onSegmentationUnavailable((cannotSegment) => {
+  if (cannotSegment) saveProcessorConfig(undefined)
+})
