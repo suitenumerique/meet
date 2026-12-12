@@ -707,3 +707,7 @@ msgstr "Spaans"
 #: meet/settings.py:243
 msgid "Portuguese"
 msgstr "Portugees"
+
+#: meet/settings.py:244
+msgid "Thai"
+msgstr "Thais"
