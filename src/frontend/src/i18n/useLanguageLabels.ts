@@ -7,6 +7,7 @@ const languageLabels: Record<string, string> = {
   nl: 'Nederlands',
   es: 'Español',
   pt: 'Português',
+  th: 'ภาษาไทย',
 }
 
 export const useLanguageLabels = () => {

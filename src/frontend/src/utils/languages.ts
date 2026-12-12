@@ -7,7 +7,15 @@ export type BackendLanguage =
   | 'de-de'
   | 'es-es'
   | 'pt-br'
-export type FrontendLanguage = 'en' | 'fr' | 'nl' | 'de' | 'es' | 'pt'
+  | 'th-th'
+export type FrontendLanguage =
+  | 'en'
+  | 'fr'
+  | 'nl'
+  | 'de'
+  | 'es'
+  | 'pt'
+  | 'th'
 
 const frontendToBackendMap: Record<FrontendLanguage, BackendLanguage> = {
   en: 'en-us',
@@ -16,6 +24,7 @@ const frontendToBackendMap: Record<FrontendLanguage, BackendLanguage> = {
   de: 'de-de',
   es: 'es-es',
   pt: 'pt-br',
+  th: 'th-th',
 }
 
 export const convertToBackendLanguage = (
