@@ -1,0 +1,12 @@
+{{- if .Values.frontend.thunderbirdAddon.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: thunderbird-addon-config
+  namespace: {{ .Release.Namespace }}
+data:
+  config.js: |
+    window.__APP_CONFIG__ = {
+      APP_NAME: {{ .Values.frontend.thunderbirdAddon.appName | quote }}
+    };
+{{- end }}

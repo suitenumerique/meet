@@ -1,0 +1,111 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* There for assistive technologies, which get nothing from the drawing */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.message {
+  margin: 16px;
+  max-width: 320px;
+  text-align: center;
+  font-size: 13px;
+  color: #666;
+}
+
+.spinner-container {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+}
+
+/* The rule above would otherwise show a container marked as hidden */
+.spinner-container[hidden] {
+  display: none;
+}
+
+.spinner-svg {
+  width: 56px;
+  height: 56px;
+}
+
+/* Background arc (light gray ring) */
+.spinner-track {
+  stroke: #e5e7eb; /* primary.100 equivalent */
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* Foreground rotating arc */
+.spinner-arc {
+  stroke: #000091; /* primary.800 equivalent */
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  /* circumference = 2 * PI * r where r = 11 -> ~69.115 */
+  /* show 30% -> dashoffset = c - 0.3 * c = ~48.38 */
+  stroke-dasharray: 69.115 69.115;
+  stroke-dashoffset: 48.38;
+  transform-origin: center;
+}
+
+/* Only spins for who has not asked for less motion, see the fallback below */
+@media (prefers-reduced-motion: no-preference) {
+  .spinner-arc {
+    animation: spinner-rotate 1s ease-in-out infinite;
+  }
+}
+
+@keyframes spinner-rotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* Hourglass fallback for reduced motion */
+.spinner-fallback {
+  display: none;
+  color: #000091;
+}
+
+.spinner-fallback-icon {
+  display: block;
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner-svg {
+    display: none;
+  }
+  .spinner-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}

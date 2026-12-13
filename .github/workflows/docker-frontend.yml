@@ -20,6 +20,7 @@ on:
     paths:
       - "src/frontend/**"
       - "src/addons/outlook/**"
+      - "src/addons/thunderbird/**"
       - "docker/dinum-frontend/**"
       - "docker/files/**"
       - ".dockerignore"

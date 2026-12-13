@@ -184,6 +184,7 @@ The `make` targets fix what they can in place. CI only checks, so run them befor
 | `make frontend-lint` | Runs ESLint on the frontend, where any warning fails |
 | `make frontend-format` | Runs Prettier on `src/frontend/src`, rewriting the files |
 | `cd src/sdk/library && npm ci && npm run lint && npm run check && npm run build` | Lints, checks the formatting of, and builds the SDK, as CI does. Run it when you touch [`src/sdk`](https://github.com/suitenumerique/meet/tree/main/src/sdk) |
+| `cd src/addons/thunderbird && npm ci && npm run lint && npm run check && npm test && npm run package` | Lints, checks the formatting of, tests and packages the Thunderbird add-on, as CI does. Run it when you touch [`src/addons/thunderbird`](https://github.com/suitenumerique/meet/tree/main/src/addons/thunderbird), whose [`README.md`](https://github.com/suitenumerique/meet/blob/main/src/addons/thunderbird/README.md) covers running it in Thunderbird |
 
 CI also checks commit messages, spelling and shell scripts: [What CI checks](https://github.com/suitenumerique/meet/blob/main/CONTRIBUTING.md#what-ci-checks) gives the local command for each.
 

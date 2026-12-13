@@ -206,5 +206,5 @@ A feature missing from your meeting may be off on your Meet server.
 | Phone dial-in | Needs setup | [Telephony](../self-hosting/configuration/telephony.md) |
 | Uploaded backgrounds | Off | [Environment Variables](../reference/env-variables.md#custom-backgrounds) |
 | Meeting-room devices (Roomkit) *(beta)* | Off | [Environment Variables](../reference/env-variables.md#roomkit-meeting-room-sip-devices) |
-| [Outlook add-in](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook), other applications | Needs setup | [Outlook Add-in](../self-hosting/configuration/outlook-addin.md), [External API](../reference/external-api.md) |
+| [Outlook](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook) and [Thunderbird](https://github.com/suitenumerique/meet/tree/main/src/addons/thunderbird) add-ons, other applications | Needs setup | [Outlook Add-in](../self-hosting/configuration/outlook-addin.md), [Add-ons](../reference/external-api-addons.md#available-add-ons), [External API](../reference/external-api.md) |
 | **Test your configuration**, in the page footer | Off | [Environment Variables](../reference/env-variables.md#connection-test) |
