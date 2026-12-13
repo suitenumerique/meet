@@ -1,0 +1,72 @@
+[
+  {
+    "namespace": "meetingLink",
+    "description": "Adds an Add-link / Join control next to the Location field of Thunderbird's calendar event dialogs, and writes the meeting's link and details into the event. Holds no network or sign-in logic, see src/background/background.js for that.",
+    "functions": [
+      {
+        "name": "configure",
+        "type": "function",
+        "async": true,
+        "description": "Sets the origin of the Meet deployment, used to recognise its links in an event, and the already translated labels of the control.",
+        "parameters": [
+          {
+            "name": "options",
+            "type": "object",
+            "properties": {
+              "baseUrl": { "type": "string" },
+              "labels": {
+                "type": "object",
+                "optional": true,
+                "properties": {
+                  "add": { "type": "string", "optional": true },
+                  "adding": { "type": "string", "optional": true },
+                  "added": { "type": "string", "optional": true },
+                  "join": { "type": "string", "optional": true },
+                  "error": { "type": "string", "optional": true }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "name": "applyResult",
+        "type": "function",
+        "async": true,
+        "description": "Answers a request made through onAddRequested: writes the link into the Location field of the dialog that asked for it and the details into its description, or shows the error there.",
+        "parameters": [
+          { "name": "requestId", "type": "string" },
+          {
+            "name": "result",
+            "type": "object",
+            "properties": {
+              "ok": { "type": "boolean" },
+              "url": { "type": "string", "optional": true },
+              "details": {
+                "type": "array",
+                "optional": true,
+                "items": { "type": "string" },
+                "description": "Lines of plain text to add to the description, an empty string for an empty line. A line equal to url becomes a link."
+              },
+              "error": { "type": "string", "optional": true }
+            }
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "name": "onAddRequested",
+        "type": "function",
+        "description": "Fired when the user asks for a meeting link in an event dialog. Answer with applyResult().",
+        "parameters": [{ "name": "requestId", "type": "string" }]
+      },
+      {
+        "name": "onJoinRequested",
+        "type": "function",
+        "description": "Fired when the user clicks Join on an event whose Location or description holds a link of this deployment.",
+        "parameters": [{ "name": "url", "type": "string" }]
+      }
+    ]
+  }
+]

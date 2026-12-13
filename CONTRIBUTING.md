@@ -135,6 +135,7 @@ These jobs run on each pull request to `main`, most through shared workflows fro
 | CI, summary tests | `make test-summary` |
 | CI, frontend lint and tests | `make frontend-lint`, `make frontend-format`, `make test-frontend` |
 | CI, SDK | `cd src/sdk/library && npm ci && npm run lint && npm run check && npm run build` |
+| CI, Thunderbird add-on | `cd src/addons/thunderbird && npm ci && npm run lint && npm run check && npm test && npm run package` |
 | [Docker Hub](https://github.com/suitenumerique/meet/blob/main/.github/workflows/docker-hub.yml) | `npm run build` in `src/frontend` for the type errors; `docker build --build-arg DOCKER_USER=$(id -u):$(id -g) --target backend-production .` for the backend, and `--target production` in `src/summary` or `src/agents` when you touch them. CI also fails an image on a HIGH or CRITICAL Trivy finding |
 | [Security analysis](https://github.com/suitenumerique/meet/blob/main/.github/workflows/security.yml) | `uvx zizmor .github/workflows` |
 
