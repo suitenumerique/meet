@@ -18,7 +18,7 @@ import pytest
 import requests
 import sentry_sdk
 from botocore.stub import Stubber
-from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.integrations.logging import EventHandler, LoggingIntegration
 from sentry_sdk.integrations.stdlib import StdlibIntegration
 from sentry_sdk.transport import Transport
 
@@ -142,20 +142,16 @@ def test_sentry_download_404_excludes_signed_url(
     [event] = sentry_events()
     assert CANARY not in event
     assert CANARY not in caplog.text
-    assert "/recordings/recording-123.mp4?[redacted]" in caplog.text
-    assert "error_type=HTTPError http_status=404 retryable=False" in caplog.text
+    message = (
+        "Recording download failed | error_type=HTTPError http_status=404"
+        " retryable=False"
+    )
+    redacted_url = redact_url(missing_recording_url)
     parsed = json.loads(event)
-    assert [item["type"] for item in parsed["exception"]["values"]] == [
-        "FileServiceException"
-    ]
-    assert (
-        "error_type=HTTPError http_status=404 retryable=False"
-        in (parsed["exception"]["values"][0]["value"])
-    )
-    assert (
-        f"upstream_url={redact_url(missing_recording_url)}"
-        in (parsed["exception"]["values"][0]["value"])
-    )
+    [exception] = parsed["exception"]["values"]
+    assert exception["type"] == "FileServiceException"
+    assert exception["value"] == message
+    assert parsed["extra"]["upstream_url"] == redacted_url
     download_vars = next(
         frame_vars for frame_vars in _local_vars(event) if "extension" in frame_vars
     )
@@ -169,6 +165,18 @@ def test_sentry_download_404_excludes_signed_url(
         crumb.get("category") == "summary.core.file_service" for crumb in breadcrumbs
     )
     assert all("message" not in crumb and "data" not in crumb for crumb in breadcrumbs)
+
+    [error_log] = [
+        record
+        for record in caplog.records
+        if record.name == file_service.__name__ and record.levelno == logging.ERROR
+    ]
+    EventHandler().handle(error_log)
+    _, log_event = sentry_events()
+    assert CANARY not in log_event
+    parsed_log = json.loads(log_event)
+    assert parsed_log["logentry"]["formatted"] == message
+    assert parsed_log["extra"]["upstream_url"] == redacted_url
 
 
 def test_sentry_chained_http_error_excludes_signed_url(
@@ -309,11 +317,12 @@ def test_sentry_upload_failure_redacts_content(
 
     [event] = sentry_events()
     assert CANARY not in event
-    [exception] = json.loads(event)["exception"]["values"]
-    assert (
+    parsed = json.loads(event)
+    [exception] = parsed["exception"]["values"]
+    assert exception["value"] == (
         "S3 upload failed | error_type=ClientError http_status=400"
-        in exception["value"]
     )
+    assert parsed["extra"]["upstream_url"] == raised.value.upstream_url
 
     store_vars = next(
         frame_vars for frame_vars in _local_vars(event) if f"{kind}_path" in frame_vars
@@ -355,9 +364,12 @@ def test_sentry_llm_failure_redacts_prompts(
     [event] = sentry_events()
     assert CANARY not in event
     assert CANARY not in caplog.text
-    assert json.loads(event)["exception"]["values"][0]["value"] == (
+    parsed = json.loads(event)
+    assert parsed["exception"]["values"][0]["value"] == (
         "LLM call failed | error_type=InternalServerError http_status=500"
-        " upstream_url=https://llm.example.com/v1/chat/completions"
+    )
+    assert (
+        parsed["extra"]["upstream_url"] == "https://llm.example.com/v1/chat/completions"
     )
     assert (
         "LLM call failed | error_type=InternalServerError http_status=500"

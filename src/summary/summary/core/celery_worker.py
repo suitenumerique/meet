@@ -208,6 +208,7 @@ def transcribe_audio(
                     "%s response_format=%s",
                     error,
                     settings.whisperx_response_format,
+                    extra={"upstream_url": error.upstream_url},
                 )
                 raise error from None
 

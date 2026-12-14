@@ -51,7 +51,7 @@ def _post_with_retries(*, url, data, api_key: str | None = None):
         error = RetryableHTTPError(
             "Docs delivery failed", url, type(exc).__name__, status_code
         )
-        logger.error("%s", error)
+        logger.error("%s", error, extra={"upstream_url": error.upstream_url})
         raise error from None
     finally:
         session.close()

@@ -50,7 +50,7 @@ def call_webhook_v2(
             type(exc).__name__,
             status_code,
         )
-        logger.error("%s", error)
+        logger.error("%s", error, extra={"upstream_url": error.upstream_url})
         raise error from None
 
     try:

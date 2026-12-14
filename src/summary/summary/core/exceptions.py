@@ -24,13 +24,18 @@ class RedactedHTTPError(Exception):
         """Store only the operation, redacted URL, and safe metadata in the args."""
         super().__init__(message, redact_url(url), error_type, status_code, retryable)
 
+    @property
+    def upstream_url(self) -> str:
+        """Return the redacted endpoint stored for diagnostics."""
+        return self.args[1]
+
     def __str__(self) -> str:
-        """Include the safe diagnostics in the exception text Sentry captures."""
-        message, url, error_type, status_code, retryable = self.args
+        """Summarize the upstream failure."""
+        message, _, error_type, status_code, retryable = self.args
         details = f"{message} | error_type={error_type} http_status={status_code}"
         if retryable is not None:
             details += f" retryable={retryable}"
-        return f"{details} upstream_url={url}"
+        return details
 
 
 class RetryableHTTPError(RedactedHTTPError):

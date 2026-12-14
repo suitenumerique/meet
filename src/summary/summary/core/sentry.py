@@ -6,6 +6,7 @@ import sentry_sdk
 from sentry_sdk.scrubber import DEFAULT_DENYLIST, DEFAULT_PII_DENYLIST, EventScrubber
 
 from summary.core.config import get_settings
+from summary.core.exceptions import RedactedHTTPError
 from summary.core.privacy import redact_url
 
 # Exact names (case-insensitive) of variables and dict keys to redact.
@@ -117,8 +118,10 @@ def _scrub_strings(value):
 
 
 def before_send(event, hint):
-    """Keep application log and exception text with URLs scrubbed."""
-    del hint
+    """Keep scrubbed event text and attach upstream URLs as additional data."""
+    exc_info = hint.get("exc_info")
+    if exc_info and isinstance(exc_info[1], RedactedHTTPError):
+        event.setdefault("extra", {})["upstream_url"] = exc_info[1].upstream_url
     event.pop("message", None)
     request = event.get("request", {})
     request.pop("data", None)

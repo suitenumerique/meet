@@ -395,7 +395,7 @@ class FileService:
                 status_code,
                 retryable,
             )
-            logger.error("%s", error)
+            logger.error("%s", error, extra={"upstream_url": error.upstream_url})
             raise error from None
         finally:
             if local_path is not None and not download_complete:
@@ -440,7 +440,7 @@ class FileService:
                 type(exc).__name__,
                 status_code,
             )
-            logger.error("%s", error)
+            logger.error("%s", error, extra={"upstream_url": error.upstream_url})
             raise error from None
 
     @contextmanager
@@ -509,7 +509,7 @@ class FileService:
                 type(exc).__name__,
                 status_code if isinstance(status_code, int) else None,
             )
-            logger.error("%s", error)
+            logger.error("%s", error, extra={"upstream_url": error.upstream_url})
             raise error from None
 
     def store_transcript(self, *, transcript: WhisperXResponse, job_id: str) -> None:
