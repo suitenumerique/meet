@@ -26,8 +26,15 @@ import { useSnapshot } from 'valtio'
 import {
   disablePerformanceMode,
   enablePerformanceMode,
+  PERFORMANCE_MODES,
   performanceModeStore,
 } from '@/stores/performanceMode'
+import { useVideoProfile } from '@/features/performance/hooks/useVideoProfile'
+import {
+  capPublishResolution,
+  capSubscribeQuality,
+} from '@/features/performance/profiles'
+import { captureEvent } from '@/features/analytics/telemetry'
 
 export type VideoTabProps = Pick<DialogProps, 'onOpenChange'> &
   Pick<TabPanelProps, 'id'>
@@ -48,8 +55,13 @@ export const VideoTab = ({ id }: VideoTabProps) => {
     videoSubscribeQuality,
   } = useSnapshot(userChoicesStore)
 
-  const { enabled: isPerformanceModeEnabled } =
-    useSnapshot(performanceModeStore)
+  // While a performance mode is on, the resolutions show what it lets through
+  // and cannot be changed: the saved choices come back with the mode off.
+  const performanceModes = useSnapshot(performanceModeStore)
+  const videoProfile = useVideoProfile()
+  const overriddenProps = videoProfile
+    ? { isDisabled: true, description: t('resolution.overridden') }
+    : EMPTY_PROPS
 
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(
     null
@@ -204,12 +216,13 @@ export const VideoTab = ({ id }: VideoTabProps) => {
           label={t('resolution.publish.label')}
           items={resolutionItems}
           selectedKey={
-            isPerformanceModeEnabled ? 'h360' : videoPublishResolution
+            videoPublishResolution &&
+            capPublishResolution(videoPublishResolution, videoProfile)
           }
           onSelectionChange={async (key) => {
             await handleVideoResolutionChange(key as VideoResolution)
           }}
-          isDisabled={isPerformanceModeEnabled}
+          {...overriddenProps}
           style={{
             width: '100%',
           }}
@@ -221,42 +234,50 @@ export const VideoTab = ({ id }: VideoTabProps) => {
           type="select"
           label={t('resolution.subscribe.label')}
           items={videoQualityItems}
-          selectedKey={
-            isPerformanceModeEnabled
-              ? VideoQuality.LOW.toString()
-              : videoSubscribeQuality?.toString()
-          }
+          selectedKey={capSubscribeQuality(
+            videoSubscribeQuality,
+            videoProfile
+          ).toString()}
           onSelectionChange={(key) => {
             if (key == undefined) return
             saveVideoSubscribeQuality(Number(String(key)))
           }}
-          isDisabled={isPerformanceModeEnabled}
+          {...overriddenProps}
           style={{
             width: '100%',
           }}
         />
         <></>
       </RowWrapper>
-      <RowWrapper heading={t('performance.heading')}>
-        <Field
-          type="switch"
-          label={t('performance.label')}
-          description={t('performance.description')}
-          isSelected={isPerformanceModeEnabled}
-          onChange={(value) => {
-            if (value) {
-              enablePerformanceMode('manual')
-            } else {
-              disablePerformanceMode()
-            }
-          }}
-          wrapperProps={{
-            noMargin: true,
-            fullWidth: true,
-          }}
-        />
-        <></>
-      </RowWrapper>
+      {PERFORMANCE_MODES.map((mode, index) => (
+        <RowWrapper
+          key={mode}
+          heading={index === 0 ? t('performance.heading') : undefined}
+        >
+          <Field
+            type="switch"
+            label={t(`performance.${mode}.label`)}
+            description={t(`performance.${mode}.description`)}
+            isSelected={performanceModes[mode].enabled}
+            onChange={(isSelected) => {
+              captureEvent('performance-mode-toggled', {
+                mode,
+                enabled: isSelected,
+              })
+              if (isSelected) {
+                enablePerformanceMode(mode, 'manual')
+              } else {
+                disablePerformanceMode(mode)
+              }
+            }}
+            wrapperProps={{
+              noMargin: index === PERFORMANCE_MODES.length - 1,
+              fullWidth: true,
+            }}
+          />
+          <></>
+        </RowWrapper>
+      ))}
     </TabPanel>
   )
 }

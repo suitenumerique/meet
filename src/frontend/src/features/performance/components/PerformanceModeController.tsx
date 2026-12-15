@@ -5,104 +5,76 @@ import {
   LocalVideoTrack,
   ParticipantEvent,
   Track,
-  TrackEvent,
 } from 'livekit-client'
-import { useSnapshot } from 'valtio'
 import { reportError } from '@/features/analytics/telemetry'
-import {
-  disablePerformanceMode,
-  performanceModeStore,
-} from '@/stores/performanceMode'
-import { degradeVideoTrack, restoreVideoTrack } from '../degradation'
+import { closePerformanceModeToasts } from '@/features/notifications/utils'
+import { resetPerformanceModes } from '@/stores/performanceMode'
+import { useVideoProfile } from '../hooks/useVideoProfile'
+import { syncCameraEncodings } from '../senderSync'
 
-/** Delay to re-apply degradation after restart to avoid racing LiveKit's encoding recompute. */
-const REAPPLY_AFTER_RESTART_MS = 1_000
+/**
+ * How often to check that the caps still hold. Dynacast and livekit-client
+ * write to the sender as well, when people start or stop watching and when the
+ * camera restarts with another size, and tell nobody.
+ */
+const RECONCILE_INTERVAL_MS = 3_000
 
-/** Syncs performance mode store state to outbound camera track encoding settings. */
+/**
+ * Applies the performance modes to the camera we send, and clears them when
+ * leaving the room.
+ */
 export const PerformanceModeController = () => {
   const room = useRoomContext()
-  const { enabled } = useSnapshot(performanceModeStore)
+  const publishProfile = useVideoProfile()?.publish ?? null
 
-  // Manage degradation application and track lifecycle events
   useEffect(() => {
     const localParticipant = room.localParticipant
 
-    const getCameraTrack = () => {
-      const pub = localParticipant.getTrackPublication(Track.Source.Camera)
-      return pub?.track instanceof LocalVideoTrack ? pub.track : null
-    }
-
-    const track = getCameraTrack()
-
-    // Restore track quality if performance mode is disabled
-    if (!enabled) {
-      if (track) {
-        restoreVideoTrack(track).catch((err) =>
-          reportError('performance_mode_failure', err, { action: 'restore' })
-        )
-      }
-      return
-    }
-
-    const applyDegradation = (t: LocalVideoTrack, action = 'degrade') => {
-      degradeVideoTrack(t).catch((err) =>
+    const sync = (action: string, isPeriodic = false) => {
+      const track = localParticipant.getTrackPublication(
+        Track.Source.Camera
+      )?.track
+      if (!(track instanceof LocalVideoTrack)) return
+      syncCameraEncodings(track, publishProfile, { isPeriodic }).catch((err) =>
         reportError('performance_mode_failure', err, { action })
       )
     }
 
-    // Re-apply degradation after track restarts (e.g. device/resolution changes)
-    const watchTrackRestart = (t: LocalVideoTrack) => {
-      let timeoutId: ReturnType<typeof setTimeout>
-      const onRestarted = () => {
-        clearTimeout(timeoutId)
-        timeoutId = setTimeout(() => {
-          if (performanceModeStore.enabled) applyDegradation(t, 'reapply')
-        }, REAPPLY_AFTER_RESTART_MS)
-      }
-      t.on(TrackEvent.Restarted, onRestarted)
-      return () => {
-        clearTimeout(timeoutId)
-        t.off(TrackEvent.Restarted, onRestarted)
-      }
+    if (!publishProfile) {
+      sync('restore')
+      return
     }
 
-    let unwatchRestart: (() => void) | undefined
+    sync('apply')
 
-    if (track) {
-      applyDegradation(track)
-      unwatchRestart = watchTrackRestart(track)
-    }
-
-    // Apply degradation to newly published camera tracks
-    const handlePublished = (pub: LocalTrackPublication) => {
-      if (
-        pub.source === Track.Source.Camera &&
-        pub.track instanceof LocalVideoTrack
-      ) {
-        unwatchRestart?.()
-        applyDegradation(pub.track)
-        unwatchRestart = watchTrackRestart(pub.track)
-      }
+    // Do not let a camera turned on during a mode start at full quality
+    const handlePublished = (publication: LocalTrackPublication) => {
+      if (publication.source === Track.Source.Camera) sync('publish')
     }
     localParticipant.on(ParticipantEvent.LocalTrackPublished, handlePublished)
 
+    const interval = setInterval(
+      () => sync('reconcile', true),
+      RECONCILE_INTERVAL_MS
+    )
+
     return () => {
+      clearInterval(interval)
       localParticipant.off(
         ParticipantEvent.LocalTrackPublished,
         handlePublished
       )
-      unwatchRestart?.()
     }
-  }, [room, enabled])
+  }, [room, publishProfile])
 
-  // Reset auto (CPU-triggered) performance mode on unmount/leave room
-  useEffect(() => {
-    return () => {
-      if (performanceModeStore.trigger === 'cpu') {
-        disablePerformanceMode()
-      }
-    }
-  }, [])
+  // The modes last for the meeting, however they were turned on
+  useEffect(
+    () => () => {
+      closePerformanceModeToasts()
+      resetPerformanceModes()
+    },
+    []
+  )
 
   return null
 }

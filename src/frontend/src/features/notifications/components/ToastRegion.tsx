@@ -16,7 +16,7 @@ import { ToastRecordingRequest } from './ToastRecordingRequest'
 import { ToastAutoMuteLargeRoom } from './ToastAutoMuteLargeRoom'
 import { ToastRoleChanged } from '@/features/notifications/components/ToastRoleChanged'
 import { ToastSpeakerChanged } from './ToastSpeakerChanged'
-import { ToastCpuConstrained } from './ToastCpuConstrained'
+import { ToastPerformanceMode } from './ToastPerformanceMode'
 
 interface ToastRegionProps extends AriaToastRegionProps {
   state: ToastState<ToastData>
@@ -86,7 +86,11 @@ const renderToast = (
       return <ToastSpeakerChanged key={toast.key} toast={toast} state={state} />
 
     case NotificationType.CpuConstrained:
-      return <ToastCpuConstrained key={toast.key} toast={toast} state={state} />
+    case NotificationType.ConnectionConstrained:
+    case NotificationType.ConnectionRecovered:
+      return (
+        <ToastPerformanceMode key={toast.key} toast={toast} state={state} />
+      )
 
     default:
       return <Toast key={toast.key} toast={toast} state={state} />

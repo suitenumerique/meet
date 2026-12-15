@@ -5,29 +5,30 @@ import {
   type RemoteTrackPublication,
   RoomEvent,
   Track,
-  VideoQuality,
 } from 'livekit-client'
 import { useSnapshot } from 'valtio'
 import { userChoicesStore } from '@/stores/userChoices'
-import { performanceModeStore } from '@/stores/performanceMode'
+import { useVideoProfile } from '@/features/performance/hooks/useVideoProfile'
+import { capSubscribeQuality } from '@/features/performance/profiles'
 
 /**
- * Applies the saved reception quality to every remote camera.
+ * Applies the reception quality to every remote camera: the saved one, capped
+ * by the performance modes that are on. Shared screens are left alone, they
+ * have to stay readable.
  * LiveKit doesn't allow handling video quality preferences at the room level.
  */
 export const VideoResolutionSubscription = () => {
   const { videoSubscribeQuality } = useSnapshot(userChoicesStore)
-  const { enabled: isPerformanceModeEnabled } =
-    useSnapshot(performanceModeStore)
+  const videoProfile = useVideoProfile()
   const room = useRoomContext()
 
-  // Performance mode caps the reception quality, whatever the saved preference.
-  const effectiveQuality = isPerformanceModeEnabled
-    ? VideoQuality.LOW
-    : videoSubscribeQuality
+  const effectiveQuality = capSubscribeQuality(
+    videoSubscribeQuality,
+    videoProfile
+  )
 
   useEffect(() => {
-    if (!room || effectiveQuality === undefined) return
+    if (!room) return
 
     const applyQuality = (publication: RemoteTrackPublication) => {
       if (

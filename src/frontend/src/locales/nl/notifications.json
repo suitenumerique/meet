@@ -20,7 +20,15 @@
   },
   "cpuConstrained": {
     "message": "Uw apparaat is zwaar belast. De videokwaliteit is verlaagd om het gesprek soepel te laten verlopen.",
-    "keepQuality": "Oorspronkelijke kwaliteit behouden"
+    "action": "Oorspronkelijke kwaliteit behouden"
+  },
+  "connectionConstrained": {
+    "message": "Uw verbinding is instabiel. De modus voor zwakke verbinding verlaagt de videokwaliteit, zodat het geluid helder blijft.",
+    "action": "Modus voor zwakke verbinding inschakelen"
+  },
+  "connectionRecovered": {
+    "message": "Uw verbinding lijkt weer stabiel. U kunt terug naar uw gebruikelijke videokwaliteit.",
+    "action": "Modus voor zwakke verbinding uitschakelen"
   },
   "reaction": {
     "description": "{{name}} reageerde met {{emoji}}"

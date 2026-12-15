@@ -57,6 +57,7 @@
     },
     "resolution": {
       "heading": "Resolução",
+      "overridden": "Definida pelo modo de desempenho ativado abaixo. Desative-o para escolher novamente.",
       "publish": {
         "label": "Selecione sua resolução de envio (máx.)",
         "items": {
@@ -73,6 +74,17 @@
           "medium": "Definição padrão",
           "low": "Baixa definição"
         }
+      }
+    },
+    "performance": {
+      "heading": "Desempenho",
+      "cpu": {
+        "label": "Modo de processador limitado",
+        "description": "Para um dispositivo lento ou superaquecido. Envia sua câmera em definição padrão com menos quadros por segundo e recebe as outras câmeras em baixa definição. É ativado automaticamente quando seu dispositivo está sobrecarregado. Válido para esta reunião."
+      },
+      "connection": {
+        "label": "Modo de conexão limitada",
+        "description": "Para uma rede fraca ou instável. Envia sua câmera em baixa definição e recebe as outras câmeras em baixa definição, para manter o som nítido. Válido para esta reunião."
       }
     },
     "permissionsRequired": "Permissões necessárias"

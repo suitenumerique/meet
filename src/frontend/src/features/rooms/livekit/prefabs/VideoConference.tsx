@@ -35,6 +35,7 @@ import { RoomSilentMicDetector } from '@/features/rooms/components/SilentMicDete
 import { LowerHandOnSpeaking } from '@/features/rooms/livekit/components/LowerHandOnSpeaking'
 import { LobbyProvider } from '@/features/rooms/components/LobbyProvider'
 import { CpuConstrainedObserver } from '@/features/performance/components/CpuConstrainedObserver'
+import { ConnectionQualityObserver } from '@/features/performance/components/ConnectionQualityObserver'
 import { PerformanceModeController } from '@/features/performance/components/PerformanceModeController'
 
 /**
@@ -131,6 +132,7 @@ export function VideoConference({ ...props }: VideoConferenceProps) {
       <VideoResolutionSubscription />
       <PerformanceModeController />
       <CpuConstrainedObserver />
+      <ConnectionQualityObserver />
       <div
         className="lk-video-conference"
         {...props}

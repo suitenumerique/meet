@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { useRoomContext } from '@livekit/components-react'
 import {
   LocalTrackPublication,
@@ -7,8 +7,7 @@ import {
   Track,
 } from 'livekit-client'
 
-import { captureEvent } from '@/features/analytics/telemetry'
-import { collectHardwareSnapshot } from '@/features/analytics/hardware'
+import { captureHardwareEvent } from '@/features/analytics/telemetry'
 import { notifyCpuConstrained } from '@/features/notifications/utils'
 import { isFireFox } from '@/utils/livekit'
 import {
@@ -16,41 +15,43 @@ import {
   performanceModeStore,
 } from '@/stores/performanceMode'
 
+/**
+ * Turns low CPU mode on when the encoder reports it is short of CPU, and tells
+ * the user, who can refuse it.
+ *
+ * It acts before asking: the signal comes from the device itself and does not
+ * waver, and a device that struggles is not one to wait on for an answer.
+ */
 export const CpuConstrainedObserver = () => {
   const room = useRoomContext()
-  const degradedTracksRef = useRef(new WeakSet<LocalVideoTrack>())
 
   useEffect(() => {
     const localParticipant = room.localParticipant
 
     const handleCpuConstrained = (
-      track: LocalVideoTrack,
+      _track: LocalVideoTrack,
       publication: LocalTrackPublication
     ) => {
-      const { enabled, userDeclinedAuto } = performanceModeStore
+      const { cpu, connection, isCpuAutoDeclined } = performanceModeStore
 
-      const shouldDegrade =
+      const shouldEnable =
         publication.source === Track.Source.Camera &&
-        !enabled &&
-        !userDeclinedAuto &&
-        !degradedTracksRef.current.has(track)
+        !cpu.enabled &&
+        !isCpuAutoDeclined
 
-      void collectHardwareSnapshot().then((hardware) => {
-        captureEvent('cpu-constrained', {
-          firefox: isFireFox(),
-          source: publication.source,
-          degraded: shouldDegrade,
-          trackOptions: publication.options,
-          performance_mode_enabled: enabled,
-          user_declined_auto: userDeclinedAuto,
-          ...hardware,
-        })
+      void captureHardwareEvent('cpu-constrained', {
+        firefox: isFireFox(),
+        source: publication.source,
+        degraded: shouldEnable,
+        trackOptions: publication.options,
+        low_cpu_mode_enabled: cpu.enabled,
+        low_connection_mode_enabled: connection.enabled,
+        user_declined_auto: isCpuAutoDeclined,
       })
 
-      if (!shouldDegrade) return
-      degradedTracksRef.current.add(track)
+      if (!shouldEnable) return
 
-      enablePerformanceMode('cpu')
+      enablePerformanceMode('cpu', 'auto')
       notifyCpuConstrained()
     }
 

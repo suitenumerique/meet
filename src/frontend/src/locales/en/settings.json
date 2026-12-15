@@ -57,6 +57,7 @@
     },
     "resolution": {
       "heading": "Resolution",
+      "overridden": "Set by the performance mode turned on below. Turn it off to choose again.",
       "publish": {
         "label": "Select your sending resolution (max.)",
         "items": {
@@ -77,8 +78,14 @@
     },
     "performance": {
       "heading": "Performance",
-      "label": "Prioritize performance",
-      "description": "Reduces the quality of your videos to take the strain off your device. Automatically activates in case of overload. Disable it to restore maximum quality."
+      "cpu": {
+        "label": "Low CPU mode",
+        "description": "For a slow or overheating device. Sends your camera in standard definition with fewer frames per second, and receives the other cameras in low definition. Turns on by itself when your device is overloaded. Lasts for this meeting."
+      },
+      "connection": {
+        "label": "Low connection mode",
+        "description": "For a weak or unstable network. Sends your camera in low definition and receives the other cameras in low definition, to keep the sound clear. Lasts for this meeting."
+      }
     },
     "permissionsRequired": "Permissions required"
   },

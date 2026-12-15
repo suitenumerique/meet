@@ -33,7 +33,6 @@ export const collectHardwareSnapshot = async (): Promise<HardwareSnapshot> => {
 
     const nav = navigator as Navigator & {
       deviceMemory?: number
-      userAgentData?: { mobile?: boolean; platform?: string }
       getBattery?: () => Promise<{ level: number; charging: boolean }>
     }
 

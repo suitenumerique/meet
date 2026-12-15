@@ -1,3 +1,4 @@
+import { collectHardwareSnapshot } from './hardware'
 import { getPosthog } from './utils'
 
 export const captureEvent = (
@@ -151,4 +152,21 @@ export const captureMediaEvent = async (
   props: Record<string, unknown>
 ) => {
   captureEvent(event, { ...props, ...(await deviceSnapshot()) })
+}
+
+/**
+ * Captures an event along with a snapshot of the hardware it happened on.
+ *
+ * The snapshot is only taken where it is sent: reading the battery or the
+ * memory of a device serves nothing on an instance without analytics.
+ */
+export const captureHardwareEvent = async (
+  event: 'cpu-constrained',
+  props: Record<string, unknown>
+) => {
+  const isAnalyticsEnabled = await getPosthog().then(Boolean, () => false)
+  captureEvent(event, {
+    ...props,
+    ...(isAnalyticsEnabled ? await collectHardwareSnapshot() : {}),
+  })
 }
