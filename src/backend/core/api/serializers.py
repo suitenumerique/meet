@@ -34,6 +34,25 @@ logger = logging.getLogger(__name__)
 DISPLAY_NAME_MAX_LENGTH = 255
 
 
+def validate_display_name_byte_length(value):
+    """Reject display names LiveKit would refuse.
+
+    LiveKit limits the participant name by its UTF-8 encoded size, not by its
+    number of characters, so a name made of multi-byte characters can pass the
+    `max_length` check while still being rejected by the LiveKit server.
+    """
+
+    if not value or len(value) > DISPLAY_NAME_MAX_LENGTH:
+        return
+
+    if len(value.encode("utf-8", errors="surrogatepass")) > DISPLAY_NAME_MAX_LENGTH:
+        raise serializers.ValidationError(
+            _("Ensure this field has no more than %(max_bytes)d bytes.")
+            % {"max_bytes": DISPLAY_NAME_MAX_LENGTH},
+            code="max_bytes",
+        )
+
+
 def ensure_encryption_is_enabled(encryption_mode):
     """Reject an encryption mode when encryption is disabled on the server."""
     if (
@@ -410,6 +429,7 @@ class JoinRoomSerializer(BaseValidationOnlySerializer):
         allow_blank=True,
         allow_null=True,
         max_length=DISPLAY_NAME_MAX_LENGTH,
+        validators=[validate_display_name_byte_length],
         help_text="Display name in the room. The default name is used when it "
         "is missing, null or blank.",
     )
@@ -418,7 +438,11 @@ class JoinRoomSerializer(BaseValidationOnlySerializer):
 class RequestEntrySerializer(BaseValidationOnlySerializer):
     """Validate request entry data."""
 
-    username = serializers.CharField(required=True, max_length=DISPLAY_NAME_MAX_LENGTH)
+    username = serializers.CharField(
+        required=True,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        validators=[validate_display_name_byte_length],
+    )
     participant_id = serializers.CharField(
         required=False, allow_null=True, max_length=128
     )
@@ -542,7 +566,8 @@ class UpdateParticipantSerializer(BaseParticipantsManagementSerializer):
         help_text="Participant permissions",
     )
     name = serializers.CharField(
-        max_length=255,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        validators=[validate_display_name_byte_length],
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -736,7 +761,10 @@ class RenameParticipantSerializer(BaseValidationOnlySerializer):
     """Serializer for renaming a participant in a room."""
 
     name = serializers.CharField(
-        min_length=1, max_length=DISPLAY_NAME_MAX_LENGTH, allow_blank=False
+        min_length=1,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        allow_blank=False,
+        validators=[validate_display_name_byte_length],
     )
 
 
