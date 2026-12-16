@@ -9,7 +9,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util import Retry
 
 from summary.core.config import get_settings
-from summary.core.exceptions import RetryableHTTPError
+from summary.core.exceptions import request_error_class
 
 settings = get_settings()
 
@@ -48,7 +48,8 @@ def _post_with_retries(*, url, data, api_key: str | None = None):
         return response
     except RequestException as exc:
         status_code = exc.response.status_code if exc.response is not None else None
-        error = RetryableHTTPError(
+        error_class = request_error_class(exc)
+        error = error_class(
             "Docs delivery failed", url, type(exc).__name__, status_code
         )
         logger.error("%s", error, extra={"upstream_url": error.upstream_url})

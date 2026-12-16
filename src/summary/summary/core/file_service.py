@@ -18,7 +18,12 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from summary.core.config import get_settings
-from summary.core.exceptions import RedactedHTTPError, RetryableHTTPError
+from summary.core.exceptions import (
+    DefinitiveHTTPError,
+    RedactedHTTPError,
+    RetryableHTTPError,
+    request_error_class,
+)
 from summary.core.privacy import redact_url
 from summary.core.shared_models import WhisperXResponse
 
@@ -45,7 +50,7 @@ class NoAudioInFileError(TranscribeError):
     error_code = "no_audio_in_file"
 
 
-class CorruptedAudioFile(RedactedHTTPError, TranscribeError):
+class CorruptedAudioFile(DefinitiveHTTPError, TranscribeError):
     """Raised when WhisperX rejects the audio file."""
 
     error_code = "corrupted_audio_file"
@@ -267,34 +272,13 @@ def extract_audio_from_media(media_info: MediaInfo) -> Path:
 class FileServiceException(RedactedHTTPError):
     """Base exception for file service operations."""
 
-    pass
-
 
 class RetryableRecordingDownloadError(FileServiceException, RetryableHTTPError):
     """A recording download failed with a request error eligible for retry."""
 
 
-# Request errors raised before anything is sent: retrying cannot fix the URL.
-_MALFORMED_URL_ERRORS = (
-    requests.exceptions.InvalidURL,
-    requests.exceptions.InvalidSchema,
-    requests.exceptions.MissingSchema,
-    requests.exceptions.URLRequired,
-)
-
-
-def _is_retryable_download_error(exc: requests.RequestException) -> bool:
-    """Tell whether retrying a failed recording download may succeed.
-
-    HTTP errors are retried only for the configured status codes, so that
-    permanent failures such as an expired signature (403) or a missing object
-    (404) reach the failure webhook without waiting for retries. Errors
-    without a response (timeouts, interrupted transfers) are retried, except
-    malformed URLs.
-    """
-    if exc.response is not None:
-        return exc.response.status_code in settings.file_download_retryable_status_list
-    return not isinstance(exc, _MALFORMED_URL_ERRORS)
+class DefinitiveRecordingDownloadError(FileServiceException, DefinitiveHTTPError):
+    """A recording download failed with a request error that cannot be retried."""
 
 
 def _build_s3_client():
@@ -384,9 +368,11 @@ class FileService:
 
         except requests.RequestException as exc:
             status_code = exc.response.status_code if exc.response is not None else None
-            retryable = _is_retryable_download_error(exc)
+            retryable = request_error_class(exc) is RetryableHTTPError
             error_class = (
-                RetryableRecordingDownloadError if retryable else FileServiceException
+                RetryableRecordingDownloadError
+                if retryable
+                else DefinitiveRecordingDownloadError
             )
             error = error_class(
                 "Recording download failed",

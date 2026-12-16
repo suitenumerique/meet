@@ -18,7 +18,12 @@ from pydantic import SecretStr, ValidationError
 from summary.core.analytics import MetadataManager, get_analytics
 from summary.core.config import get_settings
 from summary.core.docs_service import create_document_in_lasuite_docs
-from summary.core.exceptions import CleanedValidationError, RetryableHTTPError
+from summary.core.exceptions import (
+    CleanedValidationError,
+    DefinitiveHTTPError,
+    RetryableHTTPError,
+    request_error_class,
+)
 from summary.core.file_service import (
     CorruptedAudioFile,
     FileService,
@@ -201,7 +206,7 @@ def transcribe_audio(
                     error_class = CorruptedAudioFile
                     message = "WhisperX couldn't decode the audio file"
                 else:
-                    error_class = RetryableHTTPError
+                    error_class = request_error_class(exc)
                     message = "WhisperX request failed"
                 error = error_class(message, url, type(exc).__name__, status_code)
                 logger.error(
@@ -680,6 +685,7 @@ def handle_transcribe_v2_failed(  # noqa: PLR0917
 @celery.task(
     bind=True,
     autoretry_for=[LLMException, Exception],
+    dont_autoretry_for=[DefinitiveHTTPError],
     max_retries=settings.celery_max_retries,
     queue=settings.summarize_queue_v2,
 )

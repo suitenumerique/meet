@@ -1,9 +1,12 @@
 """Errors suitable for logging and transport."""
 
+from collections.abc import Collection
 from typing import get_args
 
 from pydantic import SecretStr, ValidationError
 from pydantic_core import ErrorType, PydanticCustomError
+from requests import RequestException
+from requests.exceptions import InvalidSchema, InvalidURL, MissingSchema, URLRequired
 
 from summary.core.privacy import redact_url
 
@@ -40,6 +43,28 @@ class RedactedHTTPError(Exception):
 
 class RetryableHTTPError(RedactedHTTPError):
     """An upstream failure eligible for a task retry."""
+
+
+class DefinitiveHTTPError(RedactedHTTPError):
+    """An upstream failure that should fail the task immediately."""
+
+
+def request_error_class(
+    exc: RequestException, retryable_statuses: Collection[int] | None = None
+) -> type[RetryableHTTPError] | type[DefinitiveHTTPError]:
+    """Classify request failures using the configured statuses by default."""
+    if exc.response is not None:
+        if retryable_statuses is None:
+            # Config imports this module through the shared types.
+            from summary.core.config import get_settings  # noqa: PLC0415
+
+            retryable_statuses = get_settings().http_retryable_status_list
+        retryable = exc.response.status_code in retryable_statuses
+    else:
+        retryable = not isinstance(
+            exc, (InvalidURL, InvalidSchema, MissingSchema, URLRequired)
+        )
+    return RetryableHTTPError if retryable else DefinitiveHTTPError
 
 
 def clean_validation_errors(errors: list[dict]) -> list[dict]:

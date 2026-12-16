@@ -67,10 +67,10 @@ class Settings(BaseSettings):
         }
     )
 
-    # HTTP status codes for which a failed file download is retried.
-    # Errors without a response (timeouts, interrupted transfers) are always
-    # retried; any other status is treated as a permanent failure.
-    file_download_retryable_status_list: List[int] = [408, 429, 500, 502, 503, 504]
+    # HTTP status codes eligible for task retries.
+    http_retryable_status_list: frozenset[int] = frozenset(
+        {408, 429, 500, 502, 503, 504}
+    )
 
     # Celery settings
     celery_broker_url: str = "redis://redis/0"

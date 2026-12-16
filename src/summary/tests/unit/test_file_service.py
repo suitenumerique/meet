@@ -13,8 +13,9 @@ import requests
 from botocore.stub import Stubber
 from celery.exceptions import Retry
 
-from summary.core import celery_worker, file_service
+from summary.core import celery_worker, config, file_service
 from summary.core.file_service import (
+    DefinitiveRecordingDownloadError,
     FileService,
     FileServiceException,
     MediaInfo,
@@ -118,7 +119,7 @@ def test_transcription_retries_download_errors_by_status(
     task = celery_worker.process_audio_transcribe_v2_task
     retry = Mock(side_effect=Retry)
     monkeypatch.setattr(task, "retry", retry)
-    expected_error = Retry if retryable else FileServiceException
+    expected_error = Retry if retryable else DefinitiveRecordingDownloadError
     with caplog.at_level(logging.INFO, logger=file_service.__name__):
         with pytest.raises(expected_error) as raised:
             task.run(
@@ -168,33 +169,39 @@ def test_download_malformed_url_is_not_retried(monkeypatch, tmp_path, caplog, ur
     monkeypatch.setattr(file_service.tempfile, "tempdir", str(tmp_path))
 
     with caplog.at_level(logging.ERROR, logger=file_service.__name__):
-        with pytest.raises(FileServiceException) as raised:
+        with pytest.raises(DefinitiveRecordingDownloadError):
             FileService()._download_from_cloud_storage_url(url)
 
-    assert not isinstance(raised.value, RetryableRecordingDownloadError)
     assert "http_status=None retryable=False" in caplog.text
     assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize(
-    ("retryable_statuses", "expected_error"),
+    ("raw_statuses", "parsed_statuses", "expected_error"),
     [
-        pytest.param([403, 404], RetryableRecordingDownloadError, id="broadened"),
-        pytest.param([], FileServiceException, id="narrowed"),
+        pytest.param(
+            "[403, 503, 503]",
+            frozenset({403, 503}),
+            RetryableRecordingDownloadError,
+            id="broadened",
+        ),
+        pytest.param("[]", frozenset(), DefinitiveRecordingDownloadError, id="empty"),
     ],
 )
 def test_download_retryable_statuses_are_configurable(
-    download_response, monkeypatch, retryable_statuses, expected_error
+    download_response,
+    monkeypatch,
+    raw_statuses,
+    parsed_statuses,
+    expected_error,
 ):
-    """The retry policy follows FILE_DOWNLOAD_RETRYABLE_STATUS_LIST."""
-    monkeypatch.setattr(
-        file_service,
-        "settings",
-        file_service.settings.model_copy(
-            update={"file_download_retryable_status_list": retryable_statuses}
-        ),
-    )
-    download_response.status_code = 404 if retryable_statuses else 503
+    """The retry policy uses the frozen set parsed from the environment."""
+    monkeypatch.setenv("HTTP_RETRYABLE_STATUS_LIST", raw_statuses)
+    settings = config.Settings()
+    assert type(settings.http_retryable_status_list) is frozenset
+    assert settings.http_retryable_status_list == parsed_statuses
+    monkeypatch.setattr(config, "get_settings", lambda: settings)
+    download_response.status_code = 503
 
     with pytest.raises(FileServiceException) as raised:
         FileService()._download_from_cloud_storage_url(RECORDING_URL)

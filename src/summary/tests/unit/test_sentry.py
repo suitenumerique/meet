@@ -25,7 +25,12 @@ from sentry_sdk.transport import Transport
 from summary.core import celery_worker, file_service, webhook_service
 from summary.core import sentry as sentry_module
 from summary.core.exceptions import CleanedValidationError
-from summary.core.file_service import FileService, FileServiceException
+from summary.core.file_service import (
+    DefinitiveRecordingDownloadError,
+    FileService,
+    FileServiceException,
+    RetryableRecordingDownloadError,
+)
 from summary.core.llm_service import LLMException, LLMService
 from summary.core.privacy import redact_url
 from summary.core.shared_models import SummarizeWebhookSuccessPayload, WhisperXResponse
@@ -80,18 +85,19 @@ def sentry_events(request: pytest.FixtureRequest) -> Iterator[SentryEvents]:
 
 
 @pytest.fixture
-def missing_recording_url() -> Iterator[str]:
-    """Serve a deterministic 404 through the real instrumented HTTP client."""
+def failed_recording_url(request: pytest.FixtureRequest) -> Iterator[str]:
+    """Serve a failed recording download through the instrumented HTTP client."""
+    status = getattr(request, "param", 404)
 
-    class MissingRecordingHandler(BaseHTTPRequestHandler):
+    class FailedRecordingHandler(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(404)
+            self.send_response(status)
             self.end_headers()
 
         def log_message(self, format, *args):
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), MissingRecordingHandler) as server:
+    with ThreadingHTTPServer(("127.0.0.1", 0), FailedRecordingHandler) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -107,14 +113,14 @@ def missing_recording_url() -> Iterator[str]:
 
 @pytest.mark.parametrize("sentry_events", [1.0], indirect=True)
 def test_sentry_http_span_excludes_signed_query(
-    sentry_events: SentryEvents, missing_recording_url: str
+    sentry_events: SentryEvents, failed_recording_url: str
 ) -> None:
     """The HTTP client span keeps its endpoint and omits the signed query."""
     with (
         sentry_sdk.isolation_scope(),
         sentry_sdk.start_transaction(name="recording download"),
     ):
-        requests.get(missing_recording_url, timeout=5)
+        requests.get(failed_recording_url, timeout=5)
 
     [event] = sentry_events()
     assert CANARY not in event
@@ -124,17 +130,29 @@ def test_sentry_http_span_excludes_signed_query(
     assert "http.fragment" not in span["data"]
 
 
-def test_sentry_download_404_excludes_signed_url(
-    sentry_events: SentryEvents, missing_recording_url: str, caplog
+@pytest.mark.parametrize(
+    ("failed_recording_url", "error_class", "retryable"),
+    [
+        (404, DefinitiveRecordingDownloadError, False),
+        (503, RetryableRecordingDownloadError, True),
+    ],
+    indirect=["failed_recording_url"],
+)
+def test_sentry_download_failure_excludes_signed_url(
+    sentry_events: SentryEvents,
+    failed_recording_url: str,
+    caplog,
+    error_class,
+    retryable,
 ) -> None:
     """A failed download excludes signed URLs from logs, locals and breadcrumbs."""
     with caplog.at_level(logging.INFO):
         try:
-            FileService()._download_from_cloud_storage_url(missing_recording_url)
-        except FileServiceException as exc:
+            FileService()._download_from_cloud_storage_url(failed_recording_url)
+        except error_class as exc:
             assert exc.__cause__ is None
             assert exc.__suppress_context__
-            assert exc.args[1] == redact_url(missing_recording_url)
+            assert exc.args[1] == redact_url(failed_recording_url)
             sentry_sdk.capture_exception()
         else:
             pytest.fail("the download should have failed")
@@ -142,14 +160,15 @@ def test_sentry_download_404_excludes_signed_url(
     [event] = sentry_events()
     assert CANARY not in event
     assert CANARY not in caplog.text
+    status = 503 if retryable else 404
     message = (
-        "Recording download failed | error_type=HTTPError http_status=404"
-        " retryable=False"
+        f"Recording download failed | error_type=HTTPError http_status={status}"
+        f" retryable={retryable}"
     )
-    redacted_url = redact_url(missing_recording_url)
+    redacted_url = redact_url(failed_recording_url)
     parsed = json.loads(event)
     [exception] = parsed["exception"]["values"]
-    assert exception["type"] == "FileServiceException"
+    assert exception["type"] == error_class.__name__
     assert exception["value"] == message
     assert parsed["extra"]["upstream_url"] == redacted_url
     download_vars = next(
@@ -157,8 +176,8 @@ def test_sentry_download_404_excludes_signed_url(
     )
     assert download_vars["extension"] == "'.mp4'"
     assert download_vars["cloud_storage_url"] == "[Filtered]"
-    assert download_vars["status_code"] == "404"
-    assert download_vars["retryable"] == "False"
+    assert download_vars["status_code"] == str(status)
+    assert download_vars["retryable"] == str(retryable)
     breadcrumbs = parsed["breadcrumbs"]["values"]
     assert any(crumb.get("type") == "http" for crumb in breadcrumbs)
     assert any(
@@ -180,12 +199,12 @@ def test_sentry_download_404_excludes_signed_url(
 
 
 def test_sentry_chained_http_error_excludes_signed_url(
-    sentry_events: SentryEvents, missing_recording_url: str
+    sentry_events: SentryEvents, failed_recording_url: str
 ) -> None:
     """Sentry also filters signed URLs in explicitly chained HTTP errors."""
     try:
         try:
-            response = requests.get(missing_recording_url, timeout=5)
+            response = requests.get(failed_recording_url, timeout=5)
             response.raise_for_status()
         except requests.HTTPError as exc:
             raise RuntimeError("Download failed") from exc
@@ -199,7 +218,7 @@ def test_sentry_chained_http_error_excludes_signed_url(
         "HTTPError",
         "RuntimeError",
     ]
-    assert redact_url(missing_recording_url) in exceptions[0]["value"]
+    assert redact_url(failed_recording_url) in exceptions[0]["value"]
     assert exceptions[1]["value"] == "Download failed"
 
 
