@@ -9,6 +9,7 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
 from threading import Thread
 from unittest.mock import Mock
 
@@ -437,6 +438,7 @@ def test_init_sentry_uses_the_event_scrubber(monkeypatch: pytest.MonkeyPatch) ->
 
     init.assert_called_once()
     kwargs = init.call_args.kwargs
+    assert kwargs["release"] == version("summary")
     assert kwargs["send_default_pii"] is False
     assert kwargs["max_request_body_size"] == "never"
     assert kwargs["include_local_variables"] is True
