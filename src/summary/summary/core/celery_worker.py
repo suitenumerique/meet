@@ -49,7 +49,7 @@ from summary.core.prompt import (
     PROMPT_SYSTEM_TLDR,
     PROMPT_USER_PART,
 )
-from summary.core.sentry import init_sentry
+from summary.core.sentry import init_sentry, set_sentry_context
 from summary.core.shared_models import (
     SummarizeWebhookFailurePayload,
     SummarizeWebhookSuccessPayload,
@@ -639,6 +639,7 @@ def task_started_transcript(task_id=None, task=None, args=None, **kwargs):
         except ValidationError as exc:
             raise CleanedValidationError(exc, secret_input=True) from None
         metadata_manager.create(task_id, payload)
+        set_sentry_context(payload)
 
 
 @signals.task_retry.connect(sender=process_audio_transcribe_v2_task)
@@ -743,6 +744,7 @@ def task_started_summary(task_id=None, task=None, args=None, **kwargs):
         except ValidationError as exc:
             raise CleanedValidationError(exc, secret_input=True) from None
         metadata_manager.create(task_id, payload)
+        set_sentry_context(payload)
 
 
 @signals.task_retry.connect(sender=summarize_v2_task)
