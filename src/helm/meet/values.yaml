@@ -508,6 +508,12 @@ frontend:
     feedbackForm: ""
     id: ""
 
+  ## @param frontend.thunderbirdAddon.enabled Create the ConfigMap holding the settings (config.js) of the Thunderbird add-on's sign-in pages, to mount over /usr/share/nginx/html/addons/thunderbird/config.js
+  ## @param frontend.thunderbirdAddon.appName Name the Thunderbird add-on's sign-in pages display
+  thunderbirdAddon:
+    enabled: false
+    appName: ""
+
 
 ## @section posthog
 

@@ -1,22 +1,24 @@
 # Add-ons
 
-An add-in runs in an iframe inside another application, such as Outlook, and gets an [External API](external-api.md#getting-a-token) token for its user by having them sign in to Meet in a popup.
+An add-in runs inside another application, such as Outlook or Thunderbird, and gets an [External API](external-api.md#getting-a-token) token for its user by having them sign in to Meet in a popup.
 
-The session endpoints under `/api/v1.0/addons/sessions/` need [`ADDONS_ENABLED=True`](env-variables.md#add-ons) and answer 404 without it.
+The session endpoints under `/api/v1.0/addons/sessions/` need [`ADDONS_ENABLED=True`](env-variables.md#add-ons) and answer 404 without it. Both add-ons write the `url` of the room they create, so [`APPLICATION_BASE_URL`](env-variables.md#APPLICATION_BASE_URL) has to be set as well.
 
 ## Available add-ons
 
 | Add-on | What it does | Status |
 |---|---|---|
 | [Outlook](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook) | Adds a meeting link to an Outlook email or calendar event | Available: [serve it](../self-hosting/configuration/outlook-addin.md) |
-| Thunderbird | The same for Thunderbird | In progress: [#1581](https://github.com/suitenumerique/meet/pull/1581) |
+| [Thunderbird](https://github.com/suitenumerique/meet/tree/main/src/addons/thunderbird) | Adds a meeting link to a Thunderbird calendar event | Available: [build and serve it](https://github.com/suitenumerique/meet/blob/main/src/addons/thunderbird/README.md#package-and-distribute) |
 | Zimbra | Adds a meeting link to a Zimbra calendar event | Requested: [#618](https://github.com/suitenumerique/meet/issues/618) |
+
+The Thunderbird add-on is built for one Meet server and installed from a file. Its [README](https://github.com/suitenumerique/meet/blob/main/src/addons/thunderbird/README.md) covers building it, the pages your server has to serve for its sign-in popup, and getting it to your users.
 
 ## Authentication flow
 
 ```mermaid
 sequenceDiagram
-    participant Addon as Add-in<br/>(iframe)
+    participant Addon as Add-in
     participant Backend as Meet Backend
     participant Dialog as Auth Dialog<br/>(popup)
     participant User
@@ -80,6 +82,10 @@ Content-Type: application/json
 ```
 
 This binds a token for the signed-in user to the session. A transit token works once: replaying it returns 400.
+
+!!! warning "Only the add-in may hand the transit token to the callback page"
+
+    Whoever started the session receives the token of whoever completes this step. A callback page that took a transit token from its address, or from any window, would let a website obtain a token for a signed-in visitor. The Outlook add-in sends the transit token to the dialog it opened, and the Thunderbird add-on injects it into the popup it opened.
 
 ## Step 3: Poll for access token
 

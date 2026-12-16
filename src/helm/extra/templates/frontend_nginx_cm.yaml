@@ -74,6 +74,53 @@ data:
             sub_filter_once off;
         }
 
+        # LaSuite Meet Thunderbird add-on: the pages its sign-in popup goes through.
+        # The add-on itself is installed from an .xpi and is not served from here.
+        location = /addons/thunderbird/config.js {
+            add_header Cache-Control "no-cache, no-store, must-revalidate";
+            add_header X-Content-Type-Options "nosniff" always;
+        }
+
+        location ~ ^/addons/thunderbird/assets/[^/]+\.(?:css|js)$ {
+            expires 30d;
+            add_header Cache-Control "public, max-age=2592000, immutable" always;
+            add_header X-Content-Type-Options "nosniff" always;
+        }
+
+        # Opened as a top-level popup window, never in a frame.
+        location ~ ^/addons/thunderbird/(?:transit|success)\.html$ {
+            add_header Cache-Control "no-cache, no-store, must-revalidate";
+            add_header Pragma "no-cache" always;
+            add_header Expires 0 always;
+            add_header X-Robots-Tag "noindex, nofollow" always;
+
+            set $nonce $request_id;
+
+            set $csp "default-src 'self'; upgrade-insecure-requests; ";
+            set $csp "${csp}frame-ancestors 'none'; ";
+            set $csp "${csp}script-src 'nonce-${nonce}' 'strict-dynamic'; ";
+            set $csp "${csp}style-src 'self' 'unsafe-inline'; ";
+            set $csp "${csp}img-src 'self' data:; ";
+            set $csp "${csp}font-src 'self' data:; ";
+            set $csp "${csp}connect-src 'self'; ";
+            set $csp "${csp}frame-src 'none'; ";
+            set $csp "${csp}object-src 'none'; ";
+            set $csp "${csp}base-uri 'none'; ";
+
+            add_header Content-Security-Policy $csp;
+            add_header X-Frame-Options "DENY";
+
+            sub_filter 'NONCE_PLACEHOLDER' $nonce;
+            sub_filter_once off;
+        }
+
+        # Regex locations are tried in order, so this one only gets what the two
+        # above did not match. No other file of the add-on is served: as for any
+        # unknown address, error_page below answers with the application.
+        location ~ ^/addons/thunderbird(?:/|$) {
+            return 404;
+        }
+
         location ^~ /assets/mediapipe/wasm/ {
             expires 30d;
             add_header Cache-Control "public, max-age=2592000";

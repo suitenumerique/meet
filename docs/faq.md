@@ -21,7 +21,7 @@ Yes, in the phone's browser. What works there is in [Joining from a phone](user/
 
 ### Can I plan a meeting for later?
 
-Yes: **Create a meeting** → **Create a meeting for a later date**, then send the link. Where your Meet server has it, the [Outlook add-in](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook) adds the link to calendar invitations.
+Yes: **Create a meeting** → **Create a meeting for a later date**, then send the link. Where your Meet server has them, the [Outlook add-in](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook) and the [Thunderbird add-on](https://github.com/suitenumerique/meet/tree/main/src/addons/thunderbird) add the link to calendar events.
 
 ### Is Meet accessible?
 
