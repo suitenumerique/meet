@@ -94,6 +94,9 @@ export const PushToTalkKeyRecorder = () => {
 
   const keyLabel = formatPushToTalkKeyLabel(keyCode)
   const isCustomKey = keyCode !== DEFAULT_PUSH_TO_TALK_KEY_CODE
+  let hint = t('shortcut.description')
+  if (isListening) hint = t('shortcut.listeningHint')
+  if (invalidKeyFeedback) hint = t('shortcut.invalidKey')
 
   return (
     <div className={containerStyle}>
@@ -132,13 +135,7 @@ export const PushToTalkKeyRecorder = () => {
           </Button>
         )}
       </div>
-      <Text variant="smNote">
-        {invalidKeyFeedback
-          ? t('shortcut.invalidKey')
-          : isListening
-            ? t('shortcut.listeningHint')
-            : t('shortcut.description')}
-      </Text>
+      <Text variant="smNote">{hint}</Text>
     </div>
   )
 }

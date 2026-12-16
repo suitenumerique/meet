@@ -42,6 +42,26 @@ type ToggleDeviceStyleProps = {
   toggleButtonProps?: Partial<ToggleButtonProps>
 }
 
+type ToggleVariantOptions = ToggleDeviceStyleProps & {
+  enabled: boolean
+  isDisabled?: boolean
+  isPushToTalkActive: boolean
+  cannotUseDevice: boolean
+}
+
+const resolveToggleVariant = ({
+  enabled,
+  isDisabled,
+  isPushToTalkActive,
+  cannotUseDevice,
+  variant,
+  errorVariant,
+}: ToggleVariantOptions) => {
+  if (isPushToTalkActive && !isDisabled && !cannotUseDevice) return 'primary'
+  if (isDisabled || cannotUseDevice || !enabled) return errorVariant
+  return variant
+}
+
 export type ToggleDeviceProps<T extends ToggleSource> = {
   enabled: boolean
   isDisabled?: boolean
@@ -245,6 +265,14 @@ export const ToggleDevice = <T extends ToggleSource>({
     return toggleLabel
   }
   const toggleTooltip = getToggleTooltip()
+  const toggleVariant = resolveToggleVariant({
+    enabled,
+    isDisabled,
+    isPushToTalkActive,
+    cannotUseDevice,
+    variant,
+    errorVariant,
+  })
 
   return (
     <div style={{ position: 'relative' }} onPointerDown={handlePointerDown}>
@@ -278,13 +306,7 @@ export const ToggleDevice = <T extends ToggleSource>({
       <ToggleButton
         isSelected={!enabled && !isPushToTalkActive}
         isDisabled={isDisabled}
-        variant={
-          isPushToTalkActive && !isDisabled && !cannotUseDevice
-            ? 'primary'
-            : isDisabled || cannotUseDevice || !enabled
-              ? errorVariant
-              : variant
-        }
+        variant={toggleVariant}
         shySelected
         onPress={onPress}
         aria-label={toggleLabel}

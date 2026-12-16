@@ -17,6 +17,7 @@ import { SelectDevice } from './SelectDevice'
 import { SettingsButton } from './SettingsButton'
 import { SettingsDialogExtendedKey } from '@/features/settings/type'
 import { TrackSource } from '@livekit/protocol'
+import type { ButtonRecipeProps } from '@/primitives/buttonRecipe'
 import Source = Track.Source
 import { isSafari } from '@/utils/livekit'
 import {
@@ -80,6 +81,14 @@ export const AudioDevicesControl = ({
 
   const canPublishTrack = useCanPublishTrack(TrackSource.MICROPHONE)
 
+  let menuButtonVariant: NonNullable<ButtonRecipeProps>['variant'] =
+    'primaryDark'
+  if (isPushToTalkTalking && canPublishTrack && !cannotUseDevice) {
+    menuButtonVariant = 'primary'
+  } else if (!canPublishTrack || !trackProps.enabled || cannotUseDevice) {
+    menuButtonVariant = 'error2'
+  }
+
   return (
     <div
       className={css({
@@ -107,13 +116,7 @@ export const AudioDevicesControl = ({
             aria-label={selectLabel}
             groupPosition="right"
             square
-            variant={
-              isPushToTalkTalking && canPublishTrack && !cannotUseDevice
-                ? 'primary'
-                : !canPublishTrack || !trackProps.enabled || cannotUseDevice
-                  ? 'error2'
-                  : 'primaryDark'
-            }
+            variant={menuButtonVariant}
           >
             <RiArrowUpSLine />
           </Button>
