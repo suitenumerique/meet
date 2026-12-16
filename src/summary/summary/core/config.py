@@ -56,6 +56,9 @@ class Settings(BaseSettings):
 
     # Audio recordings
     recording_max_duration: Optional[int] = None
+    recording_id_pattern: str = (
+        r"([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\.\w+$"
+    )
     codec_to_extension: dict[str, str] = Field(
         default_factory=lambda: {
             "aac": ".m4a",

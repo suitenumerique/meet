@@ -437,3 +437,50 @@ def test_init_sentry_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
     sentry_module.init_sentry()
 
     init.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("path", "recording_tag"),
+    [
+        (
+            "recordings/5f2a8c1e-3b7d-4e9a-8c6f-1d2e3f4a5b6c.ogg",
+            {"recording_id": "5f2a8c1e-3b7d-4e9a-8c6f-1d2e3f4a5b6c"},
+        ),
+        (
+            "recordings/5f2a8c1e-3b7d-4e9a-8c6f-1d2e3f4a5b6c.mp4",
+            {"recording_id": "5f2a8c1e-3b7d-4e9a-8c6f-1d2e3f4a5b6c"},
+        ),
+        (
+            "recordings/5f2a8c1e-3b7d-4e9a-8c6f-1d2e3f4a5b6c.mp3",
+            {"recording_id": "5f2a8c1e-3b7d-4e9a-8c6f-1d2e3f4a5b6c"},
+        ),
+        ("audio.mp3", {}),
+    ],
+)
+def test_sentry_task_events_identify_recording_and_owner(
+    sentry_events: SentryEvents,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    recording_tag: dict,
+) -> None:
+    """Errors of a task carry its owner and the recording ID found in the URL."""
+    monkeypatch.setattr(celery_worker, "metadata_manager", Mock())
+    payload = {
+        "user_sub": "owner-sub",
+        "user_email": "owner@example.com",
+        "cloud_storage_url": f"https://storage.example.com/bucket/{path}"
+        f"?X-Amz-Signature={CANARY}",
+        "language": "en",
+        "tenant_id": "test-tenant",
+        "received_at": "2026-01-01T00:00:00Z",
+    }
+
+    with sentry_sdk.isolation_scope():
+        celery_worker.task_started_transcript(task_id="task-1", args=[payload])
+        sentry_sdk.capture_message("Docs delivery failed")
+
+    [event] = sentry_events()
+    assert CANARY not in event
+    parsed = json.loads(event)
+    assert parsed["user"] == {"id": "owner-sub"}
+    assert parsed["tags"] == {"user_email": "owner@example.com", **recording_tag}
