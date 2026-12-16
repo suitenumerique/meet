@@ -79,6 +79,8 @@ sed -e 's|{{ .id }}|<your UUID>|g' \
 
 Outlook identifies the add-in by its ID: generate one with `uuidgen` and keep it. The description, `SupportUrl` and `DefaultLocale` are yours to edit in the result.
 
+**Polycom token.** Appending `?polycom=true` to both `Commands.Url` and `Taskpane.Url` in the rendered manifest (`.../commands.html?polycom=true` and `.../taskpane.html?polycom=true`) makes the add-in insert a hidden, Base64-encoded Polycom VMR token in each meeting invitation, so compatible video endpoints can auto-dial from it. It's off by default; both URLs need the param, since the ribbon button and the task pane load separate pages.
+
 **With the Helm chart**, the `frontend.outlookAddon` values render both files, as the ConfigMaps `outlook-addon-config` and `outlook-addon-manifest`. The chart does not mount them: `frontend.extraVolumes` and `frontend.extraVolumeMounts` do, as in [DINUM's values](https://github.com/suitenumerique/meet/blob/main/src/helm/env.d/dev-dinum/values.meet.yaml.gotmpl).
 
 ## Check and install { #install }
