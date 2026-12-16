@@ -66,6 +66,14 @@ function buildPolycomToken(sipNumber, isWeb, domain) {
   return polycomRaw;
 }
 
+function _buildPolycomContent(data, isWeb, polycomEnabled) {
+  if (!polycomEnabled) return "";
+  const sipNumber = String(data.telephony?.pin_code ?? "").replace(/\s+/g, "");
+  if (!sipNumber) return "";
+  const domain = new URL(BASE_URL).hostname;
+  return buildPolycomToken(sipNumber, isWeb, domain);
+}
+
 // todo - escape html / link
 function buildMeetingMessage(data, isWeb, polycomEnabled = false) {
   if (!data?.url) {
@@ -84,9 +92,7 @@ function buildMeetingMessage(data, isWeb, polycomEnabled = false) {
   const phoneFr = t("meeting_message.phone_fr", { phone });
   const pinCode = t("meeting_message.pin_code", { pin });
 
-  const sipFromPin = polycomEnabled && data.telephony?.pin_code ? String(data.telephony.pin_code).replace(/\s+/g, "") : "";
-  const domain = new URL(BASE_URL).hostname;
-  const polycomContent = sipFromPin ? buildPolycomToken(sipFromPin, isWeb, domain) : "";
+  const polycomContent = _buildPolycomContent(data, isWeb, polycomEnabled);
 
   if (isWeb) {
     phoneLines = phone && pin ? [`<br><br>${phoneOnly}`, `<br>${phoneFr}`, `<br>${pinCode}`] : [];
