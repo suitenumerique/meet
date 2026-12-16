@@ -1,5 +1,6 @@
 """Sentry configuration."""
 
+import importlib.metadata
 import re
 from urllib.parse import urlsplit
 
@@ -78,6 +79,15 @@ def build_event_scrubber() -> EventScrubber:
     )
 
 
+def get_release() -> str | None:
+    """Return the version of the installed summary package."""
+    try:
+        return importlib.metadata.version("summary")
+    except importlib.metadata.PackageNotFoundError:
+        # Let the SDK fall back to the SENTRY_RELEASE environment variable.
+        return None
+
+
 def init_sentry() -> None:
     """Initialize Sentry if enabled in the settings."""
     settings = get_settings()
@@ -90,6 +100,7 @@ def init_sentry() -> None:
 
     sentry_sdk.init(
         dsn=settings.sentry_dsn,
+        release=get_release(),
         traces_sample_rate=settings.sentry_traces_sample_rate,
         # Never attach request bodies, Celery task arguments or user data.
         send_default_pii=False,
