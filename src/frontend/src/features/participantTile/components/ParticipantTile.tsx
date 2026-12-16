@@ -56,6 +56,106 @@ interface ParticipantTileExtendedProps extends ParticipantTileProps {
   disableTileControls?: boolean
 }
 
+interface ParticipantTrackMediaProps {
+  trackReference: TrackReferenceOrPlaceholder
+  isScreenShare: boolean
+  isRemoteScreenShare: boolean
+  screenShareTrackSid?: string
+  isAnnotatingThisTile: boolean
+  canAnnotate: boolean
+  disableTileControls?: boolean
+  onSubscriptionStatusChanged: (subscribed: boolean) => void
+  autoManageSubscription?: boolean
+  tileRef: React.RefObject<HTMLDivElement | null>
+}
+
+const ParticipantTrackMedia = ({
+  trackReference,
+  isScreenShare,
+  isRemoteScreenShare,
+  screenShareTrackSid,
+  isAnnotatingThisTile,
+  canAnnotate,
+  disableTileControls,
+  onSubscriptionStatusChanged,
+  autoManageSubscription,
+  tileRef,
+}: ParticipantTrackMediaProps) => {
+  if (!isTrackReference(trackReference)) return null
+
+  if (trackReference.publication.kind !== 'video') {
+    return (
+      <AudioTrack
+        trackRef={trackReference}
+        onSubscriptionStatusChanged={onSubscriptionStatusChanged}
+      />
+    )
+  }
+
+  const videoTrack = (
+    <VideoTrack
+      trackRef={trackReference}
+      onSubscriptionStatusChanged={onSubscriptionStatusChanged}
+      manageSubscription={autoManageSubscription}
+    />
+  )
+
+  // Zoom toolbar stays out of picture-in-picture: that window has its own
+  // document and the fullscreen API is off. Follow-up PR can restore zoom
+  // there without the dead fullscreen button.
+  if (isRemoteScreenShare && !disableTileControls) {
+    return (
+      <ScreenShareZoomableVideo
+        tileRef={tileRef}
+        trackSid={screenShareTrackSid}
+      >
+        {videoTrack}
+      </ScreenShareZoomableVideo>
+    )
+  }
+
+  if (!isScreenShare) return videoTrack
+
+  return (
+    <div
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+      }}
+    >
+      {videoTrack}
+      <ScreenShareAnnotationOverlay
+        trackSid={screenShareTrackSid}
+        isAnnotating={isAnnotatingThisTile}
+      />
+      {!disableTileControls && canAnnotate && (
+        <div
+          className={css({
+            position: 'absolute',
+            bottom: '12px',
+            right: '12px',
+            zIndex: 2,
+            display: 'flex',
+            alignItems: 'center',
+            backgroundColor: 'primaryDark.50',
+            borderRadius: '2rem',
+            padding: '0.5rem',
+            opacity: 0.7,
+            transition: 'opacity 200ms linear',
+            _hover: {
+              opacity: 0.95,
+            },
+          })}
+          style={isAnnotatingThisTile ? { opacity: 0.95 } : undefined}
+        >
+          <ScreenShareAnnotateButton trackSid={screenShareTrackSid} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export const ParticipantTile: (
   props: ParticipantTileExtendedProps & React.RefAttributes<HTMLDivElement>
 ) => React.ReactNode = /* @__PURE__ */ React.forwardRef<
@@ -151,78 +251,20 @@ export const ParticipantTile: (
     },
   }
 
-  const isVideoTrack =
-    isTrackReference(trackReference) &&
-    trackReference.publication.kind === 'video'
-
-  let trackMedia: React.ReactNode = null
-  if (isVideoTrack) {
-    const videoTrack = (
-      <VideoTrack
-        trackRef={trackReference}
-        onSubscriptionStatusChanged={handleSubscribe}
-        manageSubscription={autoManageSubscription}
-      />
-    )
-    // Zoom toolbar stays out of picture-in-picture: that window has its own
-    // document and the fullscreen API is off. Follow-up PR can restore zoom
-    // there without the dead fullscreen button.
-    trackMedia =
-      isRemoteScreenShare && !disableTileControls ? (
-        <ScreenShareZoomableVideo
-          tileRef={tileRef}
-          trackSid={screenShareTrackSid}
-        >
-          {videoTrack}
-        </ScreenShareZoomableVideo>
-      ) : isScreenShare ? (
-        <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            height: '100%',
-          }}
-        >
-          {videoTrack}
-          <ScreenShareAnnotationOverlay
-            trackSid={screenShareTrackSid}
-            isAnnotating={isAnnotatingThisTile}
-          />
-          {!disableTileControls && annotationsSnap.canAnnotate && (
-            <div
-              className={css({
-                position: 'absolute',
-                bottom: '12px',
-                right: '12px',
-                zIndex: 2,
-                display: 'flex',
-                alignItems: 'center',
-                backgroundColor: 'primaryDark.50',
-                borderRadius: '2rem',
-                padding: '0.5rem',
-                opacity: 0.7,
-                transition: 'opacity 200ms linear',
-                _hover: {
-                  opacity: 0.95,
-                },
-              })}
-              style={isAnnotatingThisTile ? { opacity: 0.95 } : undefined}
-            >
-              <ScreenShareAnnotateButton trackSid={screenShareTrackSid} />
-            </div>
-          )}
-        </div>
-      ) : (
-        videoTrack
-      )
-  } else if (isTrackReference(trackReference)) {
-    trackMedia = (
-      <AudioTrack
-        trackRef={trackReference}
-        onSubscriptionStatusChanged={handleSubscribe}
-      />
-    )
-  }
+  const trackMedia = (
+    <ParticipantTrackMedia
+      trackReference={trackReference}
+      isScreenShare={isScreenShare}
+      isRemoteScreenShare={isRemoteScreenShare}
+      screenShareTrackSid={screenShareTrackSid}
+      isAnnotatingThisTile={isAnnotatingThisTile}
+      canAnnotate={annotationsSnap.canAnnotate}
+      disableTileControls={disableTileControls}
+      onSubscriptionStatusChanged={handleSubscribe}
+      autoManageSubscription={autoManageSubscription}
+      tileRef={tileRef}
+    />
+  )
 
   return (
     <div ref={setRefs} style={{ position: 'relative' }} {...interactiveProps}>

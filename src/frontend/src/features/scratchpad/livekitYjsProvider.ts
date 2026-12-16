@@ -129,7 +129,7 @@ export class LiveKitYjsProvider {
   public clearLocalCursor(): void {
     if (this.destroyed) return
     const current = this.awareness.getLocalState()
-    if (current && current.cursor != null) {
+    if (current?.cursor != null) {
       this.awareness.setLocalStateField('cursor', null)
     }
   }
@@ -393,7 +393,7 @@ export class LiveKitYjsProvider {
         candidates.push(p.identity)
       }
     })
-    candidates.sort()
+    candidates.sort((a, b) => a.localeCompare(b))
     const rank = candidates.indexOf(localIdentity)
     return rank >= 0 && rank < LARGE_ROOM_RESPONDER_COUNT
   }

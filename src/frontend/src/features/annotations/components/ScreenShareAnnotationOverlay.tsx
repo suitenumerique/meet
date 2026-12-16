@@ -48,7 +48,7 @@ const drawStroke = (
       const midY = (mapped[i].y + mapped[i + 1].y) / 2
       ctx.quadraticCurveTo(mapped[i].x, mapped[i].y, midX, midY)
     }
-    const last = mapped[mapped.length - 1]
+    const last = mapped.at(-1)!
     ctx.lineTo(last.x, last.y)
   }
 
@@ -75,7 +75,7 @@ const drawStroke = (
 
   // Render a small participant name pill near the head of remote strokes.
   if (!isLocal && stroke.senderName) {
-    const head = mapped[mapped.length - 1]
+    const head = mapped.at(-1)!
     const label = stroke.senderName
     ctx.font = '600 11px system-ui, -apple-system, sans-serif'
     const textWidth = ctx.measureText(label).width
@@ -193,9 +193,7 @@ export const ScreenShareAnnotationOverlay = ({
   ])
 
   const scheduleRender = useCallback(() => {
-    if (rafIdRef.current == null) {
-      rafIdRef.current = requestAnimationFrame(renderFrame)
-    }
+    rafIdRef.current ??= requestAnimationFrame(renderFrame)
   }, [renderFrame])
 
   useEffect(() => {

@@ -42,6 +42,12 @@ export const getStrokeOpacity = (
   return 1 - (age - STROKE_HOLD_MS) / STROKE_FADE_MS
 }
 
+const isPointPair = (pair: unknown): pair is [number, number] =>
+  Array.isArray(pair) &&
+  pair.length === 2 &&
+  typeof pair[0] === 'number' &&
+  typeof pair[1] === 'number'
+
 export class LiveKitAnnotationsTransport {
   private readonly room: LiveKitRoomLike
   private readonly strokesByTrack = new Map<
@@ -278,80 +284,92 @@ export class LiveKitAnnotationsTransport {
       return
     }
 
-    let packet: AnnotationPacket
-    try {
-      packet = JSON.parse(textDecoder.decode(payload)) as AnnotationPacket
-    } catch {
-      return
-    }
-    if (!packet || typeof packet.trackSid !== 'string' || !packet.strokeId) {
-      return
-    }
+    const packet = this.decodePacket(payload)
+    if (!packet) return
 
     const now = Date.now()
     switch (packet.type) {
-      case 'start': {
-        if (!Array.isArray(packet.point) || packet.point.length !== 2) return
-        const [x, y] = packet.point
-        if (typeof x !== 'number' || typeof y !== 'number') return
-        const stroke: AnnotationStroke = {
-          id: packet.strokeId,
-          trackSid: packet.trackSid,
-          senderIdentity: senderIdentity || 'remote',
-          senderName:
-            packet.senderName || participant?.name || senderIdentity || '',
-          color: packet.color || 'rgb(87, 44, 216)',
-          points: [{ x, y }],
-          isComplete: false,
-          updatedAt: now,
-        }
-        this.getOrCreateTrackMap(packet.trackSid).set(packet.strokeId, stroke)
-        this.notifyTrack(packet.trackSid)
+      case 'start':
+        this.handleStartPacket(packet, participant, senderIdentity, now)
         break
+      case 'points':
+        this.handlePointsPacket(packet, now)
+        break
+      case 'end':
+        this.handleEndPacket(packet, now)
+        break
+    }
+  }
+
+  private decodePacket(payload: Uint8Array): AnnotationPacket | null {
+    try {
+      const packet = JSON.parse(
+        textDecoder.decode(payload)
+      ) as AnnotationPacket | null
+      if (!packet || typeof packet.trackSid !== 'string' || !packet.strokeId) {
+        return null
       }
-      case 'points': {
-        const stroke = this.strokesByTrack
-          .get(packet.trackSid)
-          ?.get(packet.strokeId)
-        if (!stroke || !Array.isArray(packet.points)) return
-        for (const pair of packet.points) {
-          if (
-            Array.isArray(pair) &&
-            pair.length === 2 &&
-            typeof pair[0] === 'number' &&
-            typeof pair[1] === 'number'
-          ) {
-            stroke.points.push({ x: pair[0], y: pair[1] })
-          }
-        }
-        stroke.updatedAt = now
-        this.notifyTrack(packet.trackSid)
-        break
-      }
-      case 'end': {
-        const stroke = this.strokesByTrack
-          .get(packet.trackSid)
-          ?.get(packet.strokeId)
-        if (!stroke) return
-        if (Array.isArray(packet.points)) {
-          for (const pair of packet.points) {
-            if (
-              Array.isArray(pair) &&
-              pair.length === 2 &&
-              typeof pair[0] === 'number' &&
-              typeof pair[1] === 'number'
-            ) {
-              stroke.points.push({ x: pair[0], y: pair[1] })
-            }
-          }
-        }
-        stroke.isComplete = true
-        stroke.updatedAt = now
-        this.notifyTrack(packet.trackSid)
-        break
-      }
-      default:
-        break
+      return packet
+    } catch {
+      return null
+    }
+  }
+
+  private handleStartPacket(
+    packet: Extract<AnnotationPacket, { type: 'start' }>,
+    participant: RemoteParticipant | undefined,
+    senderIdentity: string | undefined,
+    now: number
+  ): void {
+    if (!isPointPair(packet.point)) return
+    const [x, y] = packet.point
+    const stroke: AnnotationStroke = {
+      id: packet.strokeId,
+      trackSid: packet.trackSid,
+      senderIdentity: senderIdentity || 'remote',
+      senderName:
+        packet.senderName || participant?.name || senderIdentity || '',
+      color: packet.color || 'rgb(87, 44, 216)',
+      points: [{ x, y }],
+      isComplete: false,
+      updatedAt: now,
+    }
+    this.getOrCreateTrackMap(packet.trackSid).set(packet.strokeId, stroke)
+    this.notifyTrack(packet.trackSid)
+  }
+
+  private handlePointsPacket(
+    packet: Extract<AnnotationPacket, { type: 'points' }>,
+    now: number
+  ): void {
+    const stroke = this.strokesByTrack
+      .get(packet.trackSid)
+      ?.get(packet.strokeId)
+    if (!stroke || !Array.isArray(packet.points)) return
+    this.appendRemotePoints(stroke, packet.points)
+    stroke.updatedAt = now
+    this.notifyTrack(packet.trackSid)
+  }
+
+  private handleEndPacket(
+    packet: Extract<AnnotationPacket, { type: 'end' }>,
+    now: number
+  ): void {
+    const stroke = this.strokesByTrack
+      .get(packet.trackSid)
+      ?.get(packet.strokeId)
+    if (!stroke) return
+    this.appendRemotePoints(stroke, packet.points)
+    stroke.isComplete = true
+    stroke.updatedAt = now
+    this.notifyTrack(packet.trackSid)
+  }
+
+  private appendRemotePoints(stroke: AnnotationStroke, points: unknown): void {
+    if (!Array.isArray(points)) return
+    for (const pair of points) {
+      if (!isPointPair(pair)) continue
+      stroke.points.push({ x: pair[0], y: pair[1] })
     }
   }
 
