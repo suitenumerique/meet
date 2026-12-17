@@ -122,7 +122,7 @@ Preview the next release notes with `uvx towncrier build --draft --version X.Y.Z
 
 ## What CI Checks
 
-These jobs run on each pull request to `main`, most through shared workflows from [suitenumerique/ci](https://github.com/suitenumerique/ci). Each one runs locally:
+These jobs run on pull requests to `main`, most through shared workflows from [suitenumerique/ci](https://github.com/suitenumerique/ci). To spare runners, the tests, linters and image builds of a component only run when the pull request changes the files of that component, listed under `paths` in its workflow; all of them run again once the pull request is merged in `main`. A pull request from an `integration/*` branch still builds and publishes every image. Each one runs locally:
 
 | Workflow | Run it locally |
 |---|---|
@@ -130,12 +130,13 @@ These jobs run on each pull request to `main`, most through shared workflows fro
 | Project quality, spelling | `uvx codespell`, which reads [`.codespellrc`](https://github.com/suitenumerique/meet/blob/main/.codespellrc) |
 | Project quality, shell scripts | `shellcheck --external-sources <file>.sh` |
 | [Changelog](https://github.com/suitenumerique/meet/blob/main/.github/workflows/changelog.yml) | `uvx towncrier check --compare-with upstream/main` must find a news fragment, and `cat changelog.d/*.*.md \| wc -L` must print less than 78 |
-| [CI](https://github.com/suitenumerique/meet/blob/main/.github/workflows/ci.yml), Python lint | `make lint`, then commit what it changed |
-| CI, backend tests | `make test-back-parallel` |
-| CI, summary tests | `make test-summary` |
-| CI, frontend lint and tests | `make frontend-lint`, `make frontend-format`, `make test-frontend` |
-| CI, SDK | `cd src/sdk/library && npm ci && npm run lint && npm run check && npm run build` |
-| [Docker Hub](https://github.com/suitenumerique/meet/blob/main/.github/workflows/docker-hub.yml) | `npm run build` in `src/frontend` for the type errors; `docker build --build-arg DOCKER_USER=$(id -u):$(id -g) --target backend-production .` for the backend, and `--target production` in `src/summary` or `src/agents` when you touch them. CI also fails an image on a HIGH or CRITICAL Trivy finding |
+| [Backend](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-backend.yml), lint | `make lint-back`, then commit what it changed |
+| Backend, tests | `make test-back-parallel` |
+| [Summary](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-summary.yml), lint and tests | `make lint-summary`, `make test-summary` |
+| [Agents](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-agents.yml), lint | `make lint-agents` |
+| [Frontend](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-frontend.yml), lint and tests | `make frontend-lint`, `make frontend-format`, `make test-frontend` |
+| [SDK](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-sdk.yml) | `cd src/sdk/library && npm ci && npm run lint && npm run check && npm run build` |
+| Docker images: [backend](https://github.com/suitenumerique/meet/blob/main/.github/workflows/docker-backend.yml), [frontend](https://github.com/suitenumerique/meet/blob/main/.github/workflows/docker-frontend.yml), [summary](https://github.com/suitenumerique/meet/blob/main/.github/workflows/docker-summary.yml), [agents](https://github.com/suitenumerique/meet/blob/main/.github/workflows/docker-agents.yml) | `npm run build` in `src/frontend` for the type errors; `docker build --build-arg DOCKER_USER=$(id -u):$(id -g) --target backend-production .` for the backend, and `--target production` in `src/summary` or `src/agents` when you touch them. CI also fails an image on a HIGH or CRITICAL Trivy finding |
 | [Security analysis](https://github.com/suitenumerique/meet/blob/main/.github/workflows/security.yml) | `uvx zizmor .github/workflows` |
 
 ## Pull Requests
