@@ -1,0 +1,62 @@
+name: Documentation Workflow
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - "zensical.toml"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "zensical.toml"
+      - ".github/workflows/docs.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The GitHub Pages site of this repository serves the Helm chart, so the
+  # documentation is published from the `gh-pages` branch of another one.
+  WEBSITE_REPOSITORY: suitenumerique/meet-website
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      - name: Install Zensical
+        env:
+          ZENSICAL_VERSION: "0.1.6"
+        run: |
+          pip install --only-binary :all: "zensical==$ZENSICAL_VERSION"
+      - name: Build the documentation site
+        run: zensical build --strict
+
+      # Only on main: pushes the built site as a commit to the `gh-pages`
+      # branch of the website repository, using its deploy key.
+      - name: Publish the site to the website repository
+        if: github.event_name == 'push'
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
+        with:
+          deploy_key: ${{ secrets.WEBSITE_DEPLOY_KEY }}
+          external_repository: ${{ env.WEBSITE_REPOSITORY }}
+          publish_branch: gh-pages
+          publish_dir: ./site
+          # Leave it unset to serve the site from the default github.io address.
+          cname: ${{ vars.DOCS_CUSTOM_DOMAIN }}
