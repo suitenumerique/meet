@@ -6,10 +6,13 @@ import pytest
 from dockerflow.logging import request_id_context
 
 from core.audit.testing import capture_audit
+from core.utils import get_menshen_client
 
 USER = "user"
 TEAM = "team"
 VIA = [USER, TEAM]
+
+MENSHEN_SERVER_URL = "https://menshen.example.com"
 
 
 @pytest.fixture
@@ -17,6 +20,17 @@ def mock_user_get_teams():
     """Mock for the "get_teams" method on the User model."""
     with mock.patch("core.models.User.get_teams") as mock_get_teams:
         yield mock_get_teams
+
+
+@pytest.fixture
+def menshen_settings(settings):
+    """Configure Meet as a client of Menshen."""
+    settings.MENSHEN_SERVER_URL = MENSHEN_SERVER_URL
+    settings.MENSHEN_CLIENT_ID = "meet"
+    settings.MENSHEN_CLIENT_SECRET = "meet-secret"
+    get_menshen_client.cache_clear()
+    yield
+    get_menshen_client.cache_clear()
 
 
 @pytest.fixture
