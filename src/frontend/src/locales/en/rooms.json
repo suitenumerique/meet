@@ -884,5 +884,23 @@
   },
   "participantTile": {
     "screenShare": "{{name}}'s screen"
+  },
+  "pushToTalk": {
+    "buttonTooltip": "Push-to-talk: hold {{key}} or press and hold to speak",
+    "pill": {
+      "idle": "Hold to talk",
+      "speaking": "Speaking · Release",
+      "idleMobile": "Hold microphone button to talk",
+      "speakingMobile": "Speaking"
+    },
+    "quickToggle": {
+      "label": "Push-to-talk",
+      "on": "On",
+      "off": "Off"
+    },
+    "announced": {
+      "enabled": "Push-to-talk enabled. Hold {{key}} to speak.",
+      "disabled": "Push-to-talk disabled."
+    }
   }
 }

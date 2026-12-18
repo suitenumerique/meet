@@ -1,11 +1,10 @@
 import { ToggleButton } from '@/primitives'
 import { useRegisterKeyboardShortcut } from '@/features/shortcuts/useRegisterKeyboardShortcut'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { appendShortcutLabel } from '@/features/shortcuts/utils'
 import { useTranslation } from 'react-i18next'
 import { PermissionNeededButton } from './PermissionNeededButton'
-import useLongPress from '@/features/shortcuts/useLongPress'
 import { ActiveSpeaker } from '@/features/rooms/components/ActiveSpeaker'
 import {
   useIsSpeaking,
@@ -30,12 +29,37 @@ import type {
   ToggleSource,
   CaptureOptionsBySource,
 } from '@livekit/components-core'
-import { getShortcutDescriptorById } from '@/features/shortcuts/catalog'
+import { pushToTalkStore } from '@/stores/pushToTalk'
+import {
+  formatPushToTalkKeyLabel,
+  startPushToTalkPointer,
+  stopPushToTalkPointer,
+} from '@/features/pushToTalk'
 
 type ToggleDeviceStyleProps = {
   variant?: NonNullable<ButtonRecipeProps>['variant']
   errorVariant?: NonNullable<ButtonRecipeProps>['variant']
   toggleButtonProps?: Partial<ToggleButtonProps>
+}
+
+type ToggleVariantOptions = ToggleDeviceStyleProps & {
+  enabled: boolean
+  isDisabled?: boolean
+  isPushToTalkActive: boolean
+  cannotUseDevice: boolean
+}
+
+const resolveToggleVariant = ({
+  enabled,
+  isDisabled,
+  isPushToTalkActive,
+  cannotUseDevice,
+  variant,
+  errorVariant,
+}: ToggleVariantOptions) => {
+  if (isPushToTalkActive && !isDisabled && !cannotUseDevice) return 'primary'
+  if (isDisabled || cannotUseDevice || !enabled) return errorVariant
+  return variant
 }
 
 export type ToggleDeviceProps<T extends ToggleSource> = {
@@ -59,6 +83,7 @@ export const ToggleDevice = <T extends ToggleSource>({
   overrideToggleButtonProps,
 }: ToggleDeviceProps<T>) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'selectDevice' })
+  const { t: tRooms } = useTranslation('rooms')
 
   const {
     variant,
@@ -83,18 +108,29 @@ export const ToggleDevice = <T extends ToggleSource>({
     } as ToggleDeviceStyleProps
   }, [context])
 
-  const [pushToTalk, setPushToTalk] = useState(false)
+  const roomContext = useMaybeRoomContext()
+  const {
+    enabled: isPushToTalkEnabled,
+    keyCode: pushToTalkKeyCode,
+    isTalking: isPushToTalkTalking,
+  } = useSnapshot(pushToTalkStore)
+  const isRoomMic = kind === 'audioinput' && context === 'room' && !!roomContext
+  const isPushToTalkMode = isRoomMic && isPushToTalkEnabled
+  const isPushToTalkActive = isRoomMic && isPushToTalkTalking
 
-  const onKeyDown = () => {
-    if (pushToTalk || enabled) return
-    toggle()
-    setPushToTalk(true)
-  }
-  const onKeyUp = () => {
-    if (!pushToTalk) return
-    toggle()
-    setPushToTalk(false)
-  }
+  const pointerActiveRef = useRef(false)
+  const pointerCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      pointerCleanupRef.current?.()
+      pointerCleanupRef.current = null
+      if (pointerActiveRef.current) {
+        pointerActiveRef.current = false
+        stopPushToTalkPointer(true)
+      }
+    }
+  }, [])
 
   const deviceIcons = useDeviceIcons(kind)
   const cannotUseDevice = useCannotUseDevice(kind)
@@ -122,6 +158,7 @@ export const ToggleDevice = <T extends ToggleSource>({
       return
     }
     if (!cannotUseDevice && !deviceInUse) {
+      if (isPushToTalkMode) return
       toggle()
       return
     }
@@ -150,6 +187,33 @@ export const ToggleDevice = <T extends ToggleSource>({
     }
   }
 
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!isPushToTalkMode || isDisabled) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (deviceMissing || cannotUseDevice || deviceInUse) return
+
+    pointerActiveRef.current = true
+    startPushToTalkPointer()
+
+    const ownerWin = event.currentTarget.ownerDocument.defaultView ?? window
+    const finishPointerHold = () => {
+      if (!pointerActiveRef.current) return
+      pointerActiveRef.current = false
+      pointerCleanupRef.current?.()
+      pointerCleanupRef.current = null
+      stopPushToTalkPointer()
+    }
+
+    ownerWin.addEventListener('pointerup', finishPointerHold)
+    ownerWin.addEventListener('pointercancel', finishPointerHold)
+    ownerWin.addEventListener('blur', finishPointerHold)
+    pointerCleanupRef.current = () => {
+      ownerWin.removeEventListener('pointerup', finishPointerHold)
+      ownerWin.removeEventListener('pointercancel', finishPointerHold)
+      ownerWin.removeEventListener('blur', finishPointerHold)
+    }
+  }
+
   useRegisterKeyboardShortcut({
     id: deviceShortcut?.id,
     handler: async () => {
@@ -166,33 +230,33 @@ export const ToggleDevice = <T extends ToggleSource>({
         // no announce
       }
     },
-    isDisabled: cannotUseDevice,
-  })
-
-  const pushToTalkShortcut = getShortcutDescriptorById('push-to-talk')
-  useLongPress({
-    keyCode: kind === 'audioinput' ? pushToTalkShortcut?.code : undefined,
-    onKeyDown,
-    onKeyUp,
-    isDisabled: cannotUseDevice,
+    isDisabled: cannotUseDevice || isPushToTalkMode,
   })
 
   const toggleLabel = useMemo(() => {
+    if (isPushToTalkMode) {
+      return tRooms('pushToTalk.buttonTooltip', {
+        key: formatPushToTalkKeyLabel(pushToTalkKeyCode),
+      })
+    }
     const label = t(enabled ? 'disable' : 'enable', {
       keyPrefix: `selectDevice.${kind}`,
     })
     return deviceShortcut?.shortcut
       ? appendShortcutLabel(label, deviceShortcut.shortcut)
       : label
-  }, [enabled, kind, deviceShortcut, t])
+  }, [
+    enabled,
+    kind,
+    deviceShortcut,
+    isPushToTalkMode,
+    pushToTalkKeyCode,
+    t,
+    tRooms,
+  ])
 
   const Icon =
     isDisabled || !enabled ? deviceIcons.toggleOff : deviceIcons.toggleOn
-
-  const roomContext = useMaybeRoomContext()
-  if (kind === 'audioinput' && pushToTalk && roomContext) {
-    return <ActiveSpeakerWrapper />
-  }
 
   const getToggleTooltip = () => {
     if (deviceMissing) return t(`deviceNotFound.${kind}`)
@@ -201,9 +265,17 @@ export const ToggleDevice = <T extends ToggleSource>({
     return toggleLabel
   }
   const toggleTooltip = getToggleTooltip()
+  const toggleVariant = resolveToggleVariant({
+    enabled,
+    isDisabled,
+    isPushToTalkActive,
+    cannotUseDevice,
+    variant,
+    errorVariant,
+  })
 
   return (
-    <div style={{ position: 'relative' }}>
+    <div style={{ position: 'relative' }} onPointerDown={handlePointerDown}>
       {(cannotUseDevice || deviceMissing) && (
         <PermissionNeededButton
           tooltip={deviceMissing ? t(`deviceNotFound.${kind}`) : undefined}
@@ -232,11 +304,9 @@ export const ToggleDevice = <T extends ToggleSource>({
         />
       )}
       <ToggleButton
-        isSelected={!enabled}
+        isSelected={!enabled && !isPushToTalkActive}
         isDisabled={isDisabled}
-        variant={
-          isDisabled || cannotUseDevice || !enabled ? errorVariant : variant
-        }
+        variant={toggleVariant}
         shySelected
         onPress={onPress}
         aria-label={toggleLabel}
@@ -244,7 +314,7 @@ export const ToggleDevice = <T extends ToggleSource>({
         {...computedToggleButtonProps}
         {...overrideToggleButtonProps}
       >
-        <Icon />
+        {isPushToTalkActive ? <ActiveSpeakerWrapper /> : <Icon />}
       </ToggleButton>
       <MediaDeviceErrorAlert
         error={alertError}
@@ -258,5 +328,5 @@ export const ToggleDevice = <T extends ToggleSource>({
 const ActiveSpeakerWrapper = () => {
   const room = useRoomContext()
   const isSpeaking = useIsSpeaking(room.localParticipant)
-  return <ActiveSpeaker isSpeaking={isSpeaking} pushToTalk />
+  return <ActiveSpeaker isSpeaking={isSpeaking} />
 }

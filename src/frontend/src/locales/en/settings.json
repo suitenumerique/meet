@@ -36,6 +36,35 @@
         "disable": "Disable noise reduction"
       }
     },
+    "pushToTalk": {
+      "heading": "Push-to-talk",
+      "label": "Enable push-to-talk",
+      "description": "Keep your microphone muted and hold a key (or the microphone button) while speaking.",
+      "ariaLabel": {
+        "enable": "Enable push-to-talk",
+        "disable": "Disable push-to-talk"
+      },
+      "shortcut": {
+        "label": "Push-to-talk key",
+        "change": "Change key",
+        "cancel": "Cancel",
+        "reset": "Reset",
+        "listening": "Press a key…",
+        "listeningHint": "Press the key you want to hold to talk, or press Escape to cancel.",
+        "invalidKey": "That key can't be used for push-to-talk. Try another key (for example Space, V, or Right Ctrl).",
+        "description": "Hold this key during a meeting to unmute your microphone."
+      },
+      "releaseDelay": {
+        "label": "Release delay",
+        "description": "Keeps the microphone open briefly after releasing the key so the end of your sentence isn't cut off.",
+        "options": {
+          "0": "None (0 ms)",
+          "200": "Short (200 ms)",
+          "400": "Medium (400 ms)",
+          "600": "Long (600 ms)"
+        }
+      }
+    },
     "speakers": {
       "heading": "Speakers",
       "label": "Select your audio output",
