@@ -410,6 +410,7 @@ These settings connect Meet to the [Menshen token exchange](external-api.md#mens
 | `MENSHEN_SERVER_URL`{#MENSHEN_SERVER_URL} | If enabled | -- | Menshen's URL |
 | `MENSHEN_CLIENT_ID`{#MENSHEN_CLIENT_ID} | If enabled | -- | Meet's client at Menshen, used to check tokens |
 | `MENSHEN_CLIENT_SECRET`{#MENSHEN_CLIENT_SECRET} | If enabled | -- | Secret of that client |
+| `MENSHEN_TIMEOUT`{#MENSHEN_TIMEOUT} | No | `3.0` | Timeout of Menshen calls, in seconds. An external API request waits for its token to be checked, and a user logging in for theirs to be exchanged: keep it short. |
 
 ### Add-ons
 
