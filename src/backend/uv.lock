@@ -1547,7 +1547,7 @@ requires-dist = [
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "livekit-api", specifier = "==1.2.2" },
     { name = "markdown", specifier = "==3.11.2" },
-    { name = "menshen-client", specifier = "==0.4.0" },
+    { name = "menshen-client", specifier = "==0.5.0" },
     { name = "mozilla-django-oidc", specifier = "==5.0.2" },
     { name = "nested-multipart-parser", specifier = "==1.6.0" },
     { name = "phonenumbers", specifier = "==9.0.41" },
@@ -1588,14 +1588,14 @@ dev = [
 
 [[package]]
 name = "menshen-client"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/a7/6e88828566724fe5a76faa2eb900c3d2b30f80a3c0a00ea4572e901b55ae/menshen_client-0.4.0.tar.gz", hash = "sha256:69cb9dcef062601367cbdfdf16899a511d8d35dfb5032843e2d54ce14c33ebf0", size = 9787, upload-time = "2026-11-19T15:29:05.487Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/63/62c4f931f9938b6371295d4d986508d60db53043660abda27f4bd609bef6/menshen_client-0.5.0.tar.gz", hash = "sha256:1128b939003b120b6debb1b3c869ddf543fa55d42705cfc30baff32bf6d6055c", size = 11766, upload-time = "2026-12-11T17:21:30.704Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/2a/34980c9ffe8252ee3eb3feecfd42a378c128667e2d2989e4d74002620914/menshen_client-0.4.0-py3-none-any.whl", hash = "sha256:c9d4f62180c8403ee4cdb65660102c54932eff35a19d6b745a1665632de7a342", size = 10416, upload-time = "2026-11-19T15:29:04.474Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/8f/696ab523245128e759c148a2d6972933eff0576ce18bc4553f177d8bbf4a/menshen_client-0.5.0-py3-none-any.whl", hash = "sha256:6890835a658010f6054213f96aa5895aaf7361e5985cf9c49d1cf846e740628d", size = 12696, upload-time = "2026-12-11T17:21:29.615Z" },
 ]
 
 [[package]]
