@@ -1489,6 +1489,11 @@ class Base(Configuration):
                 "level": AUDIT_LOG_LEVEL,
                 "propagate": False,
             },
+            # menshen_client logs its requests and responses, tokens included, at
+            # DEBUG: keep it at INFO whatever the root level.
+            "menshen_client": {
+                "level": "INFO",
+            },
         },
     }
 
