@@ -15,6 +15,7 @@ import {
 } from '@remixicon/react'
 import { ScreenShareToggle } from '../../components/controls/ScreenShareToggle'
 import { ChatToggle } from '../../components/controls/ChatToggle'
+import { ScratchpadToggle } from '@/features/scratchpad'
 import { ParticipantsToggle } from '../../components/controls/ParticipantsToggle'
 import { useSidePanel } from '../../hooks/useSidePanel'
 import { LinkButton } from '@/primitives'
@@ -199,6 +200,7 @@ export function MobileControlBar({
               />
             )}
             <ChatToggle description={true} onPress={closeMenu} />
+            <ScratchpadToggle description={true} onPress={closeMenu} />
             <ParticipantsToggle description={true} onPress={closeMenu} />
             <ToolsToggle description={true} onPress={closeMenu} />
             <Button

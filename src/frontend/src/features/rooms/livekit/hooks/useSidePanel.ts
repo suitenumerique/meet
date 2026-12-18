@@ -5,6 +5,7 @@ export enum PanelId {
   PARTICIPANTS = 'participants',
   EFFECTS = 'effects',
   CHAT = 'chat',
+  SCRATCHPAD = 'scratchpad',
   TOOLS = 'tools',
   ADMIN = 'admin',
   INFO = 'info',
@@ -23,6 +24,7 @@ export const useSidePanel = () => {
   const isParticipantsOpen = activePanelId == PanelId.PARTICIPANTS
   const isEffectsOpen = activePanelId == PanelId.EFFECTS
   const isChatOpen = activePanelId == PanelId.CHAT
+  const isScratchpadOpen = activePanelId == PanelId.SCRATCHPAD
   const isToolsOpen = activePanelId == PanelId.TOOLS
   const isAdminOpen = activePanelId == PanelId.ADMIN
   const isInfoOpen = activePanelId == PanelId.INFO
@@ -42,6 +44,7 @@ export const useSidePanel = () => {
   const toggleAdmin = () => togglePanel(PanelId.ADMIN)
   const toggleParticipants = () => togglePanel(PanelId.PARTICIPANTS)
   const toggleChat = () => togglePanel(PanelId.CHAT)
+  const toggleScratchpad = () => togglePanel(PanelId.SCRATCHPAD)
   const toggleEffects = () => togglePanel(PanelId.EFFECTS)
   const toggleTools = () => togglePanel(PanelId.TOOLS)
   const toggleInfo = () => togglePanel(PanelId.INFO)
@@ -61,6 +64,7 @@ export const useSidePanel = () => {
     activeSubPanelId,
     toggleParticipants,
     toggleChat,
+    toggleScratchpad,
     toggleEffects,
     toggleTools,
     toggleAdmin,
@@ -69,6 +73,7 @@ export const useSidePanel = () => {
     openScreenRecording,
     isSubPanelOpen,
     isChatOpen,
+    isScratchpadOpen,
     isParticipantsOpen,
     isEffectsOpen,
     isSidePanelOpen,
