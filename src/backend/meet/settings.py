@@ -395,6 +395,12 @@ class Base(Configuration):
             ),
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": values.FloatValue(
+                    1, environ_name="REDIS_SOCKET_CONNECT_TIMEOUT", environ_prefix=None
+                ),
+                "SOCKET_TIMEOUT": values.FloatValue(
+                    2, environ_name="REDIS_SOCKET_TIMEOUT", environ_prefix=None
+                ),
             },
         },
     }
@@ -1979,6 +1985,12 @@ class Production(Base):
             ),
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": values.FloatValue(
+                    1, environ_name="REDIS_SOCKET_CONNECT_TIMEOUT", environ_prefix=None
+                ),
+                "SOCKET_TIMEOUT": values.FloatValue(
+                    2, environ_name="REDIS_SOCKET_TIMEOUT", environ_prefix=None
+                ),
             },
         },
     }
