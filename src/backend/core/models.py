@@ -29,6 +29,13 @@ from lasuite.user.validators import sub_validator
 from timezone_field import TimeZoneField
 
 from . import fields, hashers, utils
+from .livekit.clusters import (
+    LiveKitClusterConfig,
+    get_default_livekit_cluster,
+    get_livekit_cluster,
+)
+from .livekit.exceptions import UnknownLiveKitClusterError
+from .livekit.specs import LIVEKIT_CLUSTER_NAME_MAX_LENGTH
 from .recording.enums import FileExtension
 
 logger = getLogger(__name__)
@@ -770,6 +777,17 @@ class Recording(BaseModel):
         verbose_name=_("External Process ID"),
         help_text=_("ID of the external process associated with the recording."),
     )
+    livekit_cluster = models.CharField(
+        max_length=LIVEKIT_CLUSTER_NAME_MAX_LENGTH,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name=_("LiveKit cluster"),
+        help_text=_(
+            "Name of the LiveKit cluster recording the room, the default "
+            "cluster when empty."
+        ),
+    )
 
     class Meta:
         db_table = "meet_recording"
@@ -837,6 +855,30 @@ class Recording(BaseModel):
             RecordingAccess(user_id=user_id, role=RoleChoices.OWNER, recording=self)
             for user_id in room_privileged_user_ids
         )
+
+    def get_livekit_cluster(self) -> LiveKitClusterConfig:
+        """Return the LiveKit cluster recording the room.
+
+        It is the cluster the room was placed on when the recording started,
+        wherever the room was placed since. A recording naming no cluster, as
+        one started before recordings kept theirs, is on the default cluster.
+        So is a recording on a cluster no longer registered, which is logged.
+        """
+        if not self.livekit_cluster:
+            return get_default_livekit_cluster()
+
+        try:
+            return get_livekit_cluster(self.livekit_cluster)
+        except UnknownLiveKitClusterError:
+            cluster = get_default_livekit_cluster()
+            logger.warning(
+                "Recording %s is on LiveKit cluster %s, which is not registered: "
+                "managing it on the default cluster %s",
+                self.id,
+                self.livekit_cluster,
+                cluster.name,
+            )
+            return cluster
 
     def is_savable(self) -> bool:
         """Determine if the recording can be saved based on its current status."""
@@ -1330,3 +1372,68 @@ class File(BaseModel):
 
         self.hard_deleted_at = timezone.now()
         self.save(update_fields=["hard_deleted_at"])
+
+
+class Placement(BaseModel):
+    """The record that a LiveKit room lives on a given LiveKit cluster."""
+
+    room_name = models.CharField(
+        max_length=255,
+        unique=True,
+        verbose_name=_("LiveKit room name"),
+    )
+    room = models.ForeignKey(
+        Room,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="placements",
+        verbose_name=_("Room"),
+    )
+    cluster = models.CharField(
+        max_length=LIVEKIT_CLUSTER_NAME_MAX_LENGTH,
+        db_index=True,
+        verbose_name=_("LiveKit cluster"),
+        help_text=_("Name of the LiveKit cluster the LiveKit room lives on."),
+    )
+    sid = models.CharField(
+        max_length=63,
+        blank=True,
+        default="",
+        verbose_name=_("LiveKit room SID"),
+        help_text=_("SID of the LiveKit room on its cluster, empty until known."),
+    )
+    epoch = models.PositiveIntegerField(
+        default=0,
+        verbose_name=_("Epoch"),
+        help_text=_("Incremented on every relocation."),
+    )
+    previous_cluster = models.CharField(
+        max_length=LIVEKIT_CLUSTER_NAME_MAX_LENGTH,
+        blank=True,
+        default="",
+        verbose_name=_("Previous LiveKit cluster"),
+        help_text=_("Name of the LiveKit cluster the room was last relocated from."),
+    )
+    relocated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name=_("Relocated at"),
+        help_text=_("Date and time at which the room was last relocated."),
+    )
+    absent_since = models.DateTimeField(
+        null=True,
+        blank=True,
+        verbose_name=_("Absent since"),
+        help_text=_(
+            "Date and time since which the LiveKit room is missing from its cluster."
+        ),
+    )
+
+    class Meta:
+        db_table = "meet_placement"
+        verbose_name = _("Placement")
+        verbose_name_plural = _("Placements")
+
+    def __str__(self):
+        return f"{self.room_name} on {self.cluster}"

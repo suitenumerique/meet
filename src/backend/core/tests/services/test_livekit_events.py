@@ -17,7 +17,13 @@ from livekit.api import EgressStatus
 
 from core.audit.testing import find_events
 from core.factories import RecordingFactory, RoomFactory
-from core.models import Room
+from core.livekit.clusters import (
+    LiveKitClusterTokenVerifier,
+    get_default_livekit_cluster,
+)
+from core.livekit.exceptions import PlacementChangedError
+from core.livekit.placements import PlacementService
+from core.models import Placement, Room
 from core.recording.enums import RecordingWorkerEvent
 from core.recording.services.recording_events import RecordingEventsService
 from core.services.livekit_events import (
@@ -33,6 +39,7 @@ from core.services.livekit_events import (
     to_recording_event,
 )
 from core.services.lobby import LobbyService
+from core.services.presence import PresenceCache
 from core.services.room_management import (
     RoomManagementException,
     RoomNotFoundException,
@@ -41,6 +48,12 @@ from core.services.sip_management import (
     SIPException,
     SIPManagement,
 )
+from core.tests.utils import (
+    cleaned_up,
+    live_room_client,
+    livekit_room,
+    livekit_webhook_token,
+)
 from core.utils import NotificationError
 
 pytestmark = pytest.mark.django_db
@@ -48,6 +61,8 @@ fake = Faker()
 
 # Metadata of a LiveKit room started with the token of an unencrypted room
 NOT_ENCRYPTED_METADATA = '{"encryption_mode": "none"}'
+SID = "RM_hycBMAjmt6Ub"
+OTHER_SID = "RM_dxSBWkfXbe4v"
 
 
 @pytest.fixture
@@ -67,23 +82,84 @@ def service(mock_livekit_config):
     return LiveKitEventsService()
 
 
-@mock.patch("livekit.api.TokenVerifier")
-@mock.patch("livekit.api.WebhookReceiver")
-def test_initialization(
-    mock_webhook_receiver, mock_token_verifier, mock_livekit_config
-):
-    """Should correctly initialize the service with required dependencies."""
+def test_initialization():
+    """Should correctly initialize the service with required dependencies.
 
-    api_key = mock_livekit_config["api_key"]
-    api_secret = mock_livekit_config["api_secret"]
+    Webhooks are verified with the keys of whichever LiveKit cluster signed them.
+    """
 
     service = LiveKitEventsService()
 
-    mock_token_verifier.assert_called_once_with(api_key, api_secret)
-    mock_webhook_receiver.assert_called_once_with(mock_token_verifier.return_value)
+    assert isinstance(service.token_verifier, LiveKitClusterTokenVerifier)
     assert isinstance(service.lobby_service, LobbyService)
     assert isinstance(service.sip_management, SIPManagement)
     assert isinstance(service.recording_events, RecordingEventsService)
+
+
+def test_cluster_defaults_to_the_default_cluster(service):
+    """Before any webhook is received, the service's cluster is the default one.
+
+    Handlers called directly therefore act on the default cluster.
+    """
+    assert service.cluster == get_default_livekit_cluster()
+    assert service.cluster.name == "default"
+
+
+def webhook_request(body, api_key, api_secret):
+    """Return a webhook request whose body is signed with this API key and secret."""
+    request = mock.MagicMock()
+    request.headers = {
+        "Authorization": livekit_webhook_token(body, api_key, api_secret)
+    }
+    request.body = body.encode()
+    return request
+
+
+def room_event_request(cluster, event, room_name, sid=SID):
+    """Return the webhook request a LiveKit cluster sends on an event of a room."""
+    body = json.dumps({"event": event, "room": {"name": room_name, "sid": sid}})
+    return webhook_request(body, cluster.api_key, cluster.api_secret)
+
+
+def room_started(room_name, sid=SID, metadata=NOT_ENCRYPTED_METADATA):
+    """Return the event a LiveKit cluster sends when a LiveKit room starts.
+
+    Its LiveKit room advertises that it is not encrypted, unless told otherwise.
+    """
+    started_room = livekit_room(sid, name=room_name)
+    started_room.metadata = metadata
+    return api.WebhookEvent(event="room_started", room=started_room)
+
+
+@mock.patch.object(LiveKitEventsService, "_handle_room_finished")
+def test_receive_identifies_the_cluster(
+    mock_handle_room_finished, two_livekit_clusters
+):
+    """The cluster whose API key signed a webhook becomes the service's cluster."""
+    _paris, lyon = two_livekit_clusters
+    body = json.dumps({"event": "room_finished", "room": {"name": str(uuid.uuid4())}})
+
+    service = LiveKitEventsService()
+    service.receive(webhook_request(body, lyon.api_key, lyon.api_secret))
+
+    mock_handle_room_finished.assert_called_once()
+    assert service.cluster == lyon
+
+
+@pytest.mark.usefixtures("two_livekit_clusters")
+@mock.patch.object(LiveKitEventsService, "_handle_room_finished")
+def test_receive_unknown_cluster(mock_handle_room_finished):
+    """A webhook signed with an API key no cluster uses is an invalid payload."""
+    body = json.dumps({"event": "room_finished", "room": {"name": str(uuid.uuid4())}})
+    request = webhook_request(
+        body, "key-lille", "secret-lille-padded-for-minimum-len!-livekit"
+    )
+
+    service = LiveKitEventsService()
+    with pytest.raises(InvalidPayloadError, match="Invalid webhook payload"):
+        service.receive(request)
+
+    mock_handle_room_finished.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -108,10 +184,14 @@ def test_handle_egress_ended_success(  # pylint: disable=too-many-arguments, too
     service._handle_egress_ended(mock_data)
 
     mock_notify.assert_called_once_with(
-        room_name=str(recording.room.id), notification_data={"type": notification_type}
+        room_name=str(recording.room.id),
+        notification_data={"type": notification_type},
+        cluster=get_default_livekit_cluster(),
     )
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status"],
+        cluster=get_default_livekit_cluster(),
     )
 
     recording.refresh_from_db()
@@ -141,7 +221,9 @@ def test_handle_egress_updated_success(
     service._handle_egress_updated(mock_data)
 
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), {"recording_status": status}
+        str(recording.room.id),
+        {"recording_status": status},
+        cluster=get_default_livekit_cluster(),
     )
 
 
@@ -169,7 +251,9 @@ def test_handle_egress_ended_metadata_update_fails(  # pylint: disable=too-many-
     service._handle_egress_ended(mock_data)
 
     mock_notify.assert_called_once_with(
-        room_name=str(recording.room.id), notification_data={"type": notification_type}
+        room_name=str(recording.room.id),
+        notification_data={"type": notification_type},
+        cluster=get_default_livekit_cluster(),
     )
     recording.refresh_from_db()
 
@@ -201,9 +285,12 @@ def test_handle_egress_ended_notification_fails(
     mock_notify.assert_called_once_with(
         room_name=str(recording.room.id),
         notification_data={"type": "screenRecordingLimitReached"},
+        cluster=get_default_livekit_cluster(),
     )
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status"],
+        cluster=get_default_livekit_cluster(),
     )
 
     recording.refresh_from_db()
@@ -258,7 +345,9 @@ def test_handle_egress_ended_recording_should_not_be_saved(
 
     mock_notify.assert_not_called()
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status"],
+        cluster=get_default_livekit_cluster(),
     )
 
     recording.refresh_from_db()
@@ -293,7 +382,9 @@ def test_handle_egress_ended_complete_does_not_notify_participants(
 
     mock_notify.assert_not_called()
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status"],
+        cluster=get_default_livekit_cluster(),
     )
     mock_notify_external_services.assert_called_once_with(recording)
 
@@ -356,6 +447,49 @@ def test_handle_egress_ended_does_not_call_metadata_collector_stop_when_conditio
     service._handle_egress_ended(mock_data)
 
     mock_collector.stop.assert_not_called()
+
+
+@mock.patch(
+    "core.recording.services.recording_events.notification_service."
+    "notify_external_services",
+    return_value=True,
+)
+@mock.patch("core.utils.create_livekit_client")
+def test_handle_egress_ended_on_the_recording_cluster(
+    mock_create_livekit_client,
+    mock_notify_external_services,
+    service,
+    two_livekit_clusters,
+):
+    """An ended egress is handled on the LiveKit cluster recording the room.
+
+    The room's metadata is cleaned up, the metadata collector's dispatch deleted
+    and participants notified there, even once the room was placed elsewhere.
+    """
+    paris, lyon = two_livekit_clusters
+    recording = RecordingFactory(
+        worker_id="worker-1",
+        status="active",
+        livekit_cluster="lyon",
+        options={"metadata_collector_dispatch_id": "dispatch-123"},
+    )
+    Placement.objects.create(room_name=str(recording.room.id), cluster="paris")
+    client = live_room_client()
+    mock_create_livekit_client.return_value = client
+    mock_data = mock.MagicMock()
+    mock_data.egress_info.egress_id = recording.worker_id
+    mock_data.egress_info.status = EgressStatus.EGRESS_LIMIT_REACHED
+
+    assert service.cluster == paris
+    service._handle_egress_ended(mock_data)
+
+    assert mock_create_livekit_client.call_args_list == [mock.call(cluster=lyon)] * 3
+    client.room.update_room_metadata.assert_awaited_once()
+    client.agent_dispatch.delete_dispatch.assert_awaited_once_with(
+        dispatch_id="dispatch-123", room_name=str(recording.room.id)
+    )
+    client.room.send_data.assert_awaited_once()
+    mock_notify_external_services.assert_called_once_with(recording)
 
 
 @pytest.mark.parametrize(
@@ -642,11 +776,15 @@ def test_handle_egress_ended_interrupted_saves_partial_recording(  # noqa: PLR09
         service._handle_egress_ended(data)
 
     mock_notify.assert_called_once_with(
-        room_name=str(recording.room.id), notification_data={"type": notification_type}
+        room_name=str(recording.room.id),
+        notification_data={"type": notification_type},
+        cluster=get_default_livekit_cluster(),
     )
     mock_notify_external_services.assert_called_once_with(recording)
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status"],
+        cluster=get_default_livekit_cluster(),
     )
     assert (
         f"Recording worker reported interrupted for recording {recording.id}"
@@ -718,6 +856,7 @@ def test_handle_egress_ended_failed_on_another_error_discards_recording(
     mock_notify.assert_called_once_with(
         room_name=str(recording.room.id),
         notification_data={"type": "transcriptionFailed"},
+        cluster=get_default_livekit_cluster(),
     )
 
     recording.refresh_from_db()
@@ -816,6 +955,7 @@ def test_handle_room_finished_raises_error_when_cache_clearing_fails(
     )
 
 
+@mock.patch.object(PresenceCache, "clear_room")
 @mock.patch.object(LobbyService, "clear_room_cache")
 @mock.patch.object(
     SIPManagement,
@@ -823,33 +963,101 @@ def test_handle_room_finished_raises_error_when_cache_clearing_fails(
     side_effect=SIPException("Test error"),
 )
 def test_handle_room_finished_raises_error_when_telephony_deletion_fails(
-    mock_delete_dispatch_rule, mock_clear_cache, service, settings
+    mock_delete_dispatch_rule, mock_clear_cache, mock_clear_presence, service, settings
 ):
-    """Should raise ActionFailedError when dispatch rule deletion fails when room finishes."""
+    """Should raise ActionFailedError when dispatch rule deletion fails when room
+    finishes, once its presence and lobby caches are cleared all the same."""
     settings.ROOM_TELEPHONY_ENABLED = True
+    room_id = uuid.UUID("00000000-0000-0000-0000-000000000000")
     mock_data = mock.MagicMock()
-    mock_data.room.name = "00000000-0000-0000-0000-000000000000"
+    mock_data.room.name = str(room_id)
 
     expected_error = (
         "Failed to delete sip dispatch rule for room "
         "00000000-0000-0000-0000-000000000000"
     )
 
-    with pytest.raises(ActionFailedError, match=expected_error):
+    with pytest.raises(ActionFailedError, match=expected_error) as raised:
         service._handle_room_finished(mock_data)
 
-    mock_clear_cache.assert_not_called()
+    assert isinstance(raised.value.__cause__, SIPException)
+    mock_delete_dispatch_rule.assert_called_once_with(room_id)
+    mock_clear_presence.assert_called_once_with(room_id)
+    mock_clear_cache.assert_called_once_with(room_id)
 
 
-def test_handle_room_finished_raises_error_for_invalid_room_name(service):
-    """Should raise ActionFailedError when room name format is invalid when room finishes."""
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_handle_room_finished_ignores_an_unregistered_room(
+    mock_delete_dispatch_rule, service, room_cleanup, settings, caplog
+):
+    """A LiveKit room not named after a room, such as an unregistered room, is
+    not cleaned up, and its event is acknowledged rather than retried."""
+    settings.ROOM_TELEPHONY_ENABLED = True
     mock_data = mock.MagicMock()
-    mock_data.room.name = "invalid"
+    mock_data.room.name = "my-unregistered-room"
+
+    with caplog.at_level(logging.INFO, logger="core.services.livekit_events"):
+        service._handle_room_finished(mock_data)
+
+    assert "room name 'my-unregistered-room' is not a valid UUID" in caplog.text
+    mock_delete_dispatch_rule.assert_not_called()
+    assert not cleaned_up(room_cleanup)
+
+
+@mock.patch.object(PresenceCache, "clear_room")
+@mock.patch.object(LobbyService, "clear_room_cache")
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_clean_up_room(
+    mock_delete_dispatch_rule, mock_clear_cache, mock_clear_presence, service, settings
+):
+    """A room is cleaned up without any webhook, by its id: its SIP dispatch
+    rule is deleted, then its presence and lobby caches are cleared."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room_id = uuid.uuid4()
+    calls = mock.Mock()
+    calls.attach_mock(mock_delete_dispatch_rule, "delete_dispatch_rule")
+    calls.attach_mock(mock_clear_presence, "clear_presence")
+    calls.attach_mock(mock_clear_cache, "clear_lobby")
+
+    service.clean_up_room(room_id)
+
+    assert calls.mock_calls == [
+        mock.call.delete_dispatch_rule(room_id),
+        mock.call.clear_presence(room_id),
+        mock.call.clear_lobby(room_id),
+    ]
+
+
+@mock.patch.object(PresenceCache, "clear_room")
+@mock.patch.object(
+    LobbyService, "clear_room_cache", side_effect=Exception("Redis is down")
+)
+@mock.patch.object(
+    SIPManagement,
+    "delete_dispatch_rule",
+    side_effect=SIPException("Test error"),
+)
+def test_clean_up_room_telephony_deletion_and_cache_clearing_fail(
+    mock_delete_dispatch_rule, mock_clear_cache, mock_clear_presence, service, settings
+):
+    """A room whose SIP dispatch rule cannot be deleted, and whose lobby cache
+    cannot be cleared either, fails on its lobby cache, once its presence is
+    cleared: the failure of its SIP dispatch rule comes first in the chain."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room_id = uuid.uuid4()
 
     with pytest.raises(
-        ActionFailedError, match="Failed to process room finished event"
-    ):
-        service._handle_room_finished(mock_data)
+        ActionFailedError, match=f"Failed to clear room cache for room {room_id}"
+    ) as raised:
+        service.clean_up_room(room_id)
+
+    assert str(raised.value.__cause__) == "Redis is down"
+    assert str(raised.value.__cause__.__context__) == (
+        f"Failed to delete sip dispatch rule for room {room_id}"
+    )
+    mock_delete_dispatch_rule.assert_called_once_with(room_id)
+    mock_clear_presence.assert_called_once_with(room_id)
+    mock_clear_cache.assert_called_once_with(room_id)
 
 
 @mock.patch.object(SIPManagement, "ensure_dispatch_rule")
@@ -859,11 +1067,9 @@ def test_handle_room_started_creates_dispatch_rule_successfully(
     """Should ensure the SIP dispatch rule exists when room starts successfully."""
     settings.ROOM_TELEPHONY_ENABLED = True
     room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_ensure_dispatch_rule.assert_called_once_with(room)
 
@@ -876,11 +1082,9 @@ def test_handle_room_started_creates_dispatch_rule_when_only_roomkit_enabled(
     settings.ROOM_TELEPHONY_ENABLED = False
     settings.ROOMKIT_ENABLED = True
     room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_ensure_dispatch_rule.assert_called_once_with(room)
 
@@ -892,12 +1096,10 @@ def test_handle_room_started_ignores_existing_dispatch_rule(
     """Should proceed silently when the dispatch rule already exists when room starts."""
     settings.ROOM_TELEPHONY_ENABLED = True
     room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
     # ensure_dispatch_rule reports the rule as pre-existing: nothing to raise
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_ensure_dispatch_rule.assert_called_once_with(room)
 
@@ -913,14 +1115,12 @@ def test_handle_room_started_raises_error_when_dispatch_rule_creation_fails(
     """Should raise ActionFailedError when ensuring the dispatch rule fails when room starts."""
     settings.ROOM_TELEPHONY_ENABLED = True
     room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
     expected_error = f"Failed to create sip dispatch rule for room {room.id}"
 
     with pytest.raises(ActionFailedError, match=expected_error):
-        service._handle_room_started(mock_data)
+        service._handle_room_started(data)
 
 
 @mock.patch.object(SIPManagement, "ensure_dispatch_rule")
@@ -931,11 +1131,9 @@ def test_handle_room_started_skips_dispatch_rule_when_telephony_disabled(
     settings.ROOM_TELEPHONY_ENABLED = False
     settings.ROOMKIT_ENABLED = False
     room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_ensure_dispatch_rule.assert_not_called()
 
@@ -951,11 +1149,9 @@ def test_handle_room_started_skips_dispatch_rule_when_room_is_encrypted(
     settings.ROOM_TELEPHONY_ENABLED = telephony_enabled
     settings.ROOMKIT_ENABLED = roomkit_enabled
     room = RoomFactory(encryption_mode="basic")
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = '{"encryption_mode": "basic"}'
+    data = room_started(str(room.id), metadata='{"encryption_mode": "basic"}')
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_ensure_dispatch_rule.assert_not_called()
     room.refresh_from_db()
@@ -968,13 +1164,11 @@ def test_handle_room_started_records_access(service, settings):
     settings.ROOMKIT_ENABLED = False
     room = RoomFactory()
     other_room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
     now = timezone.now()
     with mock.patch("django.utils.timezone.now", return_value=now):
-        service._handle_room_started(mock_data)
+        service._handle_room_started(data)
 
     room.refresh_from_db()
     assert room.last_started_at == now
@@ -989,12 +1183,10 @@ def test_handle_room_started_overwrites_previous_access(service, settings):
     settings.ROOMKIT_ENABLED = False
     now = timezone.now()
     room = RoomFactory(last_started_at=now - timedelta(days=30))
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
     with mock.patch("django.utils.timezone.now", return_value=now):
-        service._handle_room_started(mock_data)
+        service._handle_room_started(data)
 
     room.refresh_from_db()
     assert room.last_started_at == now
@@ -1008,11 +1200,9 @@ def test_handle_room_started_only_updates_access(service, settings):
     Room.objects.filter(pk=room.pk).update(slug="𓆑")
     room.refresh_from_db()
     updated_at = room.updated_at
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     room.refresh_from_db()
     assert room.last_started_at is not None
@@ -1031,12 +1221,10 @@ def test_handle_room_started_records_access_when_dispatch_rule_creation_fails(
     """Should still record the access when ensuring the dispatch rule fails."""
     settings.ROOM_TELEPHONY_ENABLED = True
     room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = NOT_ENCRYPTED_METADATA
+    data = room_started(str(room.id))
 
     with pytest.raises(ActionFailedError):
-        service._handle_room_started(mock_data)
+        service._handle_room_started(data)
 
     room.refresh_from_db()
     assert room.last_started_at is not None
@@ -1051,11 +1239,11 @@ def test_handle_room_started_keeps_up_to_date_metadata(
     settings.ROOM_TELEPHONY_ENABLED = False
     settings.ROOMKIT_ENABLED = False
     room = RoomFactory(encryption_mode=encryption_mode)
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = json.dumps({"encryption_mode": encryption_mode})
+    data = room_started(
+        str(room.id), metadata=json.dumps({"encryption_mode": encryption_mode})
+    )
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_update_metadata.assert_not_called()
 
@@ -1086,11 +1274,9 @@ def test_handle_room_started_syncs_stale_metadata(
         encryption_mode=encryption_mode,
         configuration={"can_publish_sources": ["camera"]},
     )
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = metadata
+    data = room_started(str(room.id), metadata=metadata)
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_update_metadata.assert_called_once_with(
         room_name=str(room.id),
@@ -1113,34 +1299,49 @@ def test_handle_room_started_survives_metadata_sync_failure(
     """Should still handle the room start when syncing its metadata fails."""
     settings.ROOM_TELEPHONY_ENABLED = True
     room = RoomFactory()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
-    mock_data.room.metadata = ""
+    data = room_started(str(room.id), metadata="")
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
     mock_update_metadata.assert_called_once()
     mock_ensure_dispatch_rule.assert_called_once_with(room)
 
 
-def test_handle_room_started_raises_error_for_invalid_room_name(service):
-    """Should raise ActionFailedError when room name format is invalid  when room starts."""
-    mock_data = mock.MagicMock()
-    mock_data.room.name = "invalid"
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch("core.services.room_management.RoomManagement.delete_room")
+def test_handle_room_started_ignores_an_unregistered_room(
+    mock_delete_room, mock_ensure_dispatch_rule, service, settings, caplog
+):
+    """A LiveKit room not named after a room, such as an unregistered room, is
+    left alone, and its event is acknowledged rather than retried."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    data = room_started("my-unregistered-room")
 
-    with pytest.raises(ActionFailedError, match="Failed to process room started event"):
-        service._handle_room_started(mock_data)
+    with caplog.at_level(logging.INFO, logger="core.services.livekit_events"):
+        service._handle_room_started(data)
+
+    assert "room name 'my-unregistered-room' is not a valid UUID" in caplog.text
+    mock_delete_room.assert_not_called()
+    mock_ensure_dispatch_rule.assert_not_called()
 
 
-def test_handle_room_started_raises_error_for_nonexistent_room(service):
-    """Should raise ActionFailedError when a room starts that doesn't exist in the database."""
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(uuid.uuid4())
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch("core.services.room_management.RoomManagement.delete_room")
+def test_handle_room_started_ignores_an_unknown_room(
+    mock_delete_room, mock_ensure_dispatch_rule, service, settings, caplog
+):
+    """A LiveKit room named after a room that does not exist is left alone, and
+    its event is acknowledged rather than retried."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room_id = uuid.uuid4()
+    data = room_started(str(room_id))
 
-    expected_error = f"Room with ID {mock_data.room.name} does not exist"
+    with caplog.at_level(logging.INFO, logger="core.services.livekit_events"):
+        service._handle_room_started(data)
 
-    with pytest.raises(ActionFailedError, match=expected_error):
-        service._handle_room_started(mock_data)
+    assert f"room {room_id} does not exist" in caplog.text
+    mock_delete_room.assert_not_called()
+    mock_ensure_dispatch_rule.assert_not_called()
 
 
 @mock.patch.object(SIPManagement, "ensure_dispatch_rule")
@@ -1152,12 +1353,13 @@ def test_handle_room_started_closes_deleted_room(
     settings.ROOM_TELEPHONY_ENABLED = True
     room = RoomFactory()
     room.soft_delete()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
+    data = room_started(str(room.id))
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
-    mock_delete_room.assert_called_once_with(str(room.id))
+    mock_delete_room.assert_called_once_with(
+        str(room.id), cluster=get_default_livekit_cluster()
+    )
     mock_ensure_dispatch_rule.assert_not_called()
 
 
@@ -1171,12 +1373,13 @@ def test_handle_room_started_ignores_already_closed_deleted_room(
     """Should proceed silently when the deleted room is already closed in LiveKit."""
     room = RoomFactory()
     room.soft_delete()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
+    data = room_started(str(room.id))
 
-    service._handle_room_started(mock_data)
+    service._handle_room_started(data)
 
-    mock_delete_room.assert_called_once_with(str(room.id))
+    mock_delete_room.assert_called_once_with(
+        str(room.id), cluster=get_default_livekit_cluster()
+    )
 
 
 @mock.patch(
@@ -1189,13 +1392,182 @@ def test_handle_room_started_raises_error_when_closing_deleted_room_fails(
     """Should raise ActionFailedError when the deleted room cannot be closed."""
     room = RoomFactory()
     room.soft_delete()
-    mock_data = mock.MagicMock()
-    mock_data.room.name = str(room.id)
+    data = room_started(str(room.id))
 
     expected_error = f"Failed to close deleted room {room.id}"
 
     with pytest.raises(ActionFailedError, match=expected_error):
-        service._handle_room_started(mock_data)
+        service._handle_room_started(data)
+
+
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+def test_record_room_start(mock_ensure_dispatch_rule, service, settings):
+    """The start of a room is recorded without any webhook: when it last
+    started, and its SIP dispatch rule, ensured."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room = RoomFactory()
+    other_room = RoomFactory()
+
+    now = timezone.now()
+    with mock.patch("django.utils.timezone.now", return_value=now):
+        service.record_room_start(room)
+
+    room.refresh_from_db()
+    assert room.last_started_at == now
+    other_room.refresh_from_db()
+    assert other_room.last_started_at is None
+    mock_ensure_dispatch_rule.assert_called_once_with(room)
+
+
+@mock.patch.object(
+    SIPManagement,
+    "ensure_dispatch_rule",
+    side_effect=SIPException("Test error"),
+)
+def test_record_room_start_dispatch_rule_failure(
+    mock_ensure_dispatch_rule, service, settings
+):
+    """Failing to ensure the SIP dispatch rule of a room raises, once its start
+    is recorded."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room = RoomFactory()
+
+    with pytest.raises(
+        ActionFailedError,
+        match=f"Failed to create sip dispatch rule for room {room.id}",
+    ):
+        service.record_room_start(room)
+
+    room.refresh_from_db()
+    assert room.last_started_at is not None
+
+
+@mock.patch("core.services.room_management.RoomManagement.delete_room")
+def test_close_deleted_room_on_a_cluster(
+    mock_delete_room, two_livekit_clusters, service, caplog
+):
+    """The LiveKit room of a deleted room is closed on the cluster given,
+    whichever cluster sent the last webhook, if any."""
+    _paris, lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+
+    with caplog.at_level(logging.WARNING, logger="core.services.livekit_events"):
+        assert service.close_deleted_room(room_id, cluster=lyon) is True
+
+    mock_delete_room.assert_called_once_with(str(room_id), cluster=lyon)
+    assert f"LiveKit room {room_id} started for a deleted room" in caplog.text
+
+
+@mock.patch(
+    "core.services.room_management.RoomManagement.delete_room",
+    side_effect=RoomNotFoundException("Room does not exist"),
+)
+def test_close_deleted_room_not_live(mock_delete_room, two_livekit_clusters, service):
+    """The LiveKit room of a deleted room that is not live on the cluster given
+    is left alone, which is told."""
+    _paris, lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+
+    assert service.close_deleted_room(room_id, cluster=lyon) is False
+
+    mock_delete_room.assert_called_once_with(str(room_id), cluster=lyon)
+
+
+@mock.patch(
+    "core.services.room_management.RoomManagement.delete_room",
+    side_effect=RoomManagementException("Could not delete room"),
+)
+def test_close_deleted_room_failure(mock_delete_room, two_livekit_clusters, service):
+    """A cluster failing to close the LiveKit room of a deleted room raises."""
+    _paris, lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+
+    with pytest.raises(
+        ActionFailedError, match=f"Failed to close deleted room {room_id}"
+    ):
+        service.close_deleted_room(room_id, cluster=lyon)
+
+    mock_delete_room.assert_called_once_with(str(room_id), cluster=lyon)
+
+
+def test_handle_room_started_records_the_sid(service, settings):
+    """A LiveKit room started on the cluster its room is placed on, the SID of
+    its LiveKit room not known yet, has its SID recorded, and the start of its
+    room is recorded."""
+    settings.ROOM_TELEPHONY_ENABLED = False
+    settings.ROOMKIT_ENABLED = False
+    room = RoomFactory()
+    placement = Placement.objects.create(
+        room_name=str(room.id), room=room, cluster="default"
+    )
+
+    service._handle_room_started(room_started(str(room.id)))
+
+    recorded = Placement.objects.get()
+    assert recorded.pk == placement.pk
+    assert recorded.sid == SID
+    room.refresh_from_db()
+    assert room.last_started_at is not None
+
+
+def test_handle_room_started_leaves_an_unplaced_livekit_room(service, settings):
+    """A LiveKit room started without placement is left alone, and the start of
+    its room is recorded."""
+    settings.ROOM_TELEPHONY_ENABLED = False
+    settings.ROOMKIT_ENABLED = False
+    room = RoomFactory()
+
+    service._handle_room_started(room_started(str(room.id)))
+
+    assert not Placement.objects.exists()
+    room.refresh_from_db()
+    assert room.last_started_at is not None
+
+
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+def test_handle_room_started_keeps_the_sid_recorded(
+    mock_ensure_dispatch_rule, service, settings
+):
+    """A LiveKit room started on the cluster its room is placed on, with another
+    SID than the one recorded, leaves the placement as it is: the start of its
+    room is recorded all the same, and its SIP dispatch rule ensured."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    room = RoomFactory()
+    Placement.objects.create(
+        room_name=str(room.id), room=room, cluster="default", sid=OTHER_SID
+    )
+
+    service._handle_room_started(room_started(str(room.id)))
+
+    assert Placement.objects.get().sid == OTHER_SID
+    room.refresh_from_db()
+    assert room.last_started_at is not None
+    mock_ensure_dispatch_rule.assert_called_once_with(room)
+
+
+@mock.patch.object(
+    PlacementService,
+    "record_started",
+    side_effect=PlacementChangedError("The placement kept changing."),
+)
+def test_handle_room_started_raises_error_when_the_placement_keeps_changing(
+    mock_record_started, service
+):
+    """Should raise ActionFailedError when the placement of the LiveKit room
+    started keeps changing while it is recorded, for LiveKit to send the event
+    again."""
+    room = RoomFactory()
+
+    with pytest.raises(
+        ActionFailedError,
+        match=f"Failed to record LiveKit room {room.id} started on LiveKit cluster "
+        "default",
+    ):
+        service._handle_room_started(room_started(str(room.id)))
+
+    mock_record_started.assert_called_once()
+    room.refresh_from_db()
+    assert room.last_started_at is None
 
 
 @mock.patch.object(
@@ -1340,6 +1712,47 @@ def test_receive_filter_processes_matching_events(
     mock_handle_room_started.assert_called_once()
 
 
+def test_get_handled_rooms(mock_livekit_config, settings, django_assert_num_queries):
+    """
+    LiveKit rooms are filtered as their webhooks are: connection test rooms,
+    those the filter regex leaves out and those not named after a UUID are
+    left out. The others are mapped to the room they are named after, soft
+    deleted rooms included, or to None when no room has that id, all read in
+    one query.
+    """
+    settings.LIVEKIT_WEBHOOK_EVENTS_FILTER_REGEX = r"^[0-9a-z-]+$"
+    room, deleted_room, test_room, filtered_room = RoomFactory.create_batch(4)
+    deleted_room.soft_delete()
+    settings.CONNECTION_TEST_ROOM_PREFIX = str(test_room.id)
+    unknown_room_name = str(uuid.uuid4())
+    service = LiveKitEventsService()
+
+    with django_assert_num_queries(1):
+        handled = service.get_handled_rooms(
+            [
+                str(room.id),
+                str(deleted_room.id),
+                unknown_room_name,
+                "my-unregistered-room",
+                str(test_room.id),
+                str(filtered_room.id).upper(),
+            ]
+        )
+
+    assert handled == {
+        str(room.id): room,
+        str(deleted_room.id): deleted_room,
+        unknown_room_name: None,
+    }
+    assert handled[str(deleted_room.id)].is_deleted
+
+
+def test_get_handled_rooms_none(service, django_assert_num_queries):
+    """Without any LiveKit room named after a UUID, no room is read."""
+    with django_assert_num_queries(0):
+        assert service.get_handled_rooms(["my-unregistered-room"]) == {}
+
+
 @mock.patch.object(api.WebhookReceiver, "receive")
 @mock.patch.object(LiveKitEventsService, "_handle_room_finished")
 @mock.patch.object(LiveKitEventsService, "_handle_room_started")
@@ -1368,6 +1781,223 @@ def test_receive_ignores_connection_test_room(
 
     mock_handle_room_started.assert_not_called()
     mock_handle_room_finished.assert_not_called()
+
+
+@mock.patch("core.services.room_management.RoomManagement.delete_room")
+def test_receive_room_started_closes_a_deleted_room_on_its_cluster(
+    mock_delete_room, two_livekit_clusters
+):
+    """A LiveKit room started for a deleted room is closed on the cluster that
+    sent the webhook, and not placed."""
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory()
+    room.soft_delete()
+
+    LiveKitEventsService().receive(
+        room_event_request(lyon, "room_started", str(room.id))
+    )
+
+    mock_delete_room.assert_called_once_with(str(room.id), cluster=lyon)
+    assert not Placement.objects.exists()
+
+
+@mock.patch.object(SIPManagement, "ensure_dispatch_rule")
+@mock.patch("core.services.room_management.RoomManagement.delete_room")
+def test_receive_room_started_on_another_cluster_closes_it(
+    mock_delete_room, mock_ensure_dispatch_rule, two_livekit_clusters, settings
+):
+    """A LiveKit room started on a cluster other than the one its room is
+    placed on is closed there: neither is the start of its room recorded, nor
+    is its SIP dispatch rule ensured. The placement is left as it is."""
+    settings.ROOM_TELEPHONY_ENABLED = True
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory()
+    Placement.objects.create(
+        room_name=str(room.id), room=room, cluster="paris", sid=OTHER_SID
+    )
+
+    LiveKitEventsService().receive(
+        room_event_request(lyon, "room_started", str(room.id))
+    )
+
+    mock_delete_room.assert_called_once_with(str(room.id), cluster=lyon)
+    placement = Placement.objects.get()
+    assert placement.cluster == "paris"
+    assert placement.sid == OTHER_SID
+    room.refresh_from_db()
+    assert room.last_started_at is None
+    mock_ensure_dispatch_rule.assert_not_called()
+
+
+@mock.patch(
+    "core.services.room_management.RoomManagement.delete_room",
+    side_effect=RoomManagementException("Could not delete room"),
+)
+def test_receive_room_started_on_another_cluster_close_failure(
+    mock_delete_room, two_livekit_clusters
+):
+    """Should raise ActionFailedError when a LiveKit room started on a cluster
+    other than the one its room is placed on cannot be closed there, for
+    LiveKit to send the event again."""
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory()
+    Placement.objects.create(
+        room_name=str(room.id), room=room, cluster="paris", sid=OTHER_SID
+    )
+
+    with pytest.raises(
+        ActionFailedError,
+        match=f"Failed to record LiveKit room {room.id} started on LiveKit cluster "
+        "lyon",
+    ):
+        LiveKitEventsService().receive(
+            room_event_request(lyon, "room_started", str(room.id))
+        )
+
+    mock_delete_room.assert_called_once_with(str(room.id), cluster=lyon)
+    room.refresh_from_db()
+    assert room.last_started_at is None
+
+
+def test_receive_room_started_then_finished_without_placement(
+    two_livekit_clusters, room_cleanup
+):
+    """A LiveKit room started without placement is left alone, the start of its
+    room recorded, and its room cleaned up when it finishes."""
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory()
+
+    LiveKitEventsService().receive(
+        room_event_request(lyon, "room_started", str(room.id))
+    )
+
+    assert not Placement.objects.exists()
+    room.refresh_from_db()
+    assert room.last_started_at is not None
+    assert not cleaned_up(room_cleanup)
+
+    LiveKitEventsService().receive(
+        room_event_request(lyon, "room_finished", str(room.id))
+    )
+
+    assert cleaned_up(room_cleanup) == [room.id]
+
+
+def test_receive_room_finished_deletes_the_placement(
+    two_livekit_clusters, room_cleanup
+):
+    """A LiveKit room that finished on the cluster and with the SID of its
+    placement deletes it, and its room is cleaned up."""
+    _paris, lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+    Placement.objects.create(room_name=str(room_id), cluster="lyon", sid=SID)
+    Placement.objects.create(room_name="other-room", cluster="lyon", sid=SID)
+
+    LiveKitEventsService().receive(
+        room_event_request(lyon, "room_finished", str(room_id))
+    )
+
+    assert list(Placement.objects.values_list("room_name", flat=True)) == ["other-room"]
+    assert cleaned_up(room_cleanup) == [room_id]
+
+
+@pytest.mark.parametrize(
+    ("cluster", "sid"),
+    (("paris", SID), ("lyon", OTHER_SID), ("lyon", "")),
+)
+def test_receive_room_finished_elsewhere_than_placed(
+    cluster, sid, two_livekit_clusters, room_cleanup, caplog
+):
+    """A LiveKit room that finished on another cluster or with another SID than
+    its placement's leaves the placement and the room as they are.
+
+    The placement points at the LiveKit room the room now uses, where
+    participants admitted from the lobby must not be queued again.
+    """
+    _paris, lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+    placement = Placement.objects.create(
+        room_name=str(room_id), cluster=cluster, sid=sid
+    )
+
+    with caplog.at_level(logging.INFO, logger="core.services.livekit_events"):
+        LiveKitEventsService().receive(
+            room_event_request(lyon, "room_finished", str(room_id))
+        )
+
+    kept_placement = Placement.objects.get()
+    assert kept_placement.pk == placement.pk
+    assert kept_placement.cluster == cluster
+    assert kept_placement.sid == sid
+    assert not cleaned_up(room_cleanup)
+    assert (
+        f"LiveKit room {room_id} finished on LiveKit cluster lyon with SID {SID}, "
+        f"but is placed on LiveKit cluster {cluster} with SID {sid!r}: ignoring "
+        "the event"
+    ) in caplog.text
+
+
+@mock.patch("core.services.room_management.RoomManagement.delete_room")
+def test_receive_room_finished_after_a_relocation(
+    mock_delete_room, two_livekit_clusters, room_cleanup, caplog
+):
+    """The LiveKit room a room was relocated from, finishing on the cluster it
+    left with the SID it had there, leaves the placement on the new cluster and
+    the room as they are: participants admitted from the lobby, reconnecting on
+    the new cluster, must not be queued again."""
+    paris, _lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+    Placement.objects.create(room_name=str(room_id), cluster="paris", sid=SID)
+    PlacementService.relocate(str(room_id), "lyon", actor=None)
+    mock_delete_room.assert_called_once_with(str(room_id), cluster=paris)
+    relocated = Placement.objects.get()
+
+    with caplog.at_level(logging.INFO, logger="core.services.livekit_events"):
+        LiveKitEventsService().receive(
+            room_event_request(paris, "room_finished", str(room_id))
+        )
+
+    kept_placement = Placement.objects.get()
+    assert kept_placement.pk == relocated.pk
+    assert kept_placement.cluster == "lyon"
+    assert kept_placement.sid == ""
+    assert kept_placement.epoch == 1
+    assert kept_placement.updated_at == relocated.updated_at
+    assert not cleaned_up(room_cleanup)
+    assert (
+        f"LiveKit room {room_id} finished on LiveKit cluster paris with SID {SID}, "
+        "but is placed on LiveKit cluster lyon with SID '': ignoring the event"
+    ) in caplog.text
+
+
+def test_receive_room_finished_without_placement(two_livekit_clusters, room_cleanup):
+    """A LiveKit room that finished without placement has its room cleaned up,
+    as before placements existed."""
+    _paris, lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+    Placement.objects.create(room_name="other-room", cluster="lyon", sid=SID)
+
+    LiveKitEventsService().receive(
+        room_event_request(lyon, "room_finished", str(room_id))
+    )
+
+    assert Placement.objects.filter(room_name="other-room").exists()
+    assert cleaned_up(room_cleanup) == [room_id]
+
+
+def test_receive_room_finished_without_sid(two_livekit_clusters, room_cleanup):
+    """A room event without SID leaves placements as they are, and the room is
+    cleaned up as before placements existed."""
+    _paris, lyon = two_livekit_clusters
+    room_id = uuid.uuid4()
+    Placement.objects.create(room_name=str(room_id), cluster="lyon", sid=SID)
+
+    LiveKitEventsService().receive(
+        room_event_request(lyon, "room_finished", str(room_id), sid="")
+    )
+
+    assert Placement.objects.filter(room_name=str(room_id)).exists()
+    assert cleaned_up(room_cleanup) == [room_id]
 
 
 @mock.patch("core.services.presence.cache.delete")

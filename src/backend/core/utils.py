@@ -37,6 +37,9 @@ from livekit.api import (  # pylint: disable=E0611
     VideoGrants,
 )
 
+from core.livekit.breaker import guard_room_service
+from core.livekit.clusters import LiveKitClusterConfig, get_default_livekit_cluster
+
 logger = logging.getLogger(__name__)
 
 
@@ -85,6 +88,8 @@ def generate_token(  # noqa: PLR0917
     participant_id: Optional[str] = None,
     ttl: Optional[timedelta] = None,
     encryption_mode: Optional[str] = None,
+    *,
+    cluster: Optional[LiveKitClusterConfig] = None,
 ) -> str:
     """Generate a LiveKit access token for a user in a specific room.
 
@@ -103,10 +108,16 @@ def generate_token(  # noqa: PLR0917
         ttl (Optional[timedelta]): Token validity duration. Defaults to LiveKit SDK default.
         encryption_mode (Optional[str]): Encryption mode of the room, advertised in
                          the room's metadata when this token creates the LiveKit room.
+        cluster (Optional[LiveKitClusterConfig]): The LiveKit cluster the token is for,
+                         signed with its API key and secret. Defaults to the default
+                         cluster.
 
     Returns:
         str: The LiveKit JWT access token.
     """
+
+    if cluster is None:
+        cluster = get_default_livekit_cluster()
 
     is_admin_or_owner = role in ("owner", "administrator")
     sources = get_publish_sources(role, sources)
@@ -137,10 +148,7 @@ def generate_token(  # noqa: PLR0917
     display_name = (username or default_username) if can_edit else default_username
 
     token = (
-        AccessToken(
-            api_key=settings.LIVEKIT_CONFIGURATION["api_key"],
-            api_secret=settings.LIVEKIT_CONFIGURATION["api_secret"],
-        )
+        AccessToken(api_key=cluster.api_key, api_secret=cluster.api_secret)
         .with_grants(video_grants)
         .with_identity(identity)
         .with_name(display_name)
@@ -172,6 +180,9 @@ def generate_livekit_config(  # noqa: PLR0917
     configuration: Optional[dict] = None,
     participant_id: Optional[str] = None,
     encryption_mode: Optional[str] = None,
+    *,
+    cluster: LiveKitClusterConfig,
+    room_sid: str,
 ) -> dict:
     """Generate LiveKit configuration for room access.
 
@@ -185,9 +196,15 @@ def generate_livekit_config(  # noqa: PLR0917
         participant_id (Optional[str]): Stable identifier for anonymous users;
                          used as identity when user.is_anonymous.
         encryption_mode (Optional[str]): Encryption mode of the room.
+        cluster (LiveKitClusterConfig): The LiveKit cluster to connect to,
+                         the one the room's LiveKit room is placed on.
+        room_sid (str): The SID of the LiveKit room live on that cluster, as
+                         its placement records it.
 
     Returns:
-        dict: LiveKit configuration with URL, room and access token
+        dict: LiveKit configuration with the URL browsers connect to on the
+        cluster, the room, the SID of its LiveKit room and an access token
+        signed for that cluster
     """
 
     sources = None
@@ -195,8 +212,9 @@ def generate_livekit_config(  # noqa: PLR0917
         sources = configuration.get("can_publish_sources", None)
 
     return {
-        "url": settings.LIVEKIT_CONFIGURATION["url"],
+        "url": cluster.url,
         "room": room_id,
+        "room_sid": room_sid,
         "token": generate_token(
             room=room_id,
             user=user,
@@ -206,6 +224,7 @@ def generate_livekit_config(  # noqa: PLR0917
             role=role,
             participant_id=participant_id,
             encryption_mode=encryption_mode,
+            cluster=cluster,
         ),
     }
 
@@ -240,16 +259,21 @@ def generate_s3_authorization_headers(key):
     return request
 
 
-async def bound_livekit_request(request, handler):
-    """Give up on a LiveKit request, its answer included, after the set timeout.
+def bound_livekit_requests(timeout: float):
+    """Return a client middleware giving up on a LiveKit request, its answer
+    included, after `timeout` seconds.
 
     The SDK passes timeout=None to aiohttp on every call, which means no limit,
     so a timeout set on the session never applies.
     """
-    async with asyncio.timeout(settings.LIVEKIT_API_TIMEOUT_SECONDS):
-        response = await handler(request)
-        await response.read()
-    return response
+
+    async def bound_livekit_request(request, handler):
+        async with asyncio.timeout(timeout):
+            response = await handler(request)
+            await response.read()
+        return response
+
+    return bound_livekit_request
 
 
 class LiveKitClient(LiveKitAPI):
@@ -260,15 +284,61 @@ class LiveKitClient(LiveKitAPI):
         await self._session.close()
 
 
-def create_livekit_client(custom_configuration=None):
-    """Create and return a configured LiveKit API client."""
-    connector = None if settings.LIVEKIT_VERIFY_SSL else aiohttp.TCPConnector(ssl=False)
-    session = aiohttp.ClientSession(
-        connector=connector, middlewares=(bound_livekit_request,)
-    )
+def livekit_api_configuration(cluster: Optional[LiveKitClusterConfig] = None) -> dict:
+    """Return the URL, API key and secret Django calls a LiveKit cluster with.
 
-    # Use default configuration if none provided
-    configuration = custom_configuration or settings.LIVEKIT_CONFIGURATION
+    The URL is the cluster's api_url, not the one browsers connect to. The
+    default cluster is used when none is given.
+    """
+    if cluster is None:
+        cluster = get_default_livekit_cluster()
+    return {
+        "url": cluster.api_url,
+        "api_key": cluster.api_key,
+        "api_secret": cluster.api_secret,
+    }
+
+
+def create_livekit_client(
+    custom_configuration: Optional[dict] = None,
+    *,
+    cluster: Optional[LiveKitClusterConfig] = None,
+    timeout: Optional[float] = None,
+    reconciling: bool = False,
+) -> LiveKitClient:
+    """Create a LiveKit API client calling a LiveKit cluster.
+
+    While LIVEKIT_BREAKER_ENABLED is on, the calls of a client built for a
+    cluster to its room service go through the cluster's circuit breaker, which
+    counts their timeouts too. A client built from a custom configuration has
+    no breaker.
+
+    Args:
+        custom_configuration (Optional[dict]): The URL, API key and secret to call
+                         LiveKit with, in place of the cluster's.
+        cluster (Optional[LiveKitClusterConfig]): The LiveKit cluster to call.
+                         Defaults to the default cluster.
+        timeout (Optional[float]): Seconds after which each request of this client
+                         gives up. Defaults to LIVEKIT_API_TIMEOUT_SECONDS.
+        reconciling (bool): Whether the client lists the LiveKit rooms of the
+                         cluster for the reconciliation, which the breaker counts.
+    """
+    if timeout is None:
+        timeout = settings.LIVEKIT_API_TIMEOUT_SECONDS
+    middlewares = (bound_livekit_requests(timeout),)
+    if custom_configuration:
+        configuration = custom_configuration
+    else:
+        cluster = cluster or get_default_livekit_cluster()
+        configuration = livekit_api_configuration(cluster)
+        if settings.LIVEKIT_BREAKER_ENABLED:
+            middlewares = (
+                guard_room_service(cluster.name, timeout, reconciling=reconciling),
+                *middlewares,
+            )
+
+    connector = None if settings.LIVEKIT_VERIFY_SSL else aiohttp.TCPConnector(ssl=False)
+    session = aiohttp.ClientSession(connector=connector, middlewares=middlewares)
 
     return LiveKitClient(session=session, **configuration)
 
@@ -277,11 +347,31 @@ class NotificationError(Exception):
     """Notification delivery to room participants fails."""
 
 
-@async_to_sync
-async def notify_participants(room_name: str, notification_data: dict):
-    """Send notification data to all participants in a LiveKit room."""
+def notify_participants(
+    room_name: str,
+    notification_data: dict,
+    *,
+    cluster: Optional[LiveKitClusterConfig] = None,
+):
+    """Send notification data to all participants in a LiveKit room.
 
-    lkapi = create_livekit_client()
+    The LiveKit room is reached on `cluster`, by default the LiveKit cluster it
+    is placed on.
+    """
+    # pylint: disable-next=import-outside-toplevel,cyclic-import
+    from core.livekit.placements import PlacementService  # noqa: PLC0415
+
+    cluster = cluster or PlacementService.cluster_for(room_name)
+    _notify_participants(room_name, notification_data, cluster=cluster)
+
+
+@async_to_sync
+async def _notify_participants(
+    room_name: str, notification_data: dict, *, cluster: LiveKitClusterConfig
+):
+    """Send notification data to a LiveKit room on a LiveKit cluster."""
+
+    lkapi = create_livekit_client(cluster=cluster)
 
     try:
         room_response = await lkapi.room.list_rooms(
@@ -301,7 +391,7 @@ async def notify_participants(room_name: str, notification_data: dict):
                 kind="RELIABLE",
             )
         )
-    except (TwirpError, TimeoutError) as e:
+    except (TwirpError, TimeoutError, aiohttp.ClientError) as e:
         raise NotificationError("Failed to notify room participants") from e
     finally:
         await lkapi.aclose()

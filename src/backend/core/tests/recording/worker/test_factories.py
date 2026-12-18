@@ -4,7 +4,8 @@ Test worker service factories.
 
 # pylint: disable=protected-access,redefined-outer-name,unused-argument,no-member
 
-from dataclasses import FrozenInstanceError
+import json
+from dataclasses import FrozenInstanceError, replace
 from unittest.mock import Mock
 
 from django.test import override_settings
@@ -14,11 +15,13 @@ from livekit import (
     api as livekit_api_codec,
 )
 
+from core.livekit.clusters import get_livekit_cluster
 from core.recording.worker.factories import (
     WorkerService,
     WorkerServiceConfig,
     get_worker_service,
 )
+from core.tests.utils import livekit_cluster_entry
 
 
 @pytest.fixture(autouse=True)
@@ -30,11 +33,16 @@ def clear_lru_cache():
 
 
 @pytest.fixture
-def test_settings():
+def test_settings(settings):
     """Fixture to provide test Django settings"""
     mocked_settings = {
         "RECORDING_OUTPUT_FOLDER": "/test/output",
-        "LIVEKIT_CONFIGURATION": {"server": "test.example.com"},
+        "LIVEKIT_CLUSTERS": json.dumps(
+            [
+                livekit_cluster_entry("paris", api_url="http://livekit.paris.svc:7880"),
+                livekit_cluster_entry("lyon"),
+            ]
+        ),
         "AWS_S3_ENDPOINT_URL": "https://s3.test.com",
         "AWS_S3_ACCESS_KEY_ID": "test_key",
         "AWS_S3_SECRET_ACCESS_KEY": "test_secret",
@@ -52,9 +60,8 @@ def test_settings():
         "RECORDING_ENCODING_KEY_FRAME_INTERVAL_S": 4.0,
     }
 
-    # Use override_settings to properly patch Django settings
-    with override_settings(**mocked_settings):
-        yield test_settings
+    for name, value in mocked_settings.items():
+        setattr(settings, name, value)
 
 
 @pytest.fixture
@@ -67,7 +74,11 @@ def default_config(test_settings):
 def test_config_initialization(default_config):
     """Test that WorkerServiceConfig is properly initialized from settings"""
     assert default_config.output_folder == "/test/output"
-    assert default_config.server_configurations == {"server": "test.example.com"}
+    assert default_config.server_configurations == {
+        "url": "http://livekit.paris.svc:7880",
+        "api_key": "key-paris",
+        "api_secret": "secret-paris-padded-for-minimum-len!-livekit",
+    }
     assert default_config.bucket_args == {
         "endpoint": "https://s3.test.com",
         "access_key": "test_key",
@@ -90,6 +101,14 @@ def test_config_initialization(default_config):
     }
 
 
+def test_config_server_configurations_from_livekit_configuration(settings):
+    """Without LIVEKIT_CLUSTERS, LiveKit is called as LIVEKIT_CONFIGURATION says."""
+    config = WorkerServiceConfig.from_settings()
+
+    assert settings.LIVEKIT_CLUSTERS is None
+    assert config.server_configurations == settings.LIVEKIT_CONFIGURATION
+
+
 def test_config_immutability(default_config):
     """Test that config instances are immutable after creation"""
     with pytest.raises(FrozenInstanceError):
@@ -99,7 +118,6 @@ def test_config_immutability(default_config):
 @pytest.mark.parametrize("custom_encoding_enabled", [True, False])
 @override_settings(
     RECORDING_OUTPUT_FOLDER="/test/output",
-    LIVEKIT_CONFIGURATION={"server": "test.example.com"},
     AWS_S3_ENDPOINT_URL="https://s3.test.com",
     AWS_S3_ACCESS_KEY_ID="test_key",
     AWS_S3_SECRET_ACCESS_KEY="test_secret",
@@ -161,7 +179,6 @@ def test_config_encoding_options_none_when_default_missing(
 
 @override_settings(
     RECORDING_OUTPUT_FOLDER="/test/output",
-    LIVEKIT_CONFIGURATION={"server": "test.example.com"},
     AWS_S3_ENDPOINT_URL="https://s3.test.com",
     AWS_S3_ACCESS_KEY_ID="test_key",
     AWS_S3_SECRET_ACCESS_KEY="test_secret",
@@ -206,6 +223,43 @@ def test_factory_valid_mode(mock_import_string, settings, default_config):
     mock_import_string.assert_called_once_with("path.to.MockWorkerService")
     assert isinstance(worker, MockWorkerService)
     assert worker.config == default_config
+
+
+def test_factory_given_cluster(mock_import_string, settings, default_config):
+    """The worker service calls the LiveKit cluster it is given, with the URL,
+    API key and secret Django calls that cluster with."""
+    settings.RECORDING_WORKER_CLASSES = {"test_mode": "path.to.MockWorkerService"}
+
+    worker = get_worker_service("test_mode", cluster=get_livekit_cluster("lyon"))
+
+    assert worker.config == replace(
+        default_config,
+        server_configurations={
+            "url": "wss://lyon.livekit.test",
+            "api_key": "key-lyon",
+            "api_secret": "secret-lyon-padded-for-minimum-len!-livekit",
+        },
+    )
+
+
+def test_factory_default_cluster_registered_now(
+    mock_import_string, settings, default_config
+):
+    """Without a cluster, the worker service calls the default LiveKit cluster
+    registered now, though the rest of its configuration is cached."""
+    settings.RECORDING_WORKER_CLASSES = {"test_mode": "path.to.MockWorkerService"}
+    settings.LIVEKIT_CLUSTERS = json.dumps([livekit_cluster_entry("marseille")])
+
+    worker = get_worker_service("test_mode")
+
+    assert worker.config == replace(
+        default_config,
+        server_configurations={
+            "url": "wss://marseille.livekit.test",
+            "api_key": "key-marseille",
+            "api_secret": "secret-marseille-padded-for-minimum-len!-livekit",
+        },
+    )
 
 
 def test_factory_invalid_mode(settings, mock_import_string, default_config):

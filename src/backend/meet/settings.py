@@ -29,6 +29,8 @@ from pydantic import ValidationError as PydanticValidationError
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import ignore_logger
 
+from core.livekit.specs import parse_livekit_clusters
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = path.dirname(path.dirname(path.abspath(__file__)))
 
@@ -393,6 +395,12 @@ class Base(Configuration):
             ),
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": values.FloatValue(
+                    1, environ_name="REDIS_SOCKET_CONNECT_TIMEOUT", environ_prefix=None
+                ),
+                "SOCKET_TIMEOUT": values.FloatValue(
+                    2, environ_name="REDIS_SOCKET_TIMEOUT", environ_prefix=None
+                ),
             },
         },
     }
@@ -786,6 +794,15 @@ class Base(Configuration):
         ),
         "url": values.Value(environ_name="LIVEKIT_API_URL", environ_prefix=None),
     }
+    LIVEKIT_CLUSTERS = SecretFileValue(
+        None, environ_name="LIVEKIT_CLUSTERS", environ_prefix=None
+    )
+    LIVEKIT_PLACEMENT_STRATEGY = values.Value(
+        "core.livekit.strategies.WeightedRandomStrategy",
+        environ_name="LIVEKIT_PLACEMENT_STRATEGY",
+        environ_prefix=None,
+    )
+
     LIVEKIT_FORCE_WSS_PROTOCOL = values.BooleanValue(
         False, environ_name="LIVEKIT_FORCE_WSS_PROTOCOL", environ_prefix=None
     )
@@ -806,6 +823,9 @@ class Base(Configuration):
     )
     LIVEKIT_DEFAULT_VIDEO_CODEC = VideoCodecValue(
         "vp9", environ_name="LIVEKIT_DEFAULT_VIDEO_CODEC", environ_prefix=None
+    )
+    LIVEKIT_CONNECTION_RECOVERY_ENABLED = values.BooleanValue(
+        True, environ_name="LIVEKIT_CONNECTION_RECOVERY_ENABLED", environ_prefix=None
     )
     # Livekit websocket reconnection exponential backoff config sent to the frontend.
     # Before its first reconnection attempt, a client waits a random delay up to the base
@@ -858,6 +878,15 @@ class Base(Configuration):
     )
     LIVEKIT_API_TIMEOUT_SECONDS = values.PositiveIntegerValue(
         10, environ_name="LIVEKIT_API_TIMEOUT_SECONDS", environ_prefix=None
+    )
+    LIVEKIT_BREAKER_ENABLED = values.BooleanValue(
+        True, environ_name="LIVEKIT_BREAKER_ENABLED", environ_prefix=None
+    )
+    LIVEKIT_BREAKER_FAILURE_THRESHOLD = values.PositiveIntegerValue(
+        3, environ_name="LIVEKIT_BREAKER_FAILURE_THRESHOLD", environ_prefix=None
+    )
+    LIVEKIT_BREAKER_OPEN_SECONDS = values.PositiveIntegerValue(
+        10, environ_name="LIVEKIT_BREAKER_OPEN_SECONDS", environ_prefix=None
     )
     # Regex to filter webhook events by room name. Only matching events are processed.
     LIVEKIT_WEBHOOK_EVENTS_FILTER_REGEX = values.Value(
@@ -1615,6 +1644,33 @@ class Base(Configuration):
             )
 
     @classmethod
+    def _check_livekit_clusters(cls):
+        """Ensure LIVEKIT_CLUSTERS, when set, lists valid LiveKit clusters.
+
+        Unset, the registry holds a single cluster built from
+        LIVEKIT_CONFIGURATION, so every source of clusters is covered.
+
+        Telephony and roomkit need a single cluster, so LIVEKIT_CLUSTERS may list
+        more than one only while both are disabled.
+        """
+        if cls.LIVEKIT_CLUSTERS is None:
+            return
+        clusters = parse_livekit_clusters(cls.LIVEKIT_CLUSTERS)
+        enabled = [
+            name
+            for name in ("ROOM_TELEPHONY_ENABLED", "ROOMKIT_ENABLED")
+            if getattr(cls, name)
+        ]
+        if len(clusters) > 1 and enabled:
+            raise ValueError(
+                f"{' and '.join(enabled)} cannot be combined with more than one "
+                f"LiveKit cluster, and LIVEKIT_CLUSTERS lists {len(clusters)}: "
+                "phone and roomkit callers reach the SIP server of one cluster "
+                "before their PIN is known, so Django cannot route them to the "
+                "cluster their room is placed on."
+            )
+
+    @classmethod
     def _configure_database_pool(cls):
         """Inject the psycopg pool options into the default database when enabled."""
         if not cls.DB_PSYCOPG_POOL_ENABLED:
@@ -1674,9 +1730,15 @@ class Base(Configuration):
         cls._check_recording_encoding_maps()
         cls._check_audit_log_data_stream_namespace()
         cls._configure_database_pool()
+        cls._check_livekit_clusters()
 
-        if cls.LIVEKIT_API_TIMEOUT_SECONDS < 1:
-            raise ValueError("LIVEKIT_API_TIMEOUT_SECONDS must be at least 1")
+        for setting_name in (
+            "LIVEKIT_API_TIMEOUT_SECONDS",
+            "LIVEKIT_BREAKER_FAILURE_THRESHOLD",
+            "LIVEKIT_BREAKER_OPEN_SECONDS",
+        ):
+            if getattr(cls, setting_name) < 1:
+                raise ValueError(f"{setting_name} must be at least 1")
 
         if (
             cls.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION
@@ -1851,6 +1913,8 @@ class Test(Base):
         "api_secret": "secret-key-padded-for-minimum-len!-livekit",
         "url": "http://127.0.0.1.nip.io:7880",
     }
+    LIVEKIT_CLUSTERS = None
+    LIVEKIT_BREAKER_ENABLED = False
 
     APPLICATION_ENABLED = True
     APPLICATION_JWT_SECRET_KEY = "secret-key-padded-for-minimum-len!-application"  # noqa:S105
@@ -1936,6 +2000,12 @@ class Production(Base):
             ),
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": values.FloatValue(
+                    1, environ_name="REDIS_SOCKET_CONNECT_TIMEOUT", environ_prefix=None
+                ),
+                "SOCKET_TIMEOUT": values.FloatValue(
+                    2, environ_name="REDIS_SOCKET_TIMEOUT", environ_prefix=None
+                ),
             },
         },
     }
