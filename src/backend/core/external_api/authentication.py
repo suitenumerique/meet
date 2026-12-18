@@ -12,6 +12,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import SuspiciousOperation, ValidationError
 
 from lasuite.oidc_resource_server.backend import ResourceServerBackend as LaSuiteBackend
+from lasuite.user.validators import sub_validator
 from menshen_client import (
     Configuration,
     IntrospectionRequest,
@@ -25,7 +26,6 @@ from core import audit, auditing
 from core.models import Application, ApplicationScope
 from core.services import jwt_token
 from core.utils import normalize_email
-from core.validators import sub_validator
 
 User = get_user_model()
 logger = logging.getLogger(__name__)

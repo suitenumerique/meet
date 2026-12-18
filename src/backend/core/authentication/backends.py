@@ -13,12 +13,13 @@ from lasuite.marketing.tasks import create_or_update_contact
 from lasuite.oidc_login.backends import (
     OIDCAuthenticationBackend as LaSuiteOIDCAuthenticationBackend,
 )
+from lasuite.user.exceptions import DuplicateEmailError
+from lasuite.user.validators import sub_validator
 from rest_framework.authentication import SessionAuthentication
 
 from core import audit, auditing
-from core.models import DuplicateEmailError, User
+from core.models import User
 from core.utils import normalize_email
-from core.validators import sub_validator
 
 logger = logging.getLogger(__name__)
 
