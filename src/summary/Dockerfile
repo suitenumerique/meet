@@ -1,4 +1,4 @@
-FROM python:3.13.18-alpine3.24 AS base
+FROM python:3.15.3-alpine3.24 AS base
 
 RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' \
     'busybox-binsh>=1.37.0-r32' \
