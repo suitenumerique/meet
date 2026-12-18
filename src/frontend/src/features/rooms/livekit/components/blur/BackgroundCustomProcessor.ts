@@ -19,6 +19,7 @@ import {
   MEDIAPIPE_PATH_WASM,
 } from '.'
 import { captureEvent } from '@/features/analytics/telemetry.ts'
+import { dropUnavailableEffect } from './segmentationCheck'
 
 const PROCESSING_WIDTH = 256
 const PROCESSING_HEIGHT = 144
@@ -98,7 +99,23 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     this.processedTrack = tracks[0]
 
     this.segmentationMask = new ImageData(PROCESSING_WIDTH, PROCESSING_HEIGHT)
-    await this.initSegmenter()
+    // Only a failure past the download proves the browser cannot segment.
+    let downloaded = false
+    try {
+      const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_PATH_WASM)
+      downloaded = true
+      await this.initSegmenter(vision)
+      // MediaPipe sets up its graph on the first frame and throws there when
+      // the browser cannot run it.
+      this.imageSegmenter!.segmentForVideo(
+        this.segmentationMask,
+        performance.now(),
+        () => {}
+      )
+    } catch (error) {
+      dropUnavailableEffect(this, opts.localTrack, error, downloaded)
+      return
+    }
     this._initWorker()
 
     captureEvent('firefox-blurring-init', {})
@@ -158,8 +175,9 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     }
   }
 
-  async initSegmenter() {
-    const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_PATH_WASM)
+  async initSegmenter(
+    vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>
+  ) {
     this.imageSegmenter = await ImageSegmenter.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath: SELFIE_SEGMENTER_MODEL_PATH,
