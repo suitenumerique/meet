@@ -88,6 +88,8 @@ production.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `REDIS_URL`{#REDIS_URL} | No | `redis://redis:6379/1` | Full Redis URL used for the Django cache backend |
+| `REDIS_SOCKET_CONNECT_TIMEOUT`{#REDIS_SOCKET_CONNECT_TIMEOUT} | No | `1` | Seconds the Django cache waits to connect to Redis, 0 for no limit |
+| `REDIS_SOCKET_TIMEOUT`{#REDIS_SOCKET_TIMEOUT} | No | `2` | Seconds the Django cache waits for each answer of Redis, 0 for no limit |
 | `SESSION_ENGINE`{#SESSION_ENGINE} | No | `django.contrib.sessions.backends.cache` | Django session storage backend |
 | `CELERY_ENABLED`{#CELERY_ENABLED} | No | `False` | Run async tasks on a Celery worker, which retries a failed email up to five times. Without it, file deletion and recording emails run inline with no retry, and nothing closes a connection-test room whose participant stays past the token TTL. |
 | `CELERY_BROKER_URL`{#CELERY_BROKER_URL} | No | `redis://redis:6379/0` | Redis URL of Celery's message broker |
