@@ -13,6 +13,8 @@ livekit:
     udp_port: 7882
   logging:
     level: info
+  limit:
+    max_agent_dispatches_per_room: 0
   webhook:
     api_key: meet
     urls:
