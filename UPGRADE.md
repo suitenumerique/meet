@@ -16,6 +16,19 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+### Summary image: dependencies move to a virtualenv
+
+The summary image now installs its locked dependencies (`src/summary/uv.lock`)
+with uv into `/app/.venv`, like the backend and agents images, instead of
+running `pip install` into the system site-packages. `/app/.venv/bin` comes
+first on `PATH`, so the image's commands (`uvicorn`, `celery`) and custom
+`command`/`args` calling them keep working.
+
+If you point `SSL_CERT_FILE` at certifi's bundle or mount a CA bundle over it,
+use `/app/.venv/lib/python3.13/site-packages/certifi/cacert.pem` instead of
+the `/usr/local/lib/` path, as in
+[the Helm values](src/helm/env.d/common.yaml.gotmpl).
+
 ### Django 6.1
 
 The backend moves from Django 5.2 LTS to Django 6.1.
