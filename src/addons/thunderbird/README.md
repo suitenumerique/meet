@@ -119,6 +119,7 @@ only. Set these when building:
 | `THUNDERBIRD_ENABLE_SOURCE_TRACKING` | `false`                                       | `true` adds `?from=thunderbird-addon` to the links                                         |
 | `THUNDERBIRD_ADDON_ID`               | `meeting-link@meet.lasuite.numerique.gouv.fr` | Identifier of the add-on. Use your own when you distribute your own build                  |
 | `THUNDERBIRD_UPDATE_URL`             | None                                          | HTTPS address of an [update manifest](#updates), for Thunderbird to update the add-on from |
+| `THUNDERBIRD_ADDON_VERSION`          | Version in `package.json`                     | Version of the add-on, one to four numbers. Thunderbird only updates to a higher one       |
 
 ## Develop
 
@@ -203,7 +204,8 @@ npm run package
 # dist/xpi/thunderbird-meeting-link-<version>.xpi
 ```
 
-The version is the one of [`package.json`](package.json).
+The version is the one of [`package.json`](package.json), unless
+`THUNDERBIRD_ADDON_VERSION` gives another.
 
 The deployment itself has to:
 
