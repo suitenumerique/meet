@@ -18,6 +18,7 @@ describe("readBuildConfig", () => {
       enableSourceTracking: false,
       addonId: DEFAULT_ADDON_ID,
       updateUrl: "",
+      version: "",
     });
   });
 
@@ -28,6 +29,7 @@ describe("readBuildConfig", () => {
       THUNDERBIRD_ENABLE_SOURCE_TRACKING: "true",
       THUNDERBIRD_ADDON_ID: "visio@example.org",
       THUNDERBIRD_UPDATE_URL: "https://example.org/updates.json",
+      THUNDERBIRD_ADDON_VERSION: "1.41.0.7",
     });
     assert.deepEqual(config, {
       baseUrl: "https://visio.example.org",
@@ -36,6 +38,7 @@ describe("readBuildConfig", () => {
       enableSourceTracking: true,
       addonId: "visio@example.org",
       updateUrl: "https://example.org/updates.json",
+      version: "1.41.0.7",
     });
   });
 
@@ -111,6 +114,45 @@ describe("readBuildConfig", () => {
   });
 });
 
+describe("THUNDERBIRD_ADDON_VERSION", () => {
+  it("accepts one to four numbers", () => {
+    for (const value of ["1", "1.41", "1.41.0", "1.41.0.482", "0.0.0.1"]) {
+      assert.equal(
+        readBuildConfig({ THUNDERBIRD_ADDON_VERSION: value }).version,
+        value,
+      );
+    }
+  });
+
+  it("refuses anything else, an empty value included", () => {
+    for (const value of [
+      "",
+      "v1.41.0",
+      "1.41.0-rc.1",
+      "1.41.0.482.1",
+      "1..0",
+      "01.2",
+      "1.2.",
+      "1.2 ",
+      "1234567890",
+    ]) {
+      assert.throws(
+        () => readBuildConfig({ THUNDERBIRD_ADDON_VERSION: value }),
+        /THUNDERBIRD_ADDON_VERSION/,
+        JSON.stringify(value),
+      );
+    }
+  });
+
+  it("leaves the version to package.json when it is not set", () => {
+    assert.equal(readBuildConfig({}).version, "");
+    assert.equal(
+      renderManifest(template, readBuildConfig({}), "0.1.0").version,
+      "0.1.0",
+    );
+  });
+});
+
 describe("renderManifest", () => {
   const config = readBuildConfig({
     THUNDERBIRD_BASE_URL: "https://visio.example.org",
@@ -128,6 +170,11 @@ describe("renderManifest", () => {
       id: DEFAULT_ADDON_ID,
       strict_min_version: "140.0",
     });
+  });
+
+  it("takes the version of the build setting over the package's", () => {
+    const released = readBuildConfig({ THUNDERBIRD_ADDON_VERSION: "1.41.0" });
+    assert.equal(renderManifest(template, released, "0.1.0").version, "1.41.0");
   });
 
   it("only talks to the one deployment and asks for nothing else", () => {

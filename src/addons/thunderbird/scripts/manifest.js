@@ -66,6 +66,26 @@ function parseAddonId(value) {
   return value;
 }
 
+// The format chosen for this setting, the strict one of a manifest: one to
+// four numbers of nine digits at most, without leading zeros. Thunderbird may
+// tolerate more; a build does not. Thunderbird only updates to a version
+// above the one installed.
+const VERSION_PATTERN = /^(0|[1-9]\d{0,8})(\.(0|[1-9]\d{0,8})){0,3}$/;
+
+function parseVersion(value) {
+  // Not set: the version of package.json. Set to nothing is a mistake, a CI
+  // step that gave no output for instance, and must not pass for that.
+  if (value === undefined) {
+    return "";
+  }
+  if (!VERSION_PATTERN.test(value)) {
+    throw new Error(
+      `THUNDERBIRD_ADDON_VERSION must be one to four numbers, like 1.2.3: "${value}"`,
+    );
+  }
+  return value;
+}
+
 function readBuildConfig(env = process.env) {
   const baseUrl = parseBaseUrl(env.THUNDERBIRD_BASE_URL || DEFAULT_BASE_URL);
   return {
@@ -76,13 +96,14 @@ function readBuildConfig(env = process.env) {
     enableSourceTracking: env.THUNDERBIRD_ENABLE_SOURCE_TRACKING === "true",
     addonId: parseAddonId(env.THUNDERBIRD_ADDON_ID || DEFAULT_ADDON_ID),
     updateUrl: parseUpdateUrl(env.THUNDERBIRD_UPDATE_URL),
+    version: parseVersion(env.THUNDERBIRD_ADDON_VERSION),
   };
 }
 
 function renderManifest(template, config, version) {
   const manifest = structuredClone(template);
   manifest.name = config.appName;
-  manifest.version = version;
+  manifest.version = config.version || version;
   manifest.host_permissions = [config.hostPermission];
   manifest.browser_specific_settings.gecko.id = config.addonId;
   if (config.updateUrl) {
