@@ -189,7 +189,7 @@ CI also checks commit messages, spelling and shell scripts: [What CI checks](htt
 
 ## Translations
 
-The interface ships in English, French, German, Dutch and Spanish, and every string is translated in the pull request that adds it.
+The interface ships in English, French, German, Dutch, Spanish, Portuguese and Thai, and every string is translated in the pull request that adds it.
 
 **Frontend.** A component reads its strings through `t()` from `react-i18next`, by key, from a namespace file in [`src/frontend/src/locales/<language>/`](https://github.com/suitenumerique/meet/tree/main/src/frontend/src/locales). [`HandToggle.tsx`](https://github.com/suitenumerique/meet/blob/main/src/frontend/src/features/rooms/livekit/components/controls/HandToggle.tsx) reads `controls.hand.raise` or `controls.hand.lower` from `rooms.json`:
 
@@ -203,7 +203,7 @@ aria-label={t(tooltipLabel)} // controls.hand.raise or controls.hand.lower
 
 | Command | What it does |
 |---|---|
-| `make frontend-i18n-extract` | Runs `npm run i18n:extract`: adds each new `t()` key, empty, in all five languages, removes unused keys and sorts the files. Fill every empty value before pushing: it shows as blank text, not a fallback |
+| `make frontend-i18n-extract` | Runs `npm run i18n:extract`: adds each new `t()` key, empty, in every language, removes unused keys and sorts the files. Fill every empty value before pushing: it shows as blank text, not a fallback |
 
 **Backend.** Emails and API messages use Django's gettext, with one catalog per language in [`src/backend/locale/`](https://github.com/suitenumerique/meet/tree/main/src/backend/locale).
 
