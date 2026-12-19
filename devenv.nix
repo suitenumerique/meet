@@ -9,7 +9,7 @@
 }:
 
 let
-  python = pkgs.python313;
+  python = pkgs.python315;
   nodejs = pkgs.nodejs_22;
 
   backendDir = "src/backend";

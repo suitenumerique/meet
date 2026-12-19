@@ -16,6 +16,25 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+### Backend: Python 3.15
+
+The backend image now runs Python 3.15 instead of 3.13.
+
+The Python version is part of the site-packages path. If you mount your own
+CA bundle over certifi's `cacert.pem`, or point `SSL_CERT_FILE` at it, use
+`/app/.venv/lib/python3.15/site-packages/certifi/cacert.pem`, as in
+[the Helm values](src/helm/env.d/common.yaml.gotmpl).
+
+On Scalingo, the build now asks for Python 3.15 through `.python-version`.
+Scalingo offers it on the scalingo-22 stack and later, see the
+[Scalingo guide](docs/self-hosting/scalingo.md).
+
+In the development stack, `make run` keeps the Python 3.13 virtual environment
+of `app-dev` and `celery-dev`, which then fail with `ModuleNotFoundError`.
+After `make build-backend`, run
+`docker compose rm --stop --force --volumes app-dev celery-dev`
+before `make run`.
+
 ### Content Security Policy
 
 The pages Django renders now send a Content Security Policy.
