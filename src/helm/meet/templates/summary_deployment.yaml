@@ -1,3 +1,4 @@
+{{- if .Values.summary.enabled }}
 {{- $envVars := include "meet.common.env" (list . .Values.summary) -}}
 {{- $fullName := include "meet.summary.fullname" . -}}
 {{- $component := "summary" -}}
@@ -159,3 +160,4 @@ spec:
     matchLabels:
       {{- include "meet.common.selectorLabels" (list . $component) | nindent 6 }}
 {{ end }}
+{{- end }}
