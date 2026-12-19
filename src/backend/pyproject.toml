@@ -47,6 +47,7 @@ dependencies = [
     "easy_thumbnails==2.10.1",
     "factory_boy==3.3.3",
     "gunicorn==26.2.0",
+    "httpx2==2.16.2",
     "jsonschema==4.26.0",
     "markdown==3.11.2",
     "menshen-client==0.5.0",
