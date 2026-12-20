@@ -16,6 +16,7 @@ from livekit.agents import (
     JobProcess,
     JobRequest,
     RoomIO,
+    TurnHandlingOptions,
     WorkerOptions,
     WorkerPermissions,
     cli,
@@ -67,6 +68,25 @@ def create_stt_provider(vad: silero.VAD | None = None):
         raise ValueError(f"Unknown STT_PROVIDER: {STT_PROVIDER}")
 
     return _stt_instance
+
+
+def turn_handling(vad: silero.VAD | None) -> TurnHandlingOptions:
+    """Return the turn handling of a session that only transcribes.
+
+    Left unset, livekit-agents gives every session an audio end-of-turn model
+    and, in dev mode, an interruption detector: they serve an agent that
+    answers, which this one never does.
+    """
+    return {
+        "turn_detection": "vad" if vad is not None else "stt",
+        "interruption": {"enabled": False},
+        "preemptive_generation": {"enabled": False},
+    }
+
+
+# The pre-connect buffer is one handler per room, for an agent that answers one
+# user: the sessions of a room would take it from each other.
+AUDIO_INPUT = lk_room_io.AudioInputOptions(pre_connect_audio=False)
 
 
 class Transcriber(Agent):
@@ -157,13 +177,20 @@ class MultiUserTranscriber:
         already reserved.
         """
         vad = self.ctx.proc.userdata.get("vad", None)
-        session = AgentSession(vad=vad)
+        session = AgentSession(
+            vad=vad,
+            turn_handling=turn_handling(vad),
+            user_away_timeout=None,
+        )
         room_io = RoomIO(
             agent_session=session,
             room=self.ctx.room,
             participant=participant,
             options=lk_room_io.RoomOptions(
-                text_input=False, audio_output=False, text_output=True
+                text_input=False,
+                audio_input=AUDIO_INPUT,
+                audio_output=False,
+                text_output=True,
             ),
         )
         try:
