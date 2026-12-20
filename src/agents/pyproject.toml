@@ -50,6 +50,7 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = [
     "S101", # use of assert
+    "PLR2004", # magic value used in comparison
 ]
 
 [tool.ruff.lint.pydocstyle]

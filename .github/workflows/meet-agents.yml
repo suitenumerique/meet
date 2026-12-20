@@ -27,3 +27,49 @@ jobs:
       working_directory: src/agents
       python_version: "3.14"
       pylint_targets: ""
+
+  test-agents:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: src/agents
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
+        with:
+          # keep in sync with the uv version of the Dockerfiles
+          version: "0.13.9"
+
+      - name: Install the project
+        run: uv sync --locked --all-extras
+
+      - name: Install the LiveKit server
+        env:
+          # keep in sync with the livekit image of compose.yml
+          LIVEKIT_VERSION: "1.14.1"
+          LIVEKIT_SHA256: 29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54
+        run: |
+          archive="livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$archive" \
+            "https://github.com/livekit/livekit/releases/download/v${LIVEKIT_VERSION}/$archive"
+          echo "$LIVEKIT_SHA256  $archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/livekit"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/livekit" livekit-server
+          rm "$archive"
+          echo "$RUNNER_TEMP/livekit" >> "$GITHUB_PATH"
+
+      - name: Run agents tests
+        run: uv run --no-sync --no-build python -m unittest discover -s tests -t .

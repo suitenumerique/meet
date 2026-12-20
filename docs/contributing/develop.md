@@ -137,10 +137,11 @@ Every `npm` script runs from `src/frontend`. The `make` targets call the main on
 
 | Command | What it does |
 |---|---|
-| `make test` | Runs the backend suite in parallel, then the summary service and frontend suites, stopping at the first failure. `ARGS` passes pytest arguments to the first two, as in `make test ARGS="-x"` |
+| `make test` | Runs the backend suite in parallel, then the summary service, agents and frontend suites, stopping at the first failure. `ARGS` passes pytest arguments to the first two, as in `make test ARGS="-x"` |
 | `make test-back` | Runs the backend suite on one process. `make test-back ARGS="core/tests/rooms/"` limits it to a directory |
 | `make test-back-parallel` | Runs the backend suite on every CPU core, through pytest-xdist |
 | `make test-summary` | Runs the summary service suite |
+| `make test-agents` | Starts LiveKit, then runs the agents suite, with `unittest`, in an agents container |
 | `make test-frontend` | Runs `npm test` in `src/frontend`: generates the Panda CSS code, then runs Vitest once. Needs `make frontend-development-install` first |
 | `bin/pytest <arguments>` | Runs pytest in a new `app-dev` container, from any directory. Paths are relative to `src/backend` |
 | `bin/pytest-summary <arguments>` | Runs pytest in a new summary service container |
@@ -169,7 +170,9 @@ The backend suite needs the `Test` configuration, which `bin/pytest` sets. A bar
 
 **Frontend tests** sit next to the code they test, as `*.test.ts` files.
 
-The agents have no test suite. The SDK has none either, and CI builds it instead, see [Lint and format](#lint-and-format).
+**Agents tests** live in [`src/agents/tests/`](https://github.com/suitenumerique/meet/tree/main/src/agents/tests), as `unittest` cases, since the agents have no pytest. They are integration tests: the real agent runs in a room of a real LiveKit server, with synthetic participants and a listener that receives the captions as the frontend does. Only the speech-to-text service is a stub, in [`agent_under_test.py`](https://github.com/suitenumerique/meet/blob/main/src/agents/tests/agent_under_test.py). Outside the stack, they start the `livekit-server` binary found on the `PATH` or named by `LIVEKIT_SERVER_BIN`, and are skipped without one.
+
+The SDK has no test suite, and CI builds it instead, see [Lint and format](#lint-and-format).
 
 ## Lint and format
 

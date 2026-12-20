@@ -133,7 +133,7 @@ These jobs run on pull requests to `main`, most through shared workflows from [s
 | [Backend](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-backend.yml), lint | `make lint-back`, then commit what it changed |
 | Backend, tests | `make test-back-parallel` |
 | [Summary](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-summary.yml), lint and tests | `make lint-summary`, `make test-summary` |
-| [Agents](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-agents.yml), lint | `make lint-agents` |
+| [Agents](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-agents.yml), lint and tests | `make lint-agents`, `make test-agents` |
 | [Frontend](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-frontend.yml), lint and tests | `make frontend-lint`, `make frontend-format`, `make test-frontend` |
 | [SDK](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-sdk.yml) | `cd src/sdk/library && npm ci && npm run lint && npm run check && npm run build` |
 | [Thunderbird add-on](https://github.com/suitenumerique/meet/blob/main/.github/workflows/meet-thunderbird-addon.yml) | `cd src/addons/thunderbird && npm ci && npm run lint && npm run check && npm test && npm run package` |

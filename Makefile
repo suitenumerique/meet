@@ -260,6 +260,7 @@ test: ## run project tests; pass extra pytest args via ARGS, e.g. `make test ARG
 	@args="$(ARGS) $(filter-out $@,$(MAKECMDGOALS))" && \
 	$(MAKE) test-back-parallel ARGS="$${args}" && \
 	$(MAKE) test-summary ARGS="$${args}" && \
+	$(MAKE) test-agents && \
 	$(MAKE) test-frontend
 .PHONY: test
 
@@ -277,6 +278,11 @@ test-summary: ## run summary tests (pass extra pytest args via ARGS)
 	@args="$(ARGS) $(filter-out $@,$(MAKECMDGOALS))" && \
 	bin/pytest-summary $${args}
 .PHONY: test-summary
+
+test-agents: ## run the agents tests, in a room of the stack's LiveKit
+	@$(COMPOSE) up -d livekit
+	@$(COMPOSE_RUN_LINT_AGENTS) python -m unittest discover -s tests -t .
+.PHONY: test-agents
 
 test-frontend: ## run the frontend unit tests
 	cd $(PATH_FRONT) && npm test
