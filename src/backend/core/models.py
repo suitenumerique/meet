@@ -115,6 +115,13 @@ class RoomAccessLevel(models.TextChoices):
     RESTRICTED = "restricted", _("Restricted Access")
 
 
+class EncryptionMode(models.TextChoices):
+    """Room end-to-end encryption mode choices."""
+
+    NONE = "none", _("No encryption")
+    BASIC = "basic", _("Passphrase-in-URL encryption")
+
+
 class DuplicateEmailError(Exception):
     """Raised when an email is already associated with a pre-existing user."""
 
@@ -248,6 +255,15 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
         verbose_name=_("default room configuration"),
         help_text=_(
             "Configurations applied by default to new rooms created by this user."
+        ),
+    )
+    default_room_encryption_mode = models.CharField(
+        max_length=20,
+        choices=EncryptionMode.choices,
+        default=EncryptionMode.NONE,
+        verbose_name=_("default room encryption mode"),
+        help_text=_(
+            "Encryption mode applied by default to new rooms created by this user."
         ),
     )
     is_device = models.BooleanField(
@@ -502,6 +518,13 @@ class Room(Resource):
         choices=RoomAccessLevel.choices,
         default=settings.RESOURCE_DEFAULT_ACCESS_LEVEL,
     )
+    encryption_mode = models.CharField(
+        max_length=20,
+        choices=EncryptionMode.choices,
+        default=EncryptionMode.NONE,
+        verbose_name=_("Encryption mode"),
+        help_text=_("End-to-end encryption mode of the room."),
+    )
     # Public configuration exposed to any room participant via the API
     configuration = models.JSONField(
         blank=True,
@@ -598,6 +621,36 @@ class Room(Resource):
     def is_public(self):
         """Check if a room is public"""
         return self.access_level == RoomAccessLevel.PUBLIC
+
+    @property
+    def is_encrypted(self):
+        """Check if a room is end-to-end encrypted"""
+        return self.encryption_mode != EncryptionMode.NONE
+
+    # The features below need the server to read the media of the room, which
+    # it cannot do once the room is encrypted.
+
+    @property
+    def is_recording_available(self):
+        """Check if a room can be recorded"""
+        return settings.RECORDING_ENABLE and not self.is_encrypted
+
+    @property
+    def is_subtitle_available(self):
+        """Check if a room can be subtitled"""
+        return settings.ROOM_SUBTITLE_ENABLED and not self.is_encrypted
+
+    @property
+    def is_sip_available(self):
+        """Check if a room can be joined from a SIP device, a phone or a Roomkit"""
+        return (
+            settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED
+        ) and not self.is_encrypted
+
+    @property
+    def is_telephony_available(self):
+        """Check if a room can be joined by phone"""
+        return settings.ROOM_TELEPHONY_ENABLED and not self.is_encrypted
 
     @staticmethod
     def generate_unique_pin_code(length):

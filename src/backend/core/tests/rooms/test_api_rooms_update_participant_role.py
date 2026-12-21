@@ -335,6 +335,107 @@ def test_update_participant_role_demotion_applies_room_restrictions(
 
 @mock.patch("core.services.room_roles.ParticipantsManagement")
 @mock.patch("core.api.permissions.ParticipantsManagement")
+def test_update_participant_role_promotion_ends_speaker_exemption(
+    mock_perm_pm, mock_svc_pm
+):
+    """A promoted speaker is no longer flagged: the co-host role covers it."""
+    mock_perm_pm.return_value.check_if_in_meeting.return_value = True
+    mock_svc_pm.return_value.get_participant.return_value = ParticipantInfo(
+        attributes={"room_role": "member", "is_speaker": "true"},
+        permission=ParticipantPermission(
+            can_subscribe=True,
+            can_publish=True,
+            can_publish_data=True,
+            can_publish_sources=ALL_SOURCES,
+        ),
+    )
+
+    client = APIClient()
+    admin = UserFactory()
+    target = UserFactory(sub=uuid.uuid4())
+    room = RoomFactory(
+        users=[(admin, RoleChoices.OWNER)],
+        configuration={"can_publish_sources": ["camera"]},
+    )
+    client.force_login(admin)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/update-participant-role/",
+        {"participant_identity": str(target.sub), "role": "administrator"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "role": "administrator",
+        "livekit_synced": True,
+    }
+    mock_svc_pm.return_value.update.assert_called_once_with(
+        room_name=str(room.pk),
+        identity=str(target.sub),
+        attributes={"room_role": "administrator", "is_speaker": ""},
+    )
+
+
+@pytest.mark.parametrize(
+    "current_role, attributes",
+    [
+        ("administrator", {"room_role": "member", "is_speaker": ""}),
+        ("member", {"is_speaker": ""}),
+    ],
+)
+@mock.patch("core.services.room_roles.ParticipantsManagement")
+@mock.patch("core.api.permissions.ParticipantsManagement")
+def test_update_participant_role_member_ends_speaker_exemption(
+    mock_perm_pm, mock_svc_pm, current_role, attributes
+):
+    """A participant set as member is bound by the room again, not left as speaker."""
+    mock_perm_pm.return_value.check_if_in_meeting.return_value = True
+    mock_svc_pm.return_value.get_participant.return_value = ParticipantInfo(
+        attributes={"room_role": current_role, "is_speaker": "true"},
+        permission=ParticipantPermission(
+            can_subscribe=True,
+            can_publish=True,
+            can_publish_data=True,
+            can_publish_sources=ALL_SOURCES,
+        ),
+    )
+
+    client = APIClient()
+    admin = UserFactory()
+    target = UserFactory(sub=uuid.uuid4())
+    room = RoomFactory(
+        users=[(admin, RoleChoices.OWNER), (target, current_role)],
+        configuration={"can_publish_sources": ["camera"]},
+    )
+    client.force_login(admin)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/update-participant-role/",
+        {"participant_identity": str(target.sub), "role": "member"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "role": "member",
+        "livekit_synced": True,
+    }
+    mock_svc_pm.return_value.update.assert_called_once_with(
+        room_name=str(room.pk),
+        identity=str(target.sub),
+        attributes=attributes,
+        permission=ParticipantPermission(
+            can_subscribe=True,
+            can_publish=True,
+            can_publish_data=True,
+            can_publish_sources=["CAMERA"],
+        ),
+    )
+
+
+@mock.patch("core.services.room_roles.ParticipantsManagement")
+@mock.patch("core.api.permissions.ParticipantsManagement")
 def test_update_participant_role_cannot_demote_owner(mock_perm_pm, mock_svc_pm):
     """Room owners can never be demoted."""
     mock_perm_pm.return_value.check_if_in_meeting.return_value = True

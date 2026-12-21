@@ -1,12 +1,13 @@
 {
   "extends": ["github>suitenumerique/ci//renovate/default"],
   "dependencyDashboard": true,
+  "timezone": "Europe/Paris",
+  "schedule":  ["* 10 1-7 * 2"],
   "labels": ["dependencies", "noChangeLog"],
   "packageRules": [
     {
         "groupName": "js dependencies",
         "matchManagers": ["npm"],
-        "schedule": ["on the first day of the month"],
         "matchPackagePatterns": ["*"],
         "minimumReleaseAge": "7 days",
         "internalChecksFilter": "strict"
@@ -14,7 +15,6 @@
       {
         "groupName": "python dependencies",
         "matchManagers": ["setup-cfg", "pep621"],
-        "schedule": ["on the first day of the month"],
         "matchPackagePatterns": ["*"],
         "minimumReleaseAge": "7 days"
       },

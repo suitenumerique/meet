@@ -1,0 +1,59 @@
+name: Docker backend Workflow
+
+on:
+  # The Docker Hub workflow calls all image builds before notifying ArgoCD.
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: false
+        default: false
+        description: Push the image; the Docker Hub workflow decides when
+    secrets:
+      DOCKER_HUB_USER:
+        required: false
+      DOCKER_HUB_PASSWORD:
+        required: false
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/backend/**"
+      - "src/mail/**"
+      - "Dockerfile"
+      - "docker/files/**"
+      - ".dockerignore"
+      - ".github/.trivyignore"
+      - ".github/workflows/docker-backend.yml"
+      - ".github/workflows/docker-hub.yml"
+
+permissions:
+  contents: read
+
+# In a called workflow, github.workflow is the name of the caller: the suffix
+# keeps this group apart from the group of the Docker Hub workflow.
+concurrency:
+  group: ${{ github.workflow }}-backend-${{ github.ref }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-push-backend:
+    # A pull request from an integration/* branch gets all its images from
+    # the Docker Hub workflow, so that none is missing or stale on staging.
+    if: ${{ inputs.publish || !startsWith(github.head_ref, 'integration/') }}
+    permissions:
+      contents: read
+    uses: suitenumerique/ci/.github/workflows/_docker-publish.yml@79b104fde52a766e4538789e987f5374e2ca7ef8 # v0.0.2
+    with:
+      image_name: lasuite/meet-backend
+      context: .
+      file: ./Dockerfile
+      target: backend-production
+      docker_user: "1001:127"
+      is_multi_platform: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      should_push: ${{ inputs.publish || false }}
+      trivy_scan: true
+      trivy_ignore_files: ./.github/.trivyignore
+    secrets:
+      DOCKER_HUB_USER: ${{ secrets.DOCKER_HUB_USER }}
+      DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}

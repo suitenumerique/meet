@@ -118,7 +118,8 @@
     "columnShortcut": "Atajo"
   },
   "dialog": {
-    "heading": "Configuración"
+    "heading": "Configuración",
+    "version": "Versión {{version}}"
   },
   "language": {
     "heading": "Idioma",

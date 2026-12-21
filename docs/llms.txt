@@ -32,6 +32,7 @@ Most of what an administrator can change is a backend setting, an environment va
 - [Telephony](https://raw.githubusercontent.com/suitenumerique/meet/main/docs/self-hosting/configuration/telephony.md): dial-in through LiveKit SIP
 - [Email](https://raw.githubusercontent.com/suitenumerique/meet/main/docs/self-hosting/configuration/email.md): SMTP for invitations and recording links
 - [Theming](https://raw.githubusercontent.com/suitenumerique/meet/main/docs/self-hosting/configuration/theming.md): colors, fonts, logo and images without a rebuild
+- [Outlook add-in](https://raw.githubusercontent.com/suitenumerique/meet/main/docs/self-hosting/configuration/outlook-addin.md): the backend settings, frontend image and files that serve the add-in, as DINUM does
 
 ## Operating
 

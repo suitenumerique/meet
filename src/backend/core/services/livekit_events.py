@@ -2,6 +2,7 @@
 
 # pylint: disable=no-member
 
+import json
 import re
 import uuid
 from enum import Enum
@@ -359,13 +360,32 @@ class LiveKitEventsService:
             last_started_at=timezone.now()
         )
 
-        if settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED:
+        self._sync_stale_encryption_metadata(room, data.room.metadata)
+
+        if room.is_sip_available:
             try:
                 self.sip_management.ensure_dispatch_rule(room)
             except SIPException as e:
                 raise ActionFailedError(
                     f"Failed to create sip dispatch rule for room {room_id}"
                 ) from e
+
+    @staticmethod
+    def _sync_stale_encryption_metadata(room, raw_metadata):
+        """Sync a started room's metadata if it does not advertise its encryption mode.
+
+        The mode comes from the token of the participant who started the room.
+        It can be older than the room's last update, or missing when a SIP
+        device started the room.
+        """
+
+        try:
+            advertised_mode = json.loads(raw_metadata or "{}").get("encryption_mode")
+        except (ValueError, AttributeError):
+            advertised_mode = None
+
+        if advertised_mode != room.encryption_mode:
+            RoomManagement.sync_room_metadata(room)
 
     @staticmethod
     def _close_deleted_room(room_id):

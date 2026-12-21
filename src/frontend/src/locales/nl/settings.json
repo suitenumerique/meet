@@ -118,7 +118,8 @@
     "columnShortcut": "Sneltoets"
   },
   "dialog": {
-    "heading": "Instellingen"
+    "heading": "Instellingen",
+    "version": "Versie {{version}}"
   },
   "language": {
     "heading": "Taal",

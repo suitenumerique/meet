@@ -6,6 +6,7 @@ A LiveKit agent turns speech into live captions with a speech-to-text (STT) prov
 
 - Any participant can start subtitles, anonymous ones in a public room included.
 - The **Show subtitles** button shows on computers only.
+- Subtitles do not start in a room whose [end-to-end encryption](../../reference/env-variables.md#ENCRYPTION_ENABLED) is on, as the agent cannot read its audio.
 - With [`FRONTEND_ANALYTICS`](../../reference/env-variables.md#FRONTEND_ANALYTICS) set, it shows only to users with the [PostHog](https://posthog.com/docs/feature-flags) feature flag `subtitles`.
 
 The [multi-user transcriber agent](https://github.com/suitenumerique/meet/blob/main/src/agents/multi_user_transcriber.py) opens one STT stream per participant, for as long as the room runs. So the provider's bill grows with participants × time, and the agent's CPU, memory and network with participants, though one agent serves several rooms.

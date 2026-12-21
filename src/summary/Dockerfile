@@ -1,12 +1,15 @@
-FROM python:3.13.16-alpine3.24 AS base
+FROM python:3.13.18-alpine3.24 AS base
 
-RUN apk add --no-cache --upgrade 'ca-certificates>=20261020-r0' \
-    'musl-utils>=1.2.6-r3'
+RUN apk add --no-cache --upgrade 'busybox>=1.37.0-r32' \
+    'busybox-binsh>=1.37.0-r32' \
+    'ssl_client>=1.37.0-r32' \
+    'zlib>=1.3.2-r1' \
+    'sqlite-libs>=3.54.1-r0'
 
 
 # Install ffmpeg for audio/video processing (format conversion, extraction, compression)
 # See summary/core/file_service.py for usage.
-RUN apk add --no-cache "ffmpeg=8.1.3-r0" 'brotli-libs>=1.2.1-r0'
+RUN apk add --no-cache 'ffmpeg>=8.1.4-r0' 'brotli-libs>=1.2.1-r0'
 
 FROM base AS builder
 

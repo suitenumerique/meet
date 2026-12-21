@@ -19,8 +19,13 @@ from rest_framework.test import APIClient
 
 from core.analytics import AnalyticsEvent
 from core.audit.testing import find_events
-from core.external_api.serializers import RoomSerializer
-from core.factories import ApplicationFactory, RoomFactory, UserFactory
+from core.external_api import viewsets
+from core.factories import (
+    ApplicationFactory,
+    RecordingFactory,
+    RoomFactory,
+    UserFactory,
+)
 from core.models import (
     Application,
     ApplicationScope,
@@ -331,9 +336,39 @@ def test_api_rooms_list_expected_fields(settings):
         "slug",
         "access_level",
         "configuration",
+        "encryption_mode",
         "telephony",
         "url",
     }
+
+
+def test_api_rooms_list_expected_fields_encrypted_room(settings):
+    """An encrypted room shouldn't expose telephony related fields, as nobody
+    can dial in to it."""
+
+    settings.APPLICATION_BASE_URL = "https://example.com"
+    settings.ROOM_TELEPHONY_ENABLED = True
+
+    user = UserFactory()
+    RoomFactory(users=[(user, RoleChoices.OWNER)], encryption_mode="basic")
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_LIST])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.get("/external-api/v1.0/rooms/")
+
+    assert response.status_code == 200
+    assert set(response.data["results"][0].keys()) == {
+        "id",
+        "name",
+        "slug",
+        "access_level",
+        "configuration",
+        "encryption_mode",
+        "url",
+    }
+    assert response.data["results"][0]["encryption_mode"] == "basic"
 
 
 def test_api_rooms_list_expected_fields_without_telephony(settings):
@@ -506,6 +541,7 @@ def test_api_rooms_retrieve_success(settings):
         "slug": room.slug,
         "access_level": str(room.access_level),
         "configuration": room.configuration,
+        "encryption_mode": "none",
         "url": f"http://your-application.com/{room.slug}",
         "telephony": {
             "enabled": True,
@@ -513,6 +549,34 @@ def test_api_rooms_retrieve_success(settings):
             "pin_code": room.pin_code,
             "default_country": "US",
         },
+    }
+
+
+def test_api_rooms_retrieve_encrypted_room(settings):
+    """Retrieving an encrypted room should tell that it is encrypted, and give
+    no way to dial in to it."""
+    settings.APPLICATION_BASE_URL = "http://your-application.com"
+    settings.ROOM_TELEPHONY_ENABLED = True
+
+    user = UserFactory()
+    room = RoomFactory(users=[(user, RoleChoices.OWNER)], encryption_mode="basic")
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_RETRIEVE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.get(f"/external-api/v1.0/rooms/{room.id}/")
+
+    assert response.status_code == 200
+
+    assert response.data == {
+        "id": str(room.id),
+        "name": room.name,
+        "slug": room.slug,
+        "access_level": str(room.access_level),
+        "configuration": room.configuration,
+        "encryption_mode": "basic",
+        "url": f"http://your-application.com/{room.slug}",
     }
 
 
@@ -805,6 +869,67 @@ def test_api_rooms_create_readonly_enforcement():
     assert room.configuration == {}
 
 
+def test_api_rooms_create_encrypted(settings):
+    """An application can create an encrypted room, which nobody can dial in to."""
+    settings.ENCRYPTION_ENABLED = True
+    settings.ROOM_TELEPHONY_ENABLED = True
+
+    user = UserFactory()
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_CREATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.post(
+        "/external-api/v1.0/rooms/", {"encryption_mode": "basic"}, format="json"
+    )
+
+    assert response.status_code == 201
+    assert response.data["encryption_mode"] == "basic"
+    assert "telephony" not in response.data
+    assert Room.objects.get(id=response.data["id"]).encryption_mode == "basic"
+
+
+def test_api_rooms_create_encrypted_disabled(settings):
+    """An application cannot create an encrypted room when encryption is disabled
+    on the server."""
+    settings.ENCRYPTION_ENABLED = False
+
+    user = UserFactory()
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_CREATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.post(
+        "/external-api/v1.0/rooms/", {"encryption_mode": "basic"}, format="json"
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "encryption_mode": ["Encryption is not enabled on this server."]
+    }
+    assert Room.objects.exists() is False
+
+
+def test_api_rooms_create_ignores_user_default_encryption_mode(settings):
+    """An application creates rooms with the defaults of the external API, not
+    with the user's own ones: a room is only encrypted when the request asks."""
+    settings.ENCRYPTION_ENABLED = True
+
+    user = UserFactory(default_room_encryption_mode="basic")
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_CREATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.post("/external-api/v1.0/rooms/", {}, format="json")
+
+    assert response.status_code == 201
+    assert response.data["encryption_mode"] == "none"
+    assert Room.objects.get(id=response.data["id"]).encryption_mode == "none"
+
+
 def test_api_rooms_create_rejects_invalid_configuration():
     """Creating a room with unsupported configuration keys should fail."""
 
@@ -1075,6 +1200,7 @@ def test_api_rooms_update_owner_success(mock_update_metadata, settings):
         metadata={
             "configuration": {"everyone_can_mute": True},
             "access_level": RoomAccessLevel.RESTRICTED,
+            "encryption_mode": "none",
         },
     )
 
@@ -1112,6 +1238,7 @@ def test_api_rooms_update_replaces_configuration(mock_update_metadata):
         metadata={
             "configuration": {"everyone_can_mute": False},
             "access_level": room.access_level,
+            "encryption_mode": "none",
         },
     )
 
@@ -1243,6 +1370,160 @@ def test_api_rooms_update_readonly_enforcement(mock_update_metadata):
     # The one writable field in the payload was applied
     assert room.access_level == RoomAccessLevel.RESTRICTED
     mock_update_metadata.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("previous_mode", "new_mode"), [("none", "basic"), ("basic", "none")]
+)
+@mock.patch.object(RoomManagement, "sync_dispatch_rule")
+@mock.patch.object(RoomManagement, "update_metadata")
+def test_api_rooms_update_encryption_mode(
+    mock_update_metadata, mock_sync_dispatch_rule, previous_mode, new_mode, settings
+):
+    """An application can turn the encryption of a room on and off, which is
+    advertised in the LiveKit room metadata and applied to its SIP dispatch rule."""
+    settings.ENCRYPTION_ENABLED = True
+
+    user = UserFactory()
+    room = RoomFactory(
+        users=[(user, RoleChoices.OWNER)],
+        access_level=RoomAccessLevel.TRUSTED,
+        encryption_mode=previous_mode,
+    )
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_UPDATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.patch(
+        f"/external-api/v1.0/rooms/{room.id}/",
+        {"encryption_mode": new_mode},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert response.data["encryption_mode"] == new_mode
+
+    room.refresh_from_db()
+    assert room.encryption_mode == new_mode
+    assert room.access_level == RoomAccessLevel.TRUSTED
+
+    mock_update_metadata.assert_called_once_with(
+        room_name=str(room.id),
+        metadata={
+            "configuration": room.configuration,
+            "access_level": RoomAccessLevel.TRUSTED,
+            "encryption_mode": new_mode,
+        },
+    )
+    mock_sync_dispatch_rule.assert_called_once_with(room, is_live=True)
+
+
+@mock.patch.object(RoomManagement, "sync_dispatch_rule")
+@mock.patch.object(RoomManagement, "update_metadata")
+def test_api_rooms_update_other_fields_keep_dispatch_rule(
+    mock_update_metadata, mock_sync_dispatch_rule, settings
+):
+    """The SIP dispatch rule is left alone when the encryption mode is not what
+    changed."""
+    settings.ENCRYPTION_ENABLED = True
+
+    user = UserFactory()
+    room = RoomFactory(
+        users=[(user, RoleChoices.OWNER)],
+        access_level=RoomAccessLevel.TRUSTED,
+        encryption_mode="basic",
+    )
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_UPDATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.patch(
+        f"/external-api/v1.0/rooms/{room.id}/",
+        {"access_level": RoomAccessLevel.RESTRICTED, "encryption_mode": "basic"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    mock_update_metadata.assert_called_once()
+    mock_sync_dispatch_rule.assert_not_called()
+
+
+@mock.patch.object(RoomManagement, "sync_dispatch_rule")
+@mock.patch.object(RoomManagement, "update_metadata")
+def test_api_rooms_update_encryption_mode_disabled(
+    mock_update_metadata, mock_sync_dispatch_rule, settings
+):
+    """Once encryption is disabled on the server, an application can turn the
+    encryption of a room off, but not on."""
+    settings.ENCRYPTION_ENABLED = False
+
+    user = UserFactory()
+    room = RoomFactory(users=[(user, RoleChoices.OWNER)], encryption_mode="basic")
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_UPDATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.patch(
+        f"/external-api/v1.0/rooms/{room.id}/",
+        {"encryption_mode": "none"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    room.refresh_from_db()
+    assert room.encryption_mode == "none"
+    mock_update_metadata.assert_called_once()
+    mock_sync_dispatch_rule.assert_called_once_with(room, is_live=True)
+
+    response = client.patch(
+        f"/external-api/v1.0/rooms/{room.id}/",
+        {"encryption_mode": "basic"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "encryption_mode": ["Encryption is not enabled on this server."]
+    }
+    room.refresh_from_db()
+    assert room.encryption_mode == "none"
+    mock_update_metadata.assert_called_once()
+    mock_sync_dispatch_rule.assert_called_once()
+
+
+@mock.patch.object(RoomManagement, "sync_dispatch_rule")
+@mock.patch.object(RoomManagement, "update_metadata")
+def test_api_rooms_update_encryption_mode_while_recording(
+    mock_update_metadata, mock_sync_dispatch_rule, settings
+):
+    """An application cannot encrypt a room while it is being recorded."""
+    settings.ENCRYPTION_ENABLED = True
+
+    user = UserFactory()
+    room = RoomFactory(users=[(user, RoleChoices.OWNER)])
+    RecordingFactory(room=room, status="active")
+
+    token = generate_test_token(user, [ApplicationScope.ROOMS_UPDATE])
+
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    response = client.patch(
+        f"/external-api/v1.0/rooms/{room.id}/",
+        {"encryption_mode": "basic"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "encryption_mode": ["A room cannot be encrypted while it is being recorded."]
+    }
+    room.refresh_from_db()
+    assert room.encryption_mode == "none"
+    mock_update_metadata.assert_not_called()
+    mock_sync_dispatch_rule.assert_not_called()
 
 
 @mock.patch.object(RoomManagement, "update_metadata")
@@ -1436,6 +1717,7 @@ def test_api_rooms_update_tracks_analytics(mock_update_metadata, mock_capture):
         "access_level": RoomAccessLevel.RESTRICTED,
         "updated_fields": ["access_level", "configuration"],
         "previous_access_level": RoomAccessLevel.TRUSTED,
+        "previous_encryption_mode": "none",
         "client_id": str(application.client_id),
         "external_api": True,
         "auth_method": "ApplicationJWTAuthentication",
@@ -1457,19 +1739,19 @@ def test_api_rooms_update_soft_deleted_after_load(
         users=[(user, RoleChoices.OWNER)], access_level=RoomAccessLevel.TRUSTED
     )
 
-    original_is_valid = RoomSerializer.is_valid
+    original_get_object = viewsets.RoomViewSet.get_object
 
-    def soft_delete_while_validating(self, **kwargs):
-        is_valid = original_is_valid(self, **kwargs)
-        Room.all_objects.get(pk=self.instance.pk).soft_delete()
-        return is_valid
+    def soft_delete_after_load(self):
+        loaded_room = original_get_object(self)
+        Room.all_objects.get(pk=loaded_room.pk).soft_delete()
+        return loaded_room
 
     token = generate_test_token(user, [ApplicationScope.ROOMS_UPDATE])
 
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
-    with mock.patch.object(RoomSerializer, "is_valid", soft_delete_while_validating):
+    with mock.patch.object(viewsets.RoomViewSet, "get_object", soft_delete_after_load):
         response = client.patch(
             f"/external-api/v1.0/rooms/{room.id}/",
             {"access_level": RoomAccessLevel.RESTRICTED},
@@ -2705,7 +2987,11 @@ def test_api_rooms_create_is_audited(audit_events):
         "id": str(room.pk),
         "sub_type": "room",
         "name": room.name,
-        "raw": {"slug": room.slug, "access_level": "trusted"},
+        "raw": {
+            "slug": room.slug,
+            "access_level": "trusted",
+            "encryption_mode": "none",
+        },
     }
     assert event["client"]["ip"] == "1.2.3.4"
     assert event["http"]["request"]["method"] == "POST"
@@ -2767,6 +3053,7 @@ def test_api_rooms_update_is_audited(mock_update_metadata, audit_events):
     assert event["lasuite"]["details"] == {
         "updated_fields": ["access_level"],
         "previous_access_level": "trusted",
+        "previous_encryption_mode": "none",
     }
 
 

@@ -15,8 +15,15 @@ from urllib.parse import urlparse
 import boto3
 import requests
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from summary.core.config import get_settings
+from summary.core.exceptions import (
+    DefinitiveHTTPError,
+    RedactedHTTPError,
+    RetryableHTTPError,
+    request_error_class,
+)
 from summary.core.privacy import redact_url
 from summary.core.shared_models import WhisperXResponse
 
@@ -43,8 +50,8 @@ class NoAudioInFileError(TranscribeError):
     error_code = "no_audio_in_file"
 
 
-class CorruptedAudioFile(TranscribeError):
-    """Raised when a media file does not contain any audio."""
+class CorruptedAudioFile(DefinitiveHTTPError, TranscribeError):
+    """Raised when WhisperX rejects the audio file."""
 
     error_code = "corrupted_audio_file"
 
@@ -262,10 +269,16 @@ def extract_audio_from_media(media_info: MediaInfo) -> Path:
     return output_path
 
 
-class FileServiceException(Exception):
+class FileServiceException(RedactedHTTPError):
     """Base exception for file service operations."""
 
-    pass
+
+class RetryableRecordingDownloadError(FileServiceException, RetryableHTTPError):
+    """A recording download failed with a request error eligible for retry."""
+
+
+class DefinitiveRecordingDownloadError(FileServiceException, DefinitiveHTTPError):
+    """A recording download failed with a request error that cannot be retried."""
 
 
 def _build_s3_client():
@@ -319,8 +332,7 @@ class FileService:
         )
 
         if not cloud_storage_url:
-            logger.warning("Invalid cloud_storage_url '%s'", cloud_storage_url)
-            raise ValueError("Invalid cloud_storage_url")
+            raise ValueError("Missing or empty cloud_storage_url")
 
         extension = Path(urlparse(cloud_storage_url).path).suffix.lower()
         local_path: Path | None = None
@@ -354,17 +366,31 @@ class FileService:
             download_complete = True
             return local_path
 
-        except requests.RequestException:
-            raise FileServiceException(
-                "Unexpected error while downloading object from cloud_storage_url."
-            ) from None
+        except requests.RequestException as exc:
+            status_code = exc.response.status_code if exc.response is not None else None
+            retryable = request_error_class(exc) is RetryableHTTPError
+            error_class = (
+                RetryableRecordingDownloadError
+                if retryable
+                else DefinitiveRecordingDownloadError
+            )
+            error = error_class(
+                "Recording download failed",
+                cloud_storage_url,
+                type(exc).__name__,
+                status_code,
+                retryable,
+            )
+            logger.error("%s", error, extra={"upstream_url": error.upstream_url})
+            raise error from None
         finally:
             if local_path is not None and not download_complete:
                 try:
                     local_path.unlink(missing_ok=True)
                 except OSError as exc:
                     logger.warning(
-                        "Failed to remove temporary download %s: %s", local_path, exc
+                        "Failed to remove temporary recording download | errno=%s",
+                        exc.errno,
                     )
 
     def _validate_duration(self, duration_seconds: float) -> None:
@@ -387,9 +413,21 @@ class FileService:
     def read_cloud_storage_json(self, cloud_storage_url: str) -> dict:
         """Read and parse a JSON file from a url."""
         logger.info("Reading JSON: %s", redact_url(cloud_storage_url))
-        res = requests.get(cloud_storage_url, timeout=(10, 100))
-        res.raise_for_status()
-        return res.json()
+        res = None
+        try:
+            res = requests.get(cloud_storage_url, timeout=(10, 100))
+            res.raise_for_status()
+            return res.json()
+        except requests.RequestException as exc:
+            status_code = res.status_code if res is not None else None
+            error = FileServiceException(
+                "Metadata download failed",
+                cloud_storage_url,
+                type(exc).__name__,
+                status_code,
+            )
+            logger.error("%s", error, extra={"upstream_url": error.upstream_url})
+            raise error from None
 
     @contextmanager
     def prepare_audio_file(
@@ -445,15 +483,28 @@ class FileService:
                 except OSError as e:
                     logger.warning("Failed to remove temporary file %s: %s", path, e)
 
+    def _upload_object(self, key: str, data: bytes) -> None:
+        s3_client = self._s3_client
+        try:
+            s3_client.put_object(Bucket=self._bucket_name, Key=key, Body=data)
+        except ClientError as exc:
+            status_code = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            error = FileServiceException(
+                "S3 upload failed",
+                s3_client.meta.endpoint_url,
+                type(exc).__name__,
+                status_code if isinstance(status_code, int) else None,
+            )
+            logger.error("%s", error, extra={"upstream_url": error.upstream_url})
+            raise error from None
+
     def store_transcript(self, *, transcript: WhisperXResponse, job_id: str) -> None:
         """Store transcript in S3."""
         logger.info("Storing transcript for job id %s", job_id)
         transcript_path = f"{settings.aws_transcript_path}/{job_id}.json"
         logger.debug("Transcript path: %s", transcript_path)
         data = transcript.model_dump_json().encode()
-        self._s3_client.put_object(
-            Bucket=self._bucket_name, Key=transcript_path, Body=data
-        )
+        self._upload_object(transcript_path, data)
         logger.info("Transcript stored successfully for job id %s", job_id)
 
     def get_transcript_signed_url(self, job_id: str) -> str:
@@ -472,9 +523,7 @@ class FileService:
         summary_path = f"{settings.aws_summary_path}/{job_id}.txt"
         logger.debug("Summary path: %s", summary_path)
         data = summary.encode()
-        self._s3_client.put_object(
-            Bucket=self._bucket_name, Key=summary_path, Body=data
-        )
+        self._upload_object(summary_path, data)
         logger.info("Summary stored successfully for job id %s", job_id)
 
     def get_summary_signed_url(self, job_id: str) -> str:

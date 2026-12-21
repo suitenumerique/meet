@@ -330,7 +330,11 @@ def test_audit_log_describes_registered_targets(audit_events):
         "id": str(room.pk),
         "sub_type": "room",
         "name": "Daily standup",
-        "raw": {"slug": room.slug, "access_level": room.access_level},
+        "raw": {
+            "slug": room.slug,
+            "access_level": room.access_level,
+            "encryption_mode": "none",
+        },
     }
     assert "user" not in audit_events[0]
     assert "user_target" not in audit_events[0]["lasuite"]

@@ -1167,6 +1167,11 @@ class Base(Configuration):
         environ_prefix=None,
     )
 
+    # End-to-end encryption
+    ENCRYPTION_ENABLED = values.BooleanValue(
+        False, environ_name="ENCRYPTION_ENABLED", environ_prefix=None
+    )
+
     # External Applications
     APPLICATION_ENABLED = values.BooleanValue(
         False, environ_name="APPLICATION_ENABLED", environ_prefix=None
@@ -1212,6 +1217,11 @@ class Base(Configuration):
     APPLICATION_BASE_URL = values.Value(
         None,
         environ_name="APPLICATION_BASE_URL",
+        environ_prefix=None,
+    )
+    APPLICATION_DOMAIN_REQUIRED = values.BooleanValue(
+        False,
+        environ_name="APPLICATION_DOMAIN_REQUIRED",
         environ_prefix=None,
     )
 

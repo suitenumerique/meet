@@ -165,6 +165,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `RESOURCE_DEFAULT_ACCESS_LEVEL`{#RESOURCE_DEFAULT_ACCESS_LEVEL} | No | `public` | Access level of a new room whose creator picked none under Settings → Rooms. Values: `public`, `trusted`, `restricted`, see [Room access levels](../user/features-controls.md#access-levels). |
+| `ENCRYPTION_ENABLED`{#ENCRYPTION_ENABLED} | No | `False` | Let a room's owners and administrators turn its end-to-end encryption on, with `encryption_mode` on `/api/v1.0/rooms/` or on the [external API](external-api.md#creating-and-updating-a-room), and let users have the rooms they create in the web app encrypted by default. With `False`, no default applies, and a room already encrypted stays so, still without recording, subtitles or dial-in. The web app does not encrypt meetings yet: leave it `False` until it does |
 | `ALLOW_UNREGISTERED_ROOMS`{#ALLOW_UNREGISTERED_ROOMS} | No | `True` | Let anyone join a meeting under a room code that matches no room. With `False`, an anonymous visitor gets a 404, and a signed-in one creates the room, see [Unauthenticated access](../self-hosting/configuration/sso.md#unauthenticated-access) |
 | `ALLOW_UNSECURE_USER_LISTING`{#ALLOW_UNSECURE_USER_LISTING} | No | `False` | Lets any signed-in user list users and search them by email, with `GET /api/v1.0/users/?q=`. When it is off, the list is empty |
 | `LOBBY_WAITING_TIMEOUT`{#LOBBY_WAITING_TIMEOUT} | No | `6` | Seconds a waiting request survives without a status poll; the waiting page's polling keeps it alive |
@@ -592,6 +593,7 @@ Every variable marked **Yes** must be set for the service to start, even with su
 | `CELERY_BROKER_URL` | No | `redis://redis/0` | Celery broker URL |
 | `CELERY_RESULT_BACKEND`{#CELERY_RESULT_BACKEND} | No | `redis://redis/0` | Celery result backend URL |
 | `CELERY_MAX_RETRIES`{#CELERY_MAX_RETRIES} | No | `1` | Maximum retries for a failed Celery task |
+| `HTTP_RETRYABLE_STATUS_LIST`{#HTTP_RETRYABLE_STATUS_LIST} | No | `[408, 429, 500, 502, 503, 504]` | HTTP status codes eligible for task retries when downloading recordings, calling WhisperX, delivering webhooks, or pushing to Docs. Timeouts and interrupted transfers are also eligible |
 | `TRANSCRIBE_QUEUE_V2`{#TRANSCRIBE_QUEUE_V2} | No | `transcribe-queue-v2` | Celery queue name for transcription tasks |
 | `SUMMARIZE_QUEUE_V2`{#SUMMARIZE_QUEUE_V2} | No | `summarize-queue-v2` | Celery queue name for summarization tasks |
 | `CALL_WEBHOOK_QUEUE_V2`{#CALL_WEBHOOK_QUEUE_V2} | No | `call-webhook-queue-v2` | Celery queue name for result-callback tasks |

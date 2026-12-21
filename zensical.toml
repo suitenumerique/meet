@@ -47,7 +47,8 @@ nav = [
       {"Real-time Subtitles" = "self-hosting/configuration/subtitles.md"},
       {"Telephony" = "self-hosting/configuration/telephony.md"},
       {"Email (SMTP)" = "self-hosting/configuration/email.md"},
-      {"Theming" = "self-hosting/configuration/theming.md"}
+      {"Theming" = "self-hosting/configuration/theming.md"},
+      {"Outlook Add-in" = "self-hosting/configuration/outlook-addin.md"}
     ]},
     {"Operating" = [
       {"Security" = "reference/security.md"},

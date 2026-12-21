@@ -246,3 +246,4 @@ lk egress list --url https://livekit.example.com --api-key meet --api-secret "$S
 
 - The video layout is fixed to LiveKit's `speaker-light`.
 - No shareable link with an embedded video player.
+- No recording or transcription of a room whose [end-to-end encryption](../../reference/env-variables.md#ENCRYPTION_ENABLED) is on, as the server cannot read its media: the start is refused, and so is encrypting a room while it is recorded.

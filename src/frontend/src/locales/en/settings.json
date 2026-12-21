@@ -118,7 +118,8 @@
     "columnShortcut": "Shortcut"
   },
   "dialog": {
-    "heading": "Settings"
+    "heading": "Settings",
+    "version": "Version {{version}}"
   },
   "language": {
     "heading": "Language",

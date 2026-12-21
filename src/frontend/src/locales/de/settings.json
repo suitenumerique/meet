@@ -118,7 +118,8 @@
     "columnShortcut": "Tastenkürzel"
   },
   "dialog": {
-    "heading": "Einstellungen"
+    "heading": "Einstellungen",
+    "version": "Version {{version}}"
   },
   "language": {
     "heading": "Sprache",

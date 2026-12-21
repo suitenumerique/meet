@@ -1,12 +1,22 @@
 """Regression tests for observability privacy boundaries."""
 
 import logging
+from contextlib import nullcontext
+from io import BytesIO
 from unittest.mock import Mock
 
 import pytest
 import requests
+import responses
+from celery.exceptions import Retry
 
-from summary.core import analytics, celery_worker, webhook_service
+from summary.core import analytics, celery_worker, docs_service, webhook_service
+from summary.core.exceptions import DefinitiveHTTPError, RetryableHTTPError
+from summary.core.file_service import (
+    CorruptedAudioFile,
+    FileService,
+    FileServiceException,
+)
 from summary.core.llm_service import LLMException, LLMService
 from summary.core.privacy import redact_url
 from summary.core.sentry import before_breadcrumb, before_send
@@ -22,14 +32,20 @@ def test_url_redaction():
 
 
 def test_sentry_scrubs_events_and_breadcrumbs():
-    """Untrusted exception messages and breadcrumb data never leave in events."""
+    """Keep application text and scrub URLs, request data, and breadcrumbs."""
+    redacted_url = "https://example.com/file?[redacted]"
     event = {
         "request": {"url": URL, "data": CANARY, "query_string": CANARY},
+        "logentry": {
+            "message": "Download failed at %s",
+            "formatted": f"Download failed at {URL}",
+            "params": (URL,),
+        },
         "exception": {
             "values": [
                 {
                     "type": "ValueError",
-                    "value": CANARY,
+                    "value": f"Download failed at {URL}",
                     "stacktrace": {"frames": [{"vars": {"job_id": "job-1"}}]},
                 }
             ]
@@ -38,7 +54,16 @@ def test_sentry_scrubs_events_and_breadcrumbs():
     }
     result = before_send(event, {})
     assert CANARY not in str(result)
+    assert result["request"] == {"url": redacted_url}
+    assert result["logentry"] == {
+        "message": "Download failed at %s",
+        "formatted": f"Download failed at {redacted_url}",
+        "params": [redacted_url],
+    }
     assert result["exception"]["values"][0]["type"] == "ValueError"
+    assert result["exception"]["values"][0]["value"] == (
+        f"Download failed at {redacted_url}"
+    )
     assert result["exception"]["values"][0]["stacktrace"]["frames"][0]["vars"] == {
         "job_id": "job-1"
     }
@@ -75,6 +100,7 @@ def test_llm_exception_does_not_include_upstream_message(caplog):
     )
     with caplog.at_level(logging.DEBUG), pytest.raises(LLMException) as exc:
         LLMService(observability).call("system", CANARY, "test")
+    assert "error_type=ValueError http_status=None" in str(exc.value)
     assert CANARY not in str(exc.value)
     assert CANARY not in caplog.text
     assert exc.value.__suppress_context__
@@ -111,19 +137,184 @@ def test_webhook_content_is_only_logged_at_debug(
     assert "Document document-123 submitted (HTTP 200)" in caplog.text
 
 
-def test_webhook_failure_keeps_retry_category(monkeypatch, settings_override):
+def test_webhook_failure_keeps_retry_category(monkeypatch, settings_override, caplog):
     """Webhook exceptions remain retryable without upstream text."""
     monkeypatch.setattr(webhook_service, "settings", settings_override)
     monkeypatch.setattr(
         webhook_service.requests,
         "post",
-        Mock(side_effect=requests.RequestException(URL)),
+        Mock(side_effect=requests.ReadTimeout(URL)),
     )
     payload = SummarizeWebhookSuccessPayload(job_id="job", summary_data_url=URL)
-    with pytest.raises(requests.RequestException) as exc:
+    with pytest.raises(RetryableHTTPError) as exc:
         webhook_service.call_webhook_v2(tenant_id="test-tenant", payload=payload)
+    assert isinstance(
+        exc.value, tuple(celery_worker.call_webhook_v2_task.autoretry_for)
+    )
+    assert "error_type=ReadTimeout http_status=None" in str(exc.value)
     assert CANARY not in str(exc.value)
     assert exc.value.__suppress_context__
+    assert (
+        "Webhook delivery failed | error_type=ReadTimeout http_status=None"
+        in caplog.text
+    )
+    assert CANARY not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "error_class"), [(403, DefinitiveHTTPError), (503, RetryableHTTPError)]
+)
+def test_webhook_http_failure_logs_status(
+    monkeypatch, settings_override, caplog, status, error_class
+):
+    """Webhook status failures retain their status and use the shared retry policy."""
+    monkeypatch.setattr(webhook_service, "settings", settings_override)
+    tenant = settings_override.get_authorized_tenant(tenant_id="test-tenant")
+    payload = SummarizeWebhookSuccessPayload(job_id="job", summary_data_url=URL)
+    with responses.RequestsMock() as upstream:
+        upstream.post(tenant.webhook_url, status=status, body=CANARY)
+        with pytest.raises(error_class, match="Webhook delivery failed") as exc:
+            webhook_service.call_webhook_v2(tenant_id=tenant.id, payload=payload)
+    assert f"error_type=HTTPError http_status={status}" in str(exc.value)
+    assert (
+        f"Webhook delivery failed | error_type=HTTPError http_status={status}"
+        in caplog.text
+    )
+    assert CANARY not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "error_class", "attempts"),
+    [(403, DefinitiveHTTPError, 1), (503, RetryableHTTPError, 2)],
+)
+def test_docs_logs_final_status_after_retries(
+    monkeypatch, caplog, status, error_class, attempts
+):
+    """Docs exposes the final HTTP status and classifies it for task retries."""
+    settings = docs_service.settings.model_copy(
+        update={"webhook_max_retries": 1, "webhook_status_forcelist": [503]}
+    )
+    monkeypatch.setattr(docs_service, "settings", settings)
+    url = f"https://example.com/docs?signature={CANARY}"
+    with responses.RequestsMock() as upstream:
+        failure = upstream.post(url, status=status, body=CANARY)
+        with pytest.raises(error_class, match="Docs delivery failed") as exc:
+            docs_service._post_with_retries(url=url, data={"content": CANARY})
+        assert failure.call_count == attempts
+    assert exc.value.__suppress_context__
+    assert f"error_type=HTTPError http_status={status}" in str(exc.value)
+    assert exc.value.args[1] == "https://example.com/docs?[redacted]"
+    assert (
+        f"Docs delivery failed | error_type=HTTPError http_status={status}"
+        in caplog.text
+    )
+    assert CANARY not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "expected_error", "error_type"),
+    [
+        (400, CorruptedAudioFile, "HTTPError"),
+        (401, DefinitiveHTTPError, "HTTPError"),
+        (503, RetryableHTTPError, "HTTPError"),
+        (200, RetryableHTTPError, "JSONDecodeError"),
+        (None, RetryableHTTPError, "ReadTimeout"),
+    ],
+)
+def test_whisperx_failure_keeps_safe_diagnostics(
+    monkeypatch, caplog, status, expected_error, error_type
+):
+    """WhisperX logs failure metadata and keeps the existing task outcomes."""
+    monkeypatch.setattr(
+        celery_worker.file_service,
+        "prepare_audio_file",
+        Mock(return_value=nullcontext((BytesIO(b"audio"), {"duration": 1}))),
+    )
+    monkeypatch.setattr(celery_worker, "metadata_manager", Mock())
+    url = f"{celery_worker.settings.whisperx_base_url.rstrip('/')}/audio/transcriptions"
+    with responses.RequestsMock() as upstream:
+        if status is None:
+            upstream.post(url, body=requests.ReadTimeout(URL))
+        else:
+            upstream.post(url, status=status, body=CANARY)
+        with pytest.raises(expected_error) as exc:
+            celery_worker.transcribe_audio(
+                task_id="job", language="en", cloud_storage_url=URL, raises=True
+            )
+    assert exc.value.__suppress_context__
+    details = f"error_type={error_type} http_status={status}"
+    assert details in str(exc.value)
+    assert exc.value.args[1] == url
+    assert any(
+        record.levelno == logging.ERROR and details in record.getMessage()
+        for record in caplog.records
+    )
+    assert CANARY not in str(exc.value)
+    assert CANARY not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("status", "error_type"), [(404, "HTTPError"), (200, "JSONDecodeError")]
+)
+def test_metadata_download_failures_are_safe(caplog, status, error_type):
+    """Metadata failures keep the status and conceal signed URLs and JSON."""
+    url = f"https://example.com/metadata?signature={CANARY}"
+    with responses.RequestsMock() as upstream:
+        upstream.get(url, status=status, body=CANARY)
+        with pytest.raises(
+            FileServiceException, match="Metadata download failed"
+        ) as exc:
+            FileService().read_cloud_storage_json(url)
+    assert exc.value.__suppress_context__
+    assert f"error_type={error_type} http_status={status}" in str(exc.value)
+    assert exc.value.args[1] == "https://example.com/metadata?[redacted]"
+    assert f"error_type={error_type} http_status={status}" in caplog.text
+    assert CANARY not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("error_class", "status"), [(RetryableHTTPError, 503), (DefinitiveHTTPError, 403)]
+)
+def test_safe_http_error_round_trips_through_celery(error_class, status):
+    """Celery preserves the exception class and redacted diagnostic arguments."""
+    error = error_class("Webhook delivery failed", URL, "HTTPError", status)
+    backend = celery_worker.celery.backend
+
+    restored = backend.exception_to_python(backend.prepare_exception(error))
+
+    assert type(restored) is error_class
+    assert restored.args == error.args
+    assert CANARY not in str(restored)
+
+
+@pytest.mark.parametrize(
+    ("error_class", "status", "expected_error"),
+    [(RetryableHTTPError, 503, Retry), (DefinitiveHTTPError, 403, DefinitiveHTTPError)],
+)
+def test_summary_task_only_retries_retryable_http_errors(
+    monkeypatch, error_class, status, expected_error
+):
+    """The summary task's general retry rule excludes definitive HTTP failures."""
+    error = error_class("Docs delivery failed", URL, "HTTPError", status)
+    monkeypatch.setattr(
+        celery_worker, "summarize_transcription_internals", Mock(side_effect=error)
+    )
+    task = celery_worker.summarize_v2_task
+    retry = Mock(side_effect=Retry)
+    monkeypatch.setattr(task, "retry", retry)
+    with pytest.raises(expected_error):
+        task.run(
+            {
+                "tenant_id": "test-tenant",
+                "user_sub": "user",
+                "received_at": "2026-01-01T10:00:00Z",
+                "content": "transcript",
+            }
+        )
+    if expected_error is Retry:
+        retry.assert_called_once_with(exc=error)
+    else:
+        retry.assert_not_called()
 
 
 def test_analytics_failure_does_not_chain_payload(monkeypatch):
@@ -199,8 +390,12 @@ def test_invalid_llm_json_is_sanitized():
     ("url", "expected"),
     [
         (None, "[redacted]"),
+        ("example.com/path", "[redacted]"),
+        ("ftp://example.com/path", "[redacted]"),
+        ("https:///path", "[redacted]"),
         ("https://[invalid?secret=value", "[redacted]"),
         ("https://example.com/path#fragment", "https://example.com/path"),
+        ("https://example.com/path#fragment?secret", "https://example.com/path"),
         ("https://example.com/path?", "https://example.com/path?[redacted]"),
     ],
 )

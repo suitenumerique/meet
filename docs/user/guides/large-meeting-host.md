@@ -45,6 +45,8 @@ Share the work: one person teaches, the other admits latecomers and watches the 
 
 To keep participants muted, turn off **Turn on microphone** in **Host settings**. **Enable video** and **Share their screen** work the same way, and turning off **Mute others** stops participants muting each other.
 
+**Make speaker** appears in the menu beside a name in **See everyone** once you have turned off the microphone, the camera or the screen share in **Host settings**. Click it to let one person speak anyway: they use their microphone, camera and screen share like a co-host, with no other power. They do not need to be signed in. **Remove speaker role** takes it back, and so does leaving the meeting: make them speaker again when they return.
+
 ### Remove someone
 
 <figure markdown="span">
@@ -60,7 +62,6 @@ Start it from **More tools**, see [Recording](../recording.md#recording).
 
 ## What Meet cannot do
 
-- A switch already off keeps a new co-host muted until they rejoin. Make co-hosts first. In progress: [#1919](https://github.com/suitenumerique/meet/issues/1919).
 - No one can unmute someone else, and there is no button to turn off a single participant's camera.
 - A removed or denied person can always ask to join again.
 - No breakout rooms. In progress: [#1765](https://github.com/suitenumerique/meet/pull/1765).

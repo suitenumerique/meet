@@ -37,6 +37,7 @@ def test_api_rooms_retrieve_anonymous_private_pk():
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
 
@@ -56,6 +57,7 @@ def test_api_rooms_retrieve_anonymous_trusted_pk():
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
 
@@ -74,6 +76,7 @@ def test_api_rooms_retrieve_anonymous_private_pk_no_dashes():
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
 
@@ -90,6 +93,7 @@ def test_api_rooms_retrieve_anonymous_private_slug():
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
 
@@ -106,6 +110,7 @@ def test_api_rooms_retrieve_anonymous_private_slug_not_normalized():
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
 
@@ -123,6 +128,7 @@ def test_api_rooms_retrieve_anonymous_unregistered_allowed(mock_token):
     assert response.json() == {
         "id": None,
         "slug": "unregistered-room",
+        "encryption_mode": "none",
         "access_level": "public",
     }
 
@@ -143,6 +149,7 @@ def test_api_rooms_retrieve_anonymous_unregistered_allowed_not_normalized(mock_t
     assert response.json() == {
         "id": None,
         "slug": "reunion",
+        "encryption_mode": "none",
         "access_level": "public",
     }
 
@@ -232,6 +239,7 @@ def test_api_rooms_retrieve_anonymous_public(mock_token, audit_events):
         "name": room.name,
         "pin_code": room.pin_code,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
     mock_token.assert_not_called()
@@ -266,6 +274,7 @@ def test_api_rooms_retrieve_authenticated_public(mock_token):
         "name": room.name,
         "pin_code": room.pin_code,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
     mock_token.assert_not_called()
@@ -296,6 +305,7 @@ def test_api_rooms_retrieve_authenticated_trusted(mock_token):
         "name": room.name,
         "pin_code": room.pin_code,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
     mock_token.assert_not_called()
@@ -323,6 +333,7 @@ def test_api_rooms_retrieve_authenticated():
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
 
@@ -361,6 +372,7 @@ def test_api_rooms_retrieve_members(mock_token, django_assert_num_queries, setti
         "name": room.name,
         "pin_code": room.pin_code,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
     mock_token.assert_not_called()
@@ -401,6 +413,7 @@ def test_api_rooms_retrieve_administrators(
                 "user": {
                     "default_room_access_level": None,
                     "default_room_configuration": {},
+                    "default_room_encryption_mode": "none",
                     "id": str(other_user_access.user.id),
                     "email": other_user_access.user.email,
                     "full_name": other_user_access.user.full_name,
@@ -416,6 +429,7 @@ def test_api_rooms_retrieve_administrators(
                 "user": {
                     "default_room_access_level": None,
                     "default_room_configuration": {},
+                    "default_room_encryption_mode": "none",
                     "id": str(user_access.user.id),
                     "email": user_access.user.email,
                     "full_name": user_access.user.full_name,
@@ -436,6 +450,7 @@ def test_api_rooms_retrieve_administrators(
         "name": room.name,
         "pin_code": room.pin_code,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
 
     mock_token.assert_not_called()
@@ -545,3 +560,17 @@ def test_api_rooms_retrieve_pin_code_exposure(
     assert ("pin_code" in response.json()) is pin_code_exposed
     if pin_code_exposed:
         assert response.json()["pin_code"] == room.pin_code
+
+
+@pytest.mark.parametrize("access_level", RoomAccessLevel.values)
+def test_api_rooms_retrieve_encryption_mode(access_level):
+    """
+    The encryption mode should be exposed to anyone, even before going
+    through the lobby: joining an encrypted room takes its key.
+    """
+    room = RoomFactory(access_level=access_level, encryption_mode="basic")
+
+    response = APIClient().get(f"/api/v1.0/rooms/{room.id!s}/")
+
+    assert response.status_code == 200
+    assert response.json()["encryption_mode"] == "basic"

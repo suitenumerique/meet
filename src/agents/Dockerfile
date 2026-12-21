@@ -4,11 +4,15 @@ FROM python:3.14.10-slim AS base
 RUN sed -i "s|^URIs: http://|URIs: https://|" /etc/apt/sources.list.d/debian.sources \
     && apt-get update && apt-get install -y --no-install-recommends  \
     ca-certificates \
+    libc-bin \
+    libc6 \
     libglib2.0-0 \
     libgobject-2.0-0 \
     libpcre2-8-0 \
     libssl3t64 \
     libzstd1 \
+    login.defs \
+    passwd \
     && rm -rf /var/lib/apt/lists/*
 
 

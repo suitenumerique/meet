@@ -285,6 +285,33 @@ def test_join_success(mock_sip_management, settings, client, audit_events):
     assert room.pin_code not in json.dumps(event)
 
 
+@mock.patch("core.roomkit.viewsets.analytics.capture")
+@mock.patch("core.roomkit.viewsets.SIPManagement")
+def test_join_encrypted_room(mock_sip_management, mock_capture, settings, client):
+    """
+    A device should not be let in an encrypted room, whose media it cannot
+    read: no dispatch rule is created.
+    """
+
+    settings.ROOMKIT_ENABLED = True
+    settings.ROOMKIT_SERVER_TO_SERVER_API_TOKEN = "testAuthToken"
+
+    room = RoomFactory(pin_code="1234567890", encryption_mode="basic")
+
+    response = client.post(
+        "/api/v1.0/roomkit/join/",
+        {"pin_code": room.pin_code},
+        HTTP_AUTHORIZATION="Bearer testAuthToken",
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {
+        "detail": "This room cannot be joined from a SIP device."
+    }
+    mock_sip_management.return_value.ensure_dispatch_rule.assert_not_called()
+    mock_capture.assert_not_called()
+
+
 @mock.patch("core.roomkit.viewsets.SIPManagement")
 def test_join_dispatch_rule_already_exists(
     mock_sip_management, settings, client, audit_events

@@ -146,11 +146,25 @@ class RoomRoleService:
 
     @staticmethod
     def _get_livekit_changes(room: models.Room, role: str, participant) -> dict:
-        """Return what LiveKit is missing for `participant` to hold `role`."""
+        """Return what LiveKit is missing for `participant` to hold `role`.
+
+        The role decides the publish permissions from now on, so the speaker
+        exemption ends with them: the attribute must not outlive what it
+        stands for.
+        """
         changes = {}
+        attributes = {}
 
         if participant.attributes.get("room_role") != role:
-            changes["attributes"] = {"room_role": role}
+            attributes["room_role"] = role
+
+        # Set by hosts, from the frontend, on the participants they exempt from the
+        # room publish restrictions. It lives in LiveKit only.
+        if participant.attributes.get("is_speaker"):
+            attributes["is_speaker"] = ""
+
+        if attributes:
+            changes["attributes"] = attributes
 
         room_sources = room.configuration.get("can_publish_sources")
         sources = sorted(

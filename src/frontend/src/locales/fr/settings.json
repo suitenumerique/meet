@@ -118,7 +118,8 @@
     "columnShortcut": "Raccourci"
   },
   "dialog": {
-    "heading": "Paramètres"
+    "heading": "Paramètres",
+    "version": "Version {{version}}"
   },
   "language": {
     "heading": "Langue",

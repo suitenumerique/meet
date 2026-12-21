@@ -38,3 +38,14 @@ def test_api_config_retrieve_livekit_reconnect_settings(settings):
         "give_up_after_ms": 600000,
         "backoff_reset_ms": 60000,
     }
+
+
+@pytest.mark.parametrize("is_enabled", [True, False])
+def test_api_config_retrieve_encryption(settings, is_enabled):
+    """The frontend should know whether rooms can be encrypted."""
+    settings.ENCRYPTION_ENABLED = is_enabled
+
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == 200
+    assert response.json()["encryption"] == {"is_enabled": is_enabled}

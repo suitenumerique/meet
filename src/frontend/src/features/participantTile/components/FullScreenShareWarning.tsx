@@ -1,12 +1,14 @@
 import { css } from '@/styled-system/css'
 import { Button, Text } from '@/primitives'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { screenSharePreferenceStore } from '@/stores/screenSharePreferences'
 import { useSnapshot } from 'valtio'
 import type { TrackReferenceOrPlaceholder } from '@livekit/components-core'
 import { useTranslation } from 'react-i18next'
 import { useSize } from '@/features/rooms/livekit/hooks/useResizeObserver'
 import { LocalParticipant } from 'livekit-client'
+import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
+import { clearScreenReaderAnnouncement } from '@/stores/screenReaderAnnouncer'
 
 export const FullScreenShareWarning = ({
   trackReference,
@@ -54,6 +56,32 @@ export const FullScreenShareWarning = ({
 
   const shouldShowWarning =
     screenSharePreferences.enabled && isFullScreenSharing
+
+  const announce = useScreenReaderAnnounce()
+  const message = t('message')
+  const stopButtonRef = useRef<HTMLButtonElement>(null)
+
+  // The warning shows up while the browser's screen picker may still hold the
+  // focus. A screen reader ignores the page at that moment, and the browser
+  // then gives the focus back to the share button. So wait until the page has
+  // the focus again before announcing the warning and moving to its buttons.
+  useEffect(() => {
+    if (!shouldShowWarning) return
+    const showWarning = () => {
+      announce(message, 'assertive')
+      stopButtonRef.current?.focus()
+    }
+    if (document.hasFocus()) {
+      showWarning()
+    } else {
+      window.addEventListener('focus', showWarning, { once: true })
+    }
+    // Do not leave the message in the live region once the warning is gone.
+    return () => {
+      window.removeEventListener('focus', showWarning)
+      clearScreenReaderAnnouncement(message)
+    }
+  }, [shouldShowWarning, message, announce])
 
   const handleStopScreenShare = async () => {
     const participant = trackReference.participant
@@ -109,7 +137,6 @@ export const FullScreenShareWarning = ({
             })}
           >
             <Text
-              role="alert"
               style={{
                 color: 'white',
                 flexBasis: '55%',
@@ -118,7 +145,7 @@ export const FullScreenShareWarning = ({
               margin={false}
               wrap={'pretty'}
             >
-              {t('message')}
+              {message}
             </Text>
             <div
               className={css({
@@ -129,8 +156,7 @@ export const FullScreenShareWarning = ({
               })}
             >
               <Button
-                // eslint-disable-next-line jsx-a11y/no-autofocus
-                autoFocus
+                ref={stopButtonRef}
                 variant="tertiary"
                 size="sm"
                 style={{

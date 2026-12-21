@@ -67,6 +67,11 @@ class Settings(BaseSettings):
         }
     )
 
+    # HTTP status codes eligible for task retries.
+    http_retryable_status_list: frozenset[int] = frozenset(
+        {408, 429, 500, 502, 503, 504}
+    )
+
     # Celery settings
     celery_broker_url: str = "redis://redis/0"
     celery_result_backend: str = "redis://redis/0"

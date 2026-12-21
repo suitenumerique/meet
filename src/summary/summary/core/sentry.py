@@ -6,6 +6,7 @@ import sentry_sdk
 from sentry_sdk.scrubber import DEFAULT_DENYLIST, DEFAULT_PII_DENYLIST, EventScrubber
 
 from summary.core.config import get_settings
+from summary.core.exceptions import RedactedHTTPError
 from summary.core.privacy import redact_url
 
 # Exact names (case-insensitive) of variables and dict keys to redact.
@@ -111,21 +112,25 @@ def _scrub_strings(value):
         )
     if isinstance(value, dict):
         return {key: _scrub_strings(item) for key, item in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [_scrub_strings(item) for item in value]
     return value
 
 
 def before_send(event, hint):
-    """Keep exception types and stacks, but discard untrusted message text."""
-    del hint
+    """Keep scrubbed event text and attach upstream URLs as additional data."""
+    exc_info = hint.get("exc_info")
+    if exc_info and isinstance(exc_info[1], RedactedHTTPError):
+        event.setdefault("extra", {})["upstream_url"] = exc_info[1].upstream_url
     event.pop("message", None)
-    event.pop("logentry", None)
     request = event.get("request", {})
     request.pop("data", None)
     request.pop("query_string", None)
-    for exception in event.get("exception", {}).get("values", []):
-        exception["value"] = "[Filtered]"
+    # The HTTP integration stores these separately from the URL string.
+    for span in event.get("spans", ()):
+        data = span.get("data") or {}
+        data.pop("http.query", None)
+        data.pop("http.fragment", None)
     return _scrub_strings(event)
 
 
