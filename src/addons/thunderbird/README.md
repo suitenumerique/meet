@@ -248,6 +248,27 @@ on, add the add-on's identifier to the comma-separated
 `extensions.experiments.allowed` preference, in the Config Editor or with the
 `Preferences` policy, keeping the identifiers already there.
 
+### Builds from this repository
+
+This repository does not publish any `.xpi`: each one carries the address of
+a deployment, so each deployment builds and serves its own.
+[suitenumerique/meet-addon-thunderbird-dinum](https://github.com/suitenumerique/meet-addon-thunderbird-dinum)
+does it for DINUM's deployments and can be taken as an example: a workflow
+builds the add-on with its settings and publishes the `.xpi` as a release.
+
+This repository can tell such a repository when to build. With the variable
+`THUNDERBIRD_ADDON_BUILD_REPOSITORY` (`owner/name`) and the secret
+`THUNDERBIRD_ADDON_BUILD_TOKEN` set here, the workflow
+`meet-thunderbird-addon-builds.yml` starts the workflow `build.yml` of that
+repository, as a manual run would (`workflow_dispatch`): with an empty `tag`
+input when a push to `main` changes the add-on, and with the tag on each
+release tag.
+
+Starting a workflow takes a token with write access to the Actions of that
+repository: a fine-grained token limited to it, with the permission "Actions:
+write" and no other. Such a token can start the workflows of that repository,
+not change its code or publish a release directly.
+
 ### Updates
 
 Thunderbird updates a self-distributed add-on from the address given in

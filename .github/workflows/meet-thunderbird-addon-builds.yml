@@ -1,0 +1,36 @@
+name: Meet Thunderbird add-on Builds
+
+# An .xpi is built for one deployment, whose address it carries: this
+# repository does not build any to distribute. It tells the repository of a
+# deployment, when one is configured, that the add-on changed on main or that
+# a release was tagged, by starting the workflow that builds and publishes
+# its own there.
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+    # For the pushes to main. GitHub does not evaluate path filters for tags:
+    # every release asks for a build.
+    paths:
+      - "src/addons/thunderbird/**"
+      - ".github/workflows/meet-thunderbird-addon-builds.yml"
+
+permissions: {}
+
+jobs:
+  request-thunderbird-addon-build:
+    if: vars.THUNDERBIRD_ADDON_BUILD_REPOSITORY != ''
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Start the build in the deployment's repository
+        env:
+          # A token limited to that repository, with "Actions: write" alone.
+          GH_TOKEN: ${{ secrets.THUNDERBIRD_ADDON_BUILD_TOKEN }}
+          BUILD_REPOSITORY: ${{ vars.THUNDERBIRD_ADDON_BUILD_REPOSITORY }}
+          # The release to build. Empty: main.
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          gh workflow run build.yml --repo "${BUILD_REPOSITORY}" -f "tag=${TAG}"
