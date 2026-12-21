@@ -3,6 +3,7 @@ import type { ProcessorConfig } from '.'
 
 const reportError = vi.fn()
 const wrapperInit = vi.fn()
+const wrapperDestroy = vi.fn()
 const segmentForVideo = vi.fn()
 
 vi.mock('@/features/analytics/telemetry', () => ({
@@ -23,10 +24,14 @@ vi.mock('@livekit/track-processors', () => ({
   BackgroundProcessor: () => ({
     init: (opts: unknown) => wrapperInit(opts),
     restart: (opts: unknown) => wrapperInit(opts),
+    destroy: () => wrapperDestroy(),
     transformer: { imageSegmenter: { segmentForVideo } },
     processedTrack: 'library output',
   }),
 }))
+
+// Let the timers and promise callbacks already queued run.
+const flush = () => new Promise((resolve) => setTimeout(resolve))
 
 const load = async () => ({
   check: await import('./segmentationCheck'),
@@ -38,6 +43,8 @@ beforeEach(() => {
   reportError.mockReset()
   wrapperInit.mockReset()
   wrapperInit.mockResolvedValue(undefined)
+  wrapperDestroy.mockReset()
+  wrapperDestroy.mockResolvedValue(undefined)
   segmentForVideo.mockReset()
   vi.stubGlobal(
     'ImageData',
@@ -62,115 +69,57 @@ describe('markSegmentationUnavailable', () => {
   })
 })
 
+describe('removeIfAttached', () => {
+  const effect = { name: 'failed effect' }
+  // Calls removeIfAttached for a camera track holding `current`, and
+  // returns that track's stopProcessor.
+  const removeFrom = async (
+    current: unknown,
+    stopProcessor = vi.fn(async () => {})
+  ) => {
+    const { check } = await load()
+    // @ts-expect-error the test passes only what the helper reads
+    check.removeIfAttached(effect, {
+      stopProcessor,
+      getProcessor: () => current,
+    })
+    return stopProcessor
+  }
+
+  it('stops the effect the track holds', async () => {
+    expect(await removeFrom(effect)).toHaveBeenCalledOnce()
+  })
+
+  it('leaves alone an effect the track holds instead', async () => {
+    expect(await removeFrom({ name: 'another effect' })).not.toHaveBeenCalled()
+  })
+
+  it('reports a stop that fails', async () => {
+    await removeFrom(
+      effect,
+      vi.fn(async () => {
+        throw new Error('track ended')
+      })
+    )
+    // Lets the rejected stop's catch run.
+    await flush()
+    expect(reportError).toHaveBeenCalledOnce()
+  })
+})
+
 describe('UnifiedBackgroundTrackProcessor.init', () => {
   const blur = { type: 'blur', blurRadius: 10 } as ProcessorConfig
-  // A camera track as setProcessor drives it: it holds one effect and tells
-  // its listeners each time that changes.
-  const options = () => {
-    const stopProcessor = vi.fn(async () => {})
-    const handlers = new Map<string, Set<(arg?: unknown) => void>>()
-    const track = {
-      current: undefined as unknown,
-      emit: (event: string, arg?: unknown) =>
-        [...(handlers.get(event) ?? [])].forEach((handler) => handler(arg)),
-      listening: () =>
-        [...handlers.values()].reduce((sum, set) => sum + set.size, 0),
-    }
-    return {
-      stopProcessor,
-      track,
-      opts: {
-        kind: 'video',
-        track: {},
-        localTrack: {
-          stopProcessor,
-          getProcessor: () => track.current,
-          on: (event: string, handler: (arg?: unknown) => void) => {
-            handlers.set(event, (handlers.get(event) ?? new Set()).add(handler))
-          },
-          off: (event: string, handler: (arg?: unknown) => void) => {
-            handlers.get(event)?.delete(handler)
-          },
-        },
-      },
-    }
-  }
+  const opts = { kind: 'video', track: {} }
   const failSegmenting = () =>
     segmentForVideo.mockImplementation(() => {
       throw new Error('unsupported shader version')
     })
-
-  // Switching effects, setProcessor stops the previous one, which announces
-  // no processor, before it assigns and announces the new one.
-  it('removes itself once the track takes it after a swap', async () => {
-    failSegmenting()
-    const { effect } = await load()
-    const { opts, stopProcessor, track } = options()
-    track.current = { name: 'previous effect' }
-    const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
-    // @ts-expect-error the test passes only what init reads
-    await failing.init(opts)
-    expect(stopProcessor).not.toHaveBeenCalled()
-    track.current = undefined
-    track.emit('trackProcessorUpdate')
-    expect(stopProcessor).not.toHaveBeenCalled()
-    track.current = failing
-    track.emit('trackProcessorUpdate', failing)
-    expect(stopProcessor).toHaveBeenCalledOnce()
-    expect(track.listening()).toBe(0)
-  })
-
-  it('leaves alone an effect the track takes instead', async () => {
-    failSegmenting()
-    const { effect } = await load()
-    const { opts, stopProcessor, track } = options()
-    const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
-    // @ts-expect-error the test passes only what init reads
-    await failing.init(opts)
-    track.emit('trackProcessorUpdate', { name: 'another effect' })
-    track.emit('trackProcessorUpdate', failing)
-    expect(stopProcessor).not.toHaveBeenCalled()
-    expect(track.listening()).toBe(0)
-  })
-
-  it('stops listening when the track ends before taking it', async () => {
-    failSegmenting()
-    const { effect } = await load()
-    const { opts, stopProcessor, track } = options()
-    const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
-    // @ts-expect-error the test passes only what init reads
-    await failing.init(opts)
-    track.emit('ended')
-    expect(track.listening()).toBe(0)
-    track.emit('trackProcessorUpdate', failing)
-    expect(stopProcessor).not.toHaveBeenCalled()
-  })
-
-  // A camera turned off while the effect starts emits neither event.
-  it('gives up and reports when the track never takes it', async () => {
-    vi.useFakeTimers()
-    try {
-      failSegmenting()
-      const { effect } = await load()
-      const { opts, stopProcessor, track } = options()
-      // @ts-expect-error the test passes only what init reads
-      await new effect.UnifiedBackgroundTrackProcessor(blur).init(opts)
-      expect(track.listening()).toBe(2)
-      vi.advanceTimersByTime(2000)
-      expect(track.listening()).toBe(0)
-      expect(stopProcessor).not.toHaveBeenCalled()
-      expect(reportError).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
 
   // livekit hands the sender the processed track whenever it has one, in
   // setProcessor, after a restart and in its backup-codec loop.
   it('reports no output once dropped, so the camera itself stays on the senders', async () => {
     failSegmenting()
     const { effect } = await load()
-    const { opts } = options()
     const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
     expect(failing.processedTrack).toBe('library output')
     // @ts-expect-error the test passes only what init reads
@@ -178,75 +127,82 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     expect(failing.processedTrack).toBeUndefined()
   })
 
-  it('gives its output back once a restart segments again', async () => {
-    failSegmenting()
-    const { effect } = await load()
-    const { opts } = options()
-    const effectOnce = new effect.UnifiedBackgroundTrackProcessor(blur)
-    // @ts-expect-error the test passes only what init reads
-    await effectOnce.init(opts)
-    expect(effectOnce.processedTrack).toBeUndefined()
-    segmentForVideo.mockReset()
-    // @ts-expect-error the test passes only what restart reads
-    await effectOnce.restart(opts)
-    expect(effectOnce.processedTrack).toBe('library output')
-  })
-
   it('keeps the effect where a frame segments', async () => {
     const { check, effect } = await load()
-    const { opts, stopProcessor } = options()
     const working = new effect.UnifiedBackgroundTrackProcessor(blur)
     // @ts-expect-error the test passes only what init reads
     await working.init(opts)
     expect(check.isSegmentationUnavailable()).toBe(false)
     expect(check.dropReason(working)).toBeUndefined()
-    expect(stopProcessor).not.toHaveBeenCalled()
+    expect(wrapperDestroy).not.toHaveBeenCalled()
   })
 
-  it('resolves, removes itself and turns effects off where the first frame throws', async () => {
+  it('resolves, tears its pipeline down and turns effects off where the first frame throws', async () => {
     failSegmenting()
     const { check, effect } = await load()
     const unavailable = vi.fn()
     check.onSegmentationUnavailable(unavailable)
-    const { opts, stopProcessor, track } = options()
     const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
-    track.current = failing
     // @ts-expect-error the test passes only what init reads
     await failing.init(opts)
     expect(check.isSegmentationUnavailable()).toBe(true)
     expect(check.dropReason(failing)).toBe('cannot-segment')
     expect(unavailable).toHaveBeenCalledOnce()
-    expect(stopProcessor).toHaveBeenCalledOnce()
+    expect(wrapperDestroy).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledOnce()
   })
 
-  it('resolves and removes itself where the library fails to start, leaving effects on', async () => {
+  it('resolves where the library fails to start, leaving effects on', async () => {
     wrapperInit.mockRejectedValue(new Error('Failed to fetch'))
     const { check, effect } = await load()
     const unavailable = vi.fn()
     check.onSegmentationUnavailable(unavailable)
-    const { opts, stopProcessor, track } = options()
     const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
-    track.current = failing
     // @ts-expect-error the test passes only what init reads
     await failing.init(opts)
     expect(check.isSegmentationUnavailable()).toBe(false)
     expect(check.dropReason(failing)).toBe('start-failed')
     expect(unavailable).not.toHaveBeenCalled()
-    expect(stopProcessor).toHaveBeenCalledOnce()
+    // The real wrapper ignores this destroy, since it never reached running.
+    expect(wrapperDestroy).toHaveBeenCalledOnce()
   })
 
-  it('removes itself where a restart cannot segment', async () => {
+  it('resolves where the teardown of a dropped effect fails, and reports it', async () => {
+    failSegmenting()
+    wrapperDestroy.mockRejectedValue(new Error('already torn down'))
+    const { effect } = await load()
+    const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
+    // @ts-expect-error the test passes only what init reads
+    await expect(failing.init(opts)).resolves.toBeUndefined()
+    // One report for the drop, one for the teardown that failed.
+    expect(reportError).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops itself where a restart cannot segment', async () => {
     const { check, effect } = await load()
-    const { opts, stopProcessor, track } = options()
     const restarted = new effect.UnifiedBackgroundTrackProcessor(blur)
-    track.current = restarted
     // @ts-expect-error the test passes only what init reads
     await restarted.init(opts)
     failSegmenting()
     // @ts-expect-error the test passes only what restart reads
     await restarted.restart(opts)
     expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(stopProcessor).toHaveBeenCalledOnce()
+    expect(restarted.processedTrack).toBeUndefined()
+    expect(wrapperDestroy).toHaveBeenCalledOnce()
+  })
+
+  // An unmute restarts the effect; one whose start failed must not come
+  // back on without a click.
+  it('stays dropped through a restart', async () => {
+    wrapperInit.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const { check, effect } = await load()
+    const failed = new effect.UnifiedBackgroundTrackProcessor(blur)
+    // @ts-expect-error the test passes only what init reads
+    await failed.init(opts)
+    // @ts-expect-error the test passes only what restart reads
+    await failed.restart(opts)
+    expect(wrapperInit).toHaveBeenCalledOnce()
+    expect(check.dropReason(failed)).toBe('start-failed')
+    expect(failed.processedTrack).toBeUndefined()
   })
 })

@@ -52,7 +52,6 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
     if (
       !(await startAndSegmentOneFrame(
         this,
-        opts.localTrack,
         () => this.processor.init(opts),
         () => this.segmentOneFrame()
       ))
@@ -70,11 +69,11 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   }
 
   // A camera unmuted or switched restarts the effect, which builds a new
-  // segmenter, so it is checked again.
+  // segmenter, so it is checked again. A dropped effect stays dropped.
   async restart(opts: ProcessorOptions<Track.Kind>) {
+    if (dropReason(this)) return
     await startAndSegmentOneFrame(
       this,
-      opts.localTrack,
       () => this.processor.restart(opts),
       () => this.segmentOneFrame()
     )

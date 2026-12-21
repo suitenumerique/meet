@@ -39,6 +39,7 @@ import { useTrackToggle } from '@livekit/components-react'
 import { Loader } from '@/primitives/Loader'
 import { useSyncAfterDelay } from '@/hooks/useSyncAfterDelay'
 import { FunnyEffects } from './FunnyEffects'
+import { FaceLandmarksProcessor } from '../blur/FaceLandmarksProcessor'
 import { useHasFunnyEffectsAccess } from '../../hooks/useHasFunnyEffectsAccess'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 import {
@@ -305,12 +306,16 @@ export const EffectsConfiguration = ({
           saveProcessorConfig(undefined)
         } else if (
           !processor ||
+          dropReason(processor) ||
+          processor instanceof FaceLandmarksProcessor ||
           (processor.options.type !== config.type &&
             !BackgroundProcessorFactory.hasModernApiSupport())
         ) {
-          // Change processor. The camera enable above restarts the running
-          // effect, which can turn effects off mid-click; the factory then
-          // builds none.
+          // Change processor. A dropped one never runs again, and a face
+          // effect takes no background options, so each is replaced rather
+          // than updated. The camera enable above restarts
+          // the running effect, which can turn effects off mid-click; the
+          // factory then builds none.
           const newProcessor = BackgroundProcessorFactory.getProcessor(config)
           if (!newProcessor) {
             await undoCameraOn()

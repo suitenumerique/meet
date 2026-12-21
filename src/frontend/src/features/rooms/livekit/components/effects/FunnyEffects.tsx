@@ -53,6 +53,10 @@ export const FunnyEffects = ({
         await processor?.update(newOptions)
       } else {
         const newProcessor = new FaceLandmarksProcessor(newOptions)
+        // Stop the running effect first: a background effect whose frame
+        // fails while this one starts asks the track to stop it, and that
+        // stop waits for setProcessor, so it would remove this effect.
+        if (videoTrack.getProcessor()) await videoTrack.stopProcessor()
         await videoTrack.setProcessor(newProcessor)
       }
     } catch (e) {

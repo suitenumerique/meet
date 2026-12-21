@@ -1,9 +1,4 @@
-import {
-  type LocalTrack,
-  type Track,
-  type TrackProcessor,
-  TrackEvent,
-} from 'livekit-client'
+import type { LocalTrack, Track, TrackProcessor } from 'livekit-client'
 import { reportError } from '@/features/analytics/telemetry'
 
 /**
@@ -34,65 +29,17 @@ export const markSegmentationUnavailable = () => {
   listeners.forEach((listener) => listener())
 }
 
-// The wait for the track to take the failed effect gives up after this
-// long: a camera turned off mid-init emits neither event the wait listens
-// for, so without a bound the pair would listen forever.
-const NEVER_ATTACHED_WINDOW_MS = 2000
-
 /**
- * Stops the effect once the track holds it. setProcessor assigns it only
- * after its init returns and the previous effect is gone, and announces it
- * with TrackProcessorUpdate while it still holds the track's lock, so the
- * stop asked for there runs before any later change. The update without a
- * processor, sent as the previous effect leaves, is not the one awaited.
- * Nothing attaching within the window gives up with a report rather than
- * listening forever.
- *
- * Until the stop runs, the dropped effect reports no processedTrack, so
- * setProcessor, a restart and the video track's loop over its backup-codec
- * senders, which runs after the lock is released, all leave the camera
- * itself on the senders.
- */
-const stopWhenAttached = (
-  effect: TrackProcessor<Track.Kind>,
-  localTrack: LocalTrack | undefined,
-  error: unknown
-) => {
-  if (!localTrack) return
-  if (localTrack.getProcessor() === effect) {
-    void localTrack.stopProcessor()
-    return
-  }
-  const giveUp = setTimeout(() => {
-    stopListening()
-    reportError('effects_processor_failure', error, {
-      context: 'Failed effect never attached; could not stop it',
-    })
-  }, NEVER_ATTACHED_WINDOW_MS)
-  const onUpdate = (processor?: TrackProcessor<Track.Kind>) => {
-    if (processor === undefined) return
-    stopListening()
-    if (processor === effect) void localTrack.stopProcessor()
-  }
-  const stopListening = () => {
-    clearTimeout(giveUp)
-    localTrack.off(TrackEvent.TrackProcessorUpdate, onUpdate)
-    localTrack.off(TrackEvent.Ended, stopListening)
-  }
-  localTrack.on(TrackEvent.TrackProcessorUpdate, onUpdate)
-  localTrack.on(TrackEvent.Ended, stopListening)
-}
-
-/**
- * Called by an effect whose start or frame failed: its camera goes out
- * without it, never frozen nor unprocessed under the effect's name. The
- * effect's init then resolves, so no caller fails to start the camera; a
- * caller learns what happened from dropReason. Only a failure to segment
- * turns effects off for the page; a failed start leaves the next try free.
+ * Called by an effect whose start or frame failed: records why. Each
+ * effect's processedTrack reads undefined once dropReason is set, so livekit
+ * sends the camera itself wherever it reads one: setProcessor, a restart and
+ * the loop over backup-codec senders. The effect's init still resolves, so
+ * no caller fails to start the camera; a caller learns what happened from
+ * dropReason. Only a failure to segment turns effects off for the page; a
+ * failed start leaves the next try free.
  */
 export const dropUnavailableEffect = (
   effect: TrackProcessor<Track.Kind>,
-  localTrack: LocalTrack | undefined,
   error: unknown,
   cannotSegment: boolean
 ) => {
@@ -105,20 +52,40 @@ export const dropUnavailableEffect = (
   })
   dropped.set(effect, reason)
   if (reason === 'cannot-segment') markSegmentationUnavailable()
-  stopWhenAttached(effect, localTrack, error)
+}
+
+/**
+ * Removes an effect the track holds, for a frame that fails after the effect
+ * started running. The sender already carries its output then, and livekit
+ * reads processedTrack again only on setProcessor or a restart, so an
+ * undefined one alone would leave the frozen output on the sender. An effect
+ * dropped in init or restart was never sent: it stays on the track, inert,
+ * until another effect replaces it or the track ends.
+ */
+export const removeIfAttached = (
+  effect: TrackProcessor<Track.Kind>,
+  localTrack: LocalTrack | undefined
+) => {
+  if (localTrack?.getProcessor() !== effect) return
+  localTrack.stopProcessor().catch((error: unknown) => {
+    reportError('effects_processor_failure', error, {
+      context: 'Could not remove a failed effect from the camera',
+    })
+  })
 }
 
 /**
  * Runs an effect's start, then segments one frame: MediaPipe sets up its
  * graph on the first frame and throws there when the browser cannot run it.
- * On a failure the effect is dropped and this returns false; only a failure
- * on the frame proves the browser cannot segment, so a download that fails
- * keeps the saved effect. A start that succeeds, a restart included, gives
- * the effect its output back.
+ * On a failure the effect is dropped for good, torn down so a pipeline it
+ * started stops reading the camera while it stays on the track, and this
+ * returns false. A library start that failed leaves nothing its destroy can
+ * reach.
+ * Only a failure on the frame proves the browser cannot segment, so a
+ * download that fails keeps the saved effect.
  */
 export const startAndSegmentOneFrame = async (
   effect: TrackProcessor<Track.Kind>,
-  localTrack: LocalTrack | undefined,
   start: () => Promise<unknown>,
   segmentOneFrame: () => void
 ) => {
@@ -127,10 +94,16 @@ export const startAndSegmentOneFrame = async (
     await start()
     started = true
     segmentOneFrame()
-    dropped.delete(effect)
     return true
   } catch (error) {
-    dropUnavailableEffect(effect, localTrack, error, started)
+    dropUnavailableEffect(effect, error, started)
+    // livekit destroys the effect again when it replaces it; each effect's
+    // destroy does nothing the second time.
+    await effect.destroy().catch((teardownError: unknown) => {
+      reportError('effects_processor_failure', teardownError, {
+        context: 'Could not tear down a dropped effect',
+      })
+    })
     return false
   }
 }

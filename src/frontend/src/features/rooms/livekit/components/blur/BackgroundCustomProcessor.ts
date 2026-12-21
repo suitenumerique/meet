@@ -22,6 +22,7 @@ import { captureEvent } from '@/features/analytics/telemetry.ts'
 import {
   dropReason,
   dropUnavailableEffect,
+  removeIfAttached,
   startAndSegmentOneFrame,
 } from './segmentationCheck'
 
@@ -106,7 +107,6 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     // so a download that fails there keeps the saved effect.
     const segments = await startAndSegmentOneFrame(
       this,
-      opts.localTrack,
       () => this.initSegmenter(),
       () =>
         this.imageSegmenter!.segmentForVideo(
@@ -188,10 +188,15 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     }
   }
 
-  // A failure past the probe must drop the effect like one at init, or the
-  // frozen processed track stays attached. Built once, not on every frame.
+  // A failure past the probe drops the effect like one at init, and removes
+  // it if the track already sends its output, which would stay frozen.
+  // Built once, not on every frame.
   private dropOnFrameFailure = (error: unknown) => {
-    dropUnavailableEffect(this, this.localTrack, error, true)
+    // A destroy landing mid-frame empties what the frame reads, so the frame
+    // throws; that is no failure to segment.
+    if (!this.timerWorker) return
+    dropUnavailableEffect(this, error, true)
+    removeIfAttached(this, this.localTrack)
   }
 
   async initSegmenter() {
@@ -384,7 +389,9 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     return element
   }
 
+  // A dropped effect stays dropped.
   async restart(opts: ProcessorOptions<Track.Kind>) {
+    if (dropReason(this)) return
     await this.destroy()
     return this.init(opts)
   }
@@ -396,11 +403,21 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
     this.timerWorker?.terminate()
     this.timerWorker = undefined
-    // A restart whose download fails keeps no new segmenter, and the stop
-    // that follows destroys again: close each one once.
+    // A failed init destroys itself and livekit destroys again when it
+    // replaces the effect: close each segmenter once.
     this.imageSegmenter?.close()
     this.imageSegmenter = undefined
     this.outputTrack?.stop()
     this.outputTrack = undefined
+    // A dropped effect stays on the track for the call: release its
+    // buffers too. init builds them again.
+    this.outputCanvas = undefined
+    this.outputCanvasCtx = undefined
+    this.segmentationMaskCanvas = undefined
+    this.segmentationMaskCanvasCtx = undefined
+    this.sourceImageData = undefined
+    this.segmentationMask = undefined
+    this.imageSegmenterResult = undefined
+    this.virtualBackgroundImage = undefined
   }
 }
