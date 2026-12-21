@@ -236,6 +236,49 @@ def test_open_overtaken_retries_a_failed_rewrite_of_the_newer_key(livekit):
     assert live_metadata(livekit)["breakout"]["session_id"] == str(newer.id)
 
 
+def test_open_overtaken_gives_up_when_both_rewrites_fail(livekit, caplog):
+    """A rewrite of the newer split's key that fails twice is logged and raised."""
+    room = RoomFactory()
+    real_write = services._write_metadata
+    racers = []
+    main_writes = []
+
+    def racing_write(room_id, **changes):
+        if threading.current_thread().name == "racer":
+            return real_write(room_id, **changes)
+        if "metadata" in changes:
+            main_writes.append(changes)
+        if len(main_writes) == 1 and not racers:
+            close = threading.Thread(
+                name="racer",
+                target=run_closing,
+                args=(services.close_active_sessions, room.id),
+                kwargs={"clear_metadata": True},
+            )
+            newer = threading.Thread(
+                name="racer",
+                target=run_closing,
+                args=(services.open_session, room, UserFactory(), ROOMS[::-1]),
+            )
+            racers.extend([close, newer])
+            for racer in racers:
+                racer.start()
+                racer.join(timeout=5)
+        elif len(main_writes) > 1:
+            raise services.MediaServerError()
+        return real_write(room_id, **changes)
+
+    with (
+        mock.patch.object(services, "_write_metadata", new=racing_write),
+        pytest.raises(services.MediaServerError),
+    ):
+        services.open_session(room, UserFactory(), ROOMS)
+
+    assert len(main_writes) == 3
+    assert "may name closed split" in caplog.text
+    models.BreakoutSession.objects.get(is_active=True)
+
+
 def test_open_taking_back_a_late_write_keeps_a_newer_splits_key(livekit):
     """An open whose write landed over a newer split's key, then failed, gives it back."""
     room = RoomFactory()

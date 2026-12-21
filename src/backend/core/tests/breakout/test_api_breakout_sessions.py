@@ -386,11 +386,13 @@ def test_api_breakout_sessions_create_take_back_fails(livekit, owner_room):
     """A metadata write that may have landed and cannot be taken back keeps its session to close."""
     room, client = owner_room
     store = livekit.room.update_room_metadata.side_effect
-    livekit.room.update_room_metadata.side_effect = TimeoutError
+    livekit.room.update_room_metadata.side_effect = aiohttp.ServerDisconnectedError()
 
     response = client.post(url(room), payload(["alice"], ["bob"]), "json")
 
     assert response.status_code == 503
+    # The write, then the take-back that failed too.
+    assert livekit.room.update_room_metadata.await_count == 2
     session = models.BreakoutSession.objects.get()
     assert session.is_active
     assert [s["id"] for s in client.get(url(room)).json()] == [str(session.id)]

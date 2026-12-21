@@ -906,7 +906,7 @@
       "assign": "Sala para {{name}}",
       "open": "Abrir salas",
       "recording": "Abrir las salas detiene la grabación.",
-      "recordingSaving": "La grabación todavía se está guardando. Podrá abrir las salas cuando termine.",
+      "recordingSaving": "La grabación todavía se está guardando. Podrás abrir las salas cuando termine.",
       "notInBrowser": "Los participantes que no se unieron desde un navegador, por teléfono por ejemplo, no se pueden asignar a una sala."
     },
     "active": {

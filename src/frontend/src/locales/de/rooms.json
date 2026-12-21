@@ -911,7 +911,7 @@
       "assign": "Raum für {{name}}",
       "open": "Räume öffnen",
       "recording": "Das Öffnen der Räume beendet die Aufnahme.",
-      "recordingSaving": "Die Aufnahme wird noch gespeichert. Sie können die Räume öffnen, sobald dies abgeschlossen ist.",
+      "recordingSaving": "Die Aufnahme wird noch gespeichert. Du kannst die Räume öffnen, sobald dies abgeschlossen ist.",
       "notInBrowser": "Teilnehmende, die nicht über einen Browser beigetreten sind, etwa per Telefon, können keinem Raum zugewiesen werden."
     },
     "active": {
