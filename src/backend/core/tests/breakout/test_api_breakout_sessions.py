@@ -333,7 +333,7 @@ def test_api_breakout_sessions_create_meeting_not_live(livekit, owner_room):
 def test_api_breakout_sessions_create_metadata_write_times_out_after_landing(
     livekit, owner_room
 ):
-    """A metadata write that lands, then times out, is taken back."""
+    """A metadata write that lands, then times out, keeps its split for a Close."""
     room, client = owner_room
     update = livekit.room.update_room_metadata
     store = update.side_effect
@@ -344,6 +344,35 @@ def test_api_breakout_sessions_create_metadata_write_times_out_after_landing(
             raise TimeoutError
 
     update.side_effect = land_then_time_out
+
+    response = client.post(url(room), payload(["alice"], ["bob"]), "json")
+
+    assert response.status_code == 503
+    assert update.await_count == 1
+    assert "breakout" in written_metadata(livekit)
+    session = models.BreakoutSession.objects.get()
+    assert [s["id"] for s in client.get(url(room)).json()] == [str(session.id)]
+
+    response = client.post(url(room, f"{session.id!s}/close/"))
+
+    assert response.status_code == 200
+    assert written_metadata(livekit) == {"access_level": "public"}
+
+
+def test_api_breakout_sessions_create_metadata_write_drops_after_landing(
+    livekit, owner_room
+):
+    """A metadata write that lands, then loses its connection, is taken back."""
+    room, client = owner_room
+    update = livekit.room.update_room_metadata
+    store = update.side_effect
+
+    async def land_then_drop(request):
+        await store(request)
+        if update.await_count == 1:
+            raise aiohttp.ServerDisconnectedError()
+
+    update.side_effect = land_then_drop
 
     response = client.post(url(room), payload(["alice"], ["bob"]), "json")
 
@@ -374,7 +403,7 @@ def test_api_breakout_sessions_create_take_back_fails(livekit, owner_room):
 
 
 def test_api_breakout_sessions_media_server_call_is_bounded(livekit, owner_room):
-    """A media server that never answers costs two deadlines and the lock between them."""
+    """A media server that never answers costs one deadline, with no take-back after it."""
     room, client = owner_room
 
     async def hang(*args, **kwargs):
@@ -388,7 +417,8 @@ def test_api_breakout_sessions_media_server_call_is_bounded(livekit, owner_room)
 
     assert time.monotonic() - started < 1
     assert response.status_code == 503
-    assert livekit.room.update_room_metadata.await_count == 2
+    assert livekit.room.update_room_metadata.await_count == 1
+    assert models.BreakoutSession.objects.get().is_active
 
 
 # Recording

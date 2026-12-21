@@ -15,6 +15,7 @@ from core.recording.worker.exceptions import RecordingStopError
 from core.recording.worker.factories import get_worker_service
 from core.recording.worker.mediator import WorkerServiceMediator
 from core.services.room_management import (
+    MetadataWriteTimeout,
     RoomManagement,
     RoomManagementException,
     RoomNotFoundException,
@@ -180,7 +181,9 @@ def open_session(room, user, rooms, stop_recording=False):
     2. Refuse while a recorder runs, or a recording starts.
     3. Under the meeting's row lock, store the session, its rooms and who goes where.
     4. Write the split into the LiveKit room's metadata, which every browser reads.
-       A failed or unanswered write deletes the session again.
+       A refused write deletes the session again. An unanswered one may still
+       land, so the session stays active for the panel to list and a Close to
+       remove whatever landed.
     """
     if stop_recording:
         _stop_recordings(room)
@@ -222,8 +225,9 @@ def open_session(room, user, rooms, stop_recording=False):
         is_live = _write_metadata(
             room.id, metadata={METADATA_KEY: _split_metadata(session)}
         )
-    except MediaServerError:
-        _take_back(room, session)
+    except MediaServerError as error:
+        if not isinstance(error.__cause__, MetadataWriteTimeout):
+            _take_back(room, session)
         raise
     # No LiveKit room: nobody is in the meeting to split.
     if not is_live:
