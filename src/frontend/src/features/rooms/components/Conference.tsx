@@ -8,7 +8,6 @@ import {
 import {
   ConnectionError,
   ConnectionErrorReason,
-  DisconnectReason,
   MediaDeviceFailure,
   type Room,
   type RoomOptions,
@@ -16,10 +15,12 @@ import {
 } from 'livekit-client'
 import { getMediaDeviceFailure } from '@/features/rooms/livekit/utils/mediaPermissions'
 import { keys } from '@/api/queryKeys'
+import { queryClient } from '@/api/queryClient'
 import { Screen } from '@/layout/Screen'
 import { QueryAware } from '@/components/QueryAware'
 import { ErrorScreen } from '@/components/ErrorScreen'
 import { joinRoom } from '../api/joinRoom'
+import type { ApiLiveKit } from '../api/ApiRoom'
 import { useCreateRoom } from '../api/createRoom'
 import { InviteDialog } from './InviteDialog'
 import { VideoConference } from '../livekit/prefabs/VideoConference'
@@ -31,10 +32,9 @@ import {
   captureMediaEvent,
   reportError,
 } from '@/features/analytics/telemetry'
-import { type ApiConfig, useConfig } from '@/api/useConfig'
+import { useConfig } from '@/api/useConfig'
 import { isFireFox } from '@/utils/livekit'
 import { useIsMobile } from '@/utils/useIsMobile'
-import { navigateTo } from '@/navigation/navigateTo'
 import { PictureInPictureConference } from '@/features/pip/components/PictureInPictureConference'
 import { notifyAutoMutedOnJoin } from '@/features/notifications/utils'
 import { useSnapshot } from 'valtio'
@@ -44,8 +44,14 @@ import { WatchMediaDeviceErrors } from './WatchMediaDeviceErrors'
 import { MeetDevtools } from '@/features/devtools'
 import { VOICE_AUDIO_CONSTRAINTS } from '@/features/rooms/livekit/utils/constants'
 import { resolveAudioOutputDeviceId } from '@/features/rooms/utils/resolveAudioOutputDeviceId'
-import { ConnectionEndReason } from '@/features/rooms/utils/connectionEndReason'
 import { createLiveKitRoom } from '@/features/rooms/livekit/utils/reconnectPolicy'
+import {
+  getUrlToWarmUp,
+  shouldConnect,
+  toConnectionUrl,
+} from '@/features/rooms/livekit/utils/clusterConnection'
+import { useConnectionRecovery } from '../hooks/useConnectionRecovery'
+import { ConnectionRecoveryDialog } from './ConnectionRecoveryDialog'
 
 // Some clients (like DINUM) operate in bandwidth-constrained environments
 // These settings help ensure successful connections in poor network conditions
@@ -53,6 +59,8 @@ const connectOptions = {
   maxRetries: 5, // Default: 1. Only for unreachable server scenarios
   peerConnectionTimeout: 60000, // Default: 15s. Extended for slow TURN/TLS negotiation
 }
+
+const WARM_UP_TIMEOUT_MS = 5_000
 
 const handleError = (e: Error) => {
   const failure = getMediaDeviceFailure(e)
@@ -72,20 +80,46 @@ const handleError = (e: Error) => {
   })
 }
 
+const handleErrorWithRecovery = (e: Error) => {
+  if (
+    e instanceof ConnectionError &&
+    e.reason === ConnectionErrorReason.NotAllowed &&
+    e.status === 404
+  ) {
+    return
+  }
+  handleError(e)
+}
+
 /**
  * Warm up connection to LiveKit server before joining room
  * This prefetch helps reduce initial connection latency by establishing
  * an early HTTP connection to the WebRTC signaling server
  *
- * It should cache DNS and TLS keys.
+ * It should cache DNS and TLS keys. It is waited for WARM_UP_TIMEOUT_MS at
+ * most, so that an unreachable cluster delays the connection by that much only.
  */
-const warmUpConnection = async (room: Room, livekit: ApiConfig['livekit']) => {
-  await room.prepareConnection(livekit.url)
+const warmUpConnection = async (
+  room: Room,
+  url: string,
+  enableFirefoxProxyWorkaround: boolean
+) => {
+  const startedAt = performance.now()
+  const timedOut = await Promise.race([
+    room.prepareConnection(url).then(() => false),
+    new Promise<boolean>((resolve) =>
+      setTimeout(() => resolve(true), WARM_UP_TIMEOUT_MS)
+    ),
+  ])
+  captureEvent('connection-warm-up', {
+    timed_out: timedOut,
+    duration_ms: Math.round(performance.now() - startedAt),
+  })
 
-  if (isFireFox() && livekit.enable_firefox_proxy_workaround) {
+  if (isFireFox() && enableFirefoxProxyWorkaround) {
     try {
       const wssUrl =
-        livekit.url.replace('https://', 'wss://').replace(/\/$/, '') + '/rtc'
+        url.replace('https://', 'wss://').replace(/\/$/, '') + '/rtc'
 
       /**
        * FIREFOX + PROXY WORKAROUND:
@@ -109,25 +143,6 @@ const warmUpConnection = async (room: Room, livekit: ApiConfig['livekit']) => {
   }
 }
 
-const getConnectionEndReason = (
-  reason: DisconnectReason | undefined,
-  hasConnected: boolean
-) => {
-  switch (reason) {
-    case DisconnectReason.CLIENT_INITIATED:
-      return undefined
-    case DisconnectReason.DUPLICATE_IDENTITY:
-    case DisconnectReason.PARTICIPANT_REMOVED:
-    case DisconnectReason.ROOM_DELETED:
-      return reason
-    default:
-      // Reconnecting gave up, or the join itself failed
-      return hasConnected
-        ? ConnectionEndReason.Lost
-        : ConnectionEndReason.Failed
-  }
-}
-
 export const Conference = ({
   roomId,
   mode = 'join',
@@ -147,9 +162,18 @@ export const Conference = ({
   const isMobile = useIsMobile()
 
   const [hasJoined, setHasJoined] = useState(false)
-  const [isConnectionWarmedUp, setIsConnectionWarmedUp] = useState(false)
-  const hasAutoMutedRef = useRef(false)
-  const hasConnectedRef = useRef(false)
+  const [warmedUpUrls, setWarmedUpUrls] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
+  const [pinnedLiveKit, setPinnedLiveKit] = useState<ApiLiveKit>()
+  const startedWarmUpsRef = useRef(new Set<string>())
+  const [hasConnected, setHasConnected] = useState(false)
+  const hasCheckedAutoMuteRef = useRef(false)
+  const spentRef = useRef(false)
+  const isRecoveryEnabled = apiConfig?.livekit.connection_recovery === true
+  const joinRequest = isRecoveryEnabled
+    ? ({ kind: 'locate' } as const)
+    : undefined
 
   const { mutateAsync: createRoom, isError: isCreateError } = useCreateRoom()
   const {
@@ -160,11 +184,13 @@ export const Conference = ({
     queryKey: [keys.room, roomId],
     staleTime: 6 * 60 * 60 * 1000, // By default, LiveKit access tokens expire 6 hours after generation
     queryFn: () =>
-      joinRoom({ roomId, username }).catch(async (error) => {
-        if (error.statusCode != 404) throw error
-        await createRoom({ slug: roomId })
-        return joinRoom({ roomId, username })
-      }),
+      joinRoom({ roomId, username, request: joinRequest }).catch(
+        async (error) => {
+          if (error.statusCode != 404) throw error
+          await createRoom({ slug: roomId })
+          return joinRoom({ roomId, username, request: joinRequest })
+        }
+      ),
     retry: false,
   })
 
@@ -217,30 +243,64 @@ export const Conference = ({
     [roomOptions, apiConfig?.livekit.reconnect]
   )
 
-  /*
-   * Ensure stable WebSocket connection URL. This is critical for legacy browser compatibility
-   * (Firefox <124, Chrome <125, Edge <125) where HTTPS URLs in WebSocket() constructor
-   *  may fail - the force_wss_protocol flag allows explicit WSS protocol conversion
-   */
-  const serverUrl = useMemo(() => {
-    const livekit_url = apiConfig?.livekit.url
-    if (!livekit_url) return
-    if (apiConfig?.livekit.force_wss_protocol) {
-      return livekit_url.replace('https://', 'wss://')
-    }
-    return livekit_url
-  }, [apiConfig?.livekit])
+  const connection = {
+    configUrl: apiConfig?.livekit.url,
+    joinUrl: createRoomData?.livekit?.url,
+    warmedUpUrls,
+    isConnectLatched: pinnedLiveKit !== undefined,
+  }
+  const urlToWarmUp = getUrlToWarmUp(connection)
+  const connect = shouldConnect(connection)
+  const liveKit = pinnedLiveKit ?? createRoomData?.livekit
+  const serverUrl =
+    liveKit &&
+    toConnectionUrl(liveKit.url, apiConfig?.livekit.force_wss_protocol ?? false)
+
+  const connectToCluster = useCallback(
+    async (livekit: ApiLiveKit, signal: AbortSignal) => {
+      if (!apiConfig) throw new Error('The config is not loaded')
+      if (!startedWarmUpsRef.current.has(livekit.url)) {
+        startedWarmUpsRef.current.add(livekit.url)
+        await warmUpConnection(
+          room,
+          livekit.url,
+          apiConfig.livekit.enable_firefox_proxy_workaround
+        )
+      }
+      if (signal.aborted) return
+      await room
+        .connect(
+          toConnectionUrl(livekit.url, apiConfig.livekit.force_wss_protocol),
+          livekit.token,
+          connectOptions
+        )
+        .catch((error) => {
+          handleErrorWithRecovery(error)
+          throw error
+        })
+    },
+    [apiConfig, room]
+  )
+
+  const recovery = useConnectionRecovery({
+    room,
+    roomId,
+    isEnabled: isRecoveryEnabled,
+    initialCredentials: pinnedLiveKit,
+    connect: connectToCluster,
+    onLobbyRequired,
+  })
 
   const handleConnected = useCallback(async () => {
-    hasConnectedRef.current = true
-    if (!apiConfig) return
+    spentRef.current = true
+    setHasConnected(true)
+    if (!apiConfig || hasCheckedAutoMuteRef.current) return
+    hasCheckedAutoMuteRef.current = true
     if (
       userPreferencesSnap.is_auto_mute_large_room_enabled &&
-      !hasAutoMutedRef.current &&
       userConfig.audioEnabled &&
       room.numParticipants > apiConfig.auto_mute_on_join_threshold
     ) {
-      hasAutoMutedRef.current = true
       await room.localParticipant.setMicrophoneEnabled(false)
       notifyAutoMutedOnJoin()
     }
@@ -251,25 +311,21 @@ export const Conference = ({
     userPreferencesSnap.is_auto_mute_large_room_enabled,
   ])
 
-  const handleDisconnected = useCallback(
-    (reason?: DisconnectReason) => {
-      navigateTo(
-        'feedback',
-        {},
-        {
-          state: {
-            reason: getConnectionEndReason(reason, hasConnectedRef.current),
-            room_id: roomId,
-          },
-        }
-      )
-    },
-    [roomId]
-  )
+  const handleDisconnected = useCallback(() => {
+    spentRef.current = true
+  }, [])
 
   useEffect(() => {
     void captureMediaEvent('visit-room', { slug: roomId })
   }, [roomId])
+
+  useEffect(
+    () => () => {
+      if (!spentRef.current) return
+      queryClient.removeQueries({ queryKey: [keys.room, roomId], exact: true })
+    },
+    [roomId]
+  )
 
   useEffect(() => {
     if (createRoomData?.livekit) setHasJoined(true)
@@ -280,11 +336,19 @@ export const Conference = ({
   }, [isLobbyRequired, onLobbyRequired])
 
   useEffect(() => {
-    if (!apiConfig || isConnectionWarmedUp) return
-    warmUpConnection(room, apiConfig.livekit).then(() =>
-      setIsConnectionWarmedUp(true)
-    )
-  }, [room, apiConfig, isConnectionWarmedUp])
+    if (!apiConfig || !urlToWarmUp) return
+    if (startedWarmUpsRef.current.has(urlToWarmUp)) return
+    startedWarmUpsRef.current.add(urlToWarmUp)
+    warmUpConnection(
+      room,
+      urlToWarmUp,
+      apiConfig.livekit.enable_firefox_proxy_workaround
+    ).finally(() => setWarmedUpUrls((urls) => new Set(urls).add(urlToWarmUp)))
+  }, [room, apiConfig, urlToWarmUp])
+
+  useEffect(() => {
+    if (connect) setPinnedLiveKit((pinned) => pinned ?? createRoomData?.livekit)
+  }, [connect, createRoomData?.livekit])
 
   if (fetchError?.statusCode == 410) {
     return (
@@ -311,10 +375,11 @@ export const Conference = ({
         <LiveKitRoom
           room={room}
           serverUrl={serverUrl}
-          token={createRoomData?.livekit?.token}
-          connect={isConnectionWarmedUp}
-          audio={userConfig.audioEnabled}
+          token={liveKit?.token}
+          connect={connect}
+          audio={!hasConnected && userConfig.audioEnabled}
           video={
+            !hasConnected &&
             userConfig.videoEnabled && {
               processor: BackgroundProcessorFactory.fromProcessorConfig(
                 userConfig.processorConfig
@@ -325,12 +390,13 @@ export const Conference = ({
           className={css({
             backgroundColor: 'primaryDark.50 !important',
           })}
-          onError={handleError}
+          onError={isRecoveryEnabled ? handleErrorWithRecovery : handleError}
           onConnected={handleConnected}
           onDisconnected={handleDisconnected}
         >
           <WatchMediaDeviceErrors />
           <VideoConference />
+          <ConnectionRecoveryDialog onLeave={recovery.leave} />
           {!isMobile && <InviteDialog mode={mode} />}
           <PictureInPictureConference />
           <MeetDevtools />

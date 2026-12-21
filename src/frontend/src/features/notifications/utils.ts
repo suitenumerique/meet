@@ -15,6 +15,15 @@ export const notifyAutoMutedOnJoin = () => {
   )
 }
 
+export const notifyConnectionRecovered = () => {
+  toastQueue.add(
+    {
+      type: NotificationType.ConnectionRecovered,
+    },
+    { timeout: NotificationDuration.CONNECTION_RECOVERED }
+  )
+}
+
 export const showLowerHandToast = (
   participant: Participant,
   onClose: () => void

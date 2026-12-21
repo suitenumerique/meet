@@ -1,5 +1,6 @@
 export enum NotificationType {
   AutoMuteLargeRoom = 'autoMuteLargeRoom',
+  ConnectionRecovered = 'connectionRecovered',
   ParticipantJoined = 'participantJoined',
   HandRaised = 'handRaised',
   ParticipantMuted = 'participantMuted',

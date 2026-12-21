@@ -5,6 +5,7 @@
 import json
 import re
 import uuid
+from collections.abc import Iterable
 from enum import Enum
 from logging import getLogger
 
@@ -14,6 +15,13 @@ from django.utils import timezone
 from livekit import api
 
 from core import audit, auditing, models
+from core.livekit.clusters import (
+    LiveKitClusterConfig,
+    LiveKitClusterTokenVerifier,
+    get_default_livekit_cluster,
+)
+from core.livekit.exceptions import LiveKitRoomCloseError, PlacementChangedError
+from core.livekit.placements import PlacementService
 from core.recording.enums import UNSUCCESSFUL_EVENTS, RecordingWorkerEvent
 from core.recording.event.authentication import MachineUser
 from core.recording.services.metadata_collector import (
@@ -157,18 +165,14 @@ class LiveKitEventsService:
         """Initialize with required services."""
 
         self._webhook_handlers = {
-            "egress_updated": self._handle_egress_updated,
-            "egress_ended": self._handle_egress_ended,
-            "room_started": self._handle_room_started,
-            "room_finished": self._handle_room_finished,
-            "participant_left": self._handle_participant_left,
+            LiveKitWebhookEventType.EGRESS_UPDATED: self._handle_egress_updated,
+            LiveKitWebhookEventType.EGRESS_ENDED: self._handle_egress_ended,
+            LiveKitWebhookEventType.ROOM_STARTED: self._handle_room_started,
+            LiveKitWebhookEventType.ROOM_FINISHED: self._handle_room_finished,
+            LiveKitWebhookEventType.PARTICIPANT_LEFT: self._handle_participant_left,
         }
 
-        token_verifier = api.TokenVerifier(
-            settings.LIVEKIT_CONFIGURATION["api_key"],
-            settings.LIVEKIT_CONFIGURATION["api_secret"],
-        )
-        self.webhook_receiver = api.WebhookReceiver(token_verifier)
+        self.token_verifier = LiveKitClusterTokenVerifier()
         self.lobby_service = LobbyService()
         self.presence_cache = PresenceCache()
         self.sip_management = SIPManagement()
@@ -185,6 +189,15 @@ class LiveKitEventsService:
                     "Invalid LIVEKIT_WEBHOOK_EVENTS_FILTER_REGEX. Webhook filtering disabled."
                 )
 
+    @property
+    def cluster(self) -> LiveKitClusterConfig:
+        """Return the LiveKit cluster that signed the webhook received.
+
+        It is the default cluster until a webhook is received, as when a
+        handler is called directly.
+        """
+        return self.token_verifier.cluster or get_default_livekit_cluster()
+
     def receive(self, request):
         """Process webhook and route to appropriate handler."""
 
@@ -193,7 +206,7 @@ class LiveKitEventsService:
             raise AuthenticationError("Authorization header missing")
 
         try:
-            data = self.webhook_receiver.receive(
+            data = api.WebhookReceiver(self.token_verifier).receive(
                 request.body.decode("utf-8"), auth_token
             )
         except Exception as e:
@@ -201,14 +214,14 @@ class LiveKitEventsService:
 
         room_name = data.room.name or data.egress_info.room_name
 
-        if self._is_connection_test_room(room_name):
+        if self.is_connection_test_room(room_name):
             logger.info(
                 "Ignoring webhook event for connection test room '%s'.",
                 room_name,
             )
             return
 
-        if self._filter_regex and not self._filter_regex.search(room_name):
+        if self.is_filtered_out(room_name):
             logger.info("Filtered webhook event for room '%s'", room_name)
             return
 
@@ -223,7 +236,7 @@ class LiveKitEventsService:
             return
 
         # Handle according to received webhook type
-        handler = self._webhook_handlers.get(webhook_type.value)
+        handler = self._webhook_handlers.get(webhook_type)
 
         if handler is not None:
             handler(data)
@@ -278,7 +291,9 @@ class LiveKitEventsService:
         try:
             room_name = str(recording.room.id)
             RoomManagement.update_metadata(
-                room_name, remove_keys=["recording_mode", "recording_status"]
+                room_name,
+                remove_keys=["recording_mode", "recording_status"],
+                cluster=recording.get_livekit_cluster(),
             )
         except RoomNotFoundException:
             logger.info(
@@ -327,56 +342,128 @@ class LiveKitEventsService:
         )
 
     @staticmethod
-    def _is_connection_test_room(room_name: str) -> bool:
+    def is_connection_test_room(room_name: str) -> bool:
         """Return True for ephemeral rooms created by the connection test endpoint."""
         return room_name.startswith(settings.CONNECTION_TEST_ROOM_PREFIX)
 
-    def _handle_room_started(self, data):
-        """Handle 'room_started' event."""
+    def is_filtered_out(self, room_name: str) -> bool:
+        """Return whether LIVEKIT_WEBHOOK_EVENTS_FILTER_REGEX leaves a LiveKit
+        room out, which it never does while unset or invalid."""
+        return self._filter_regex is not None and not self._filter_regex.search(
+            room_name
+        )
 
+    @staticmethod
+    def room_id(room_name: str) -> uuid.UUID | None:
+        """Return the id of the room a LiveKit room is named after, if any."""
         try:
-            room_id = uuid.UUID(data.room.name)
-        except ValueError as e:
-            logger.warning(
+            return uuid.UUID(room_name)
+        except ValueError:
+            return None
+
+    @classmethod
+    def _room_id(cls, room_name: str) -> uuid.UUID | None:
+        """Return the id of the room a LiveKit room is named after."""
+        room_id = cls.room_id(room_name)
+        if room_id is None:
+            logger.info(
                 "Ignoring room event: room name '%s' is not a valid UUID format.",
-                data.room.name,
+                room_name,
             )
-            raise ActionFailedError("Failed to process room started event") from e
+        return room_id
+
+    def get_handled_rooms(
+        self, room_names: Iterable[str]
+    ) -> dict[str, models.Room | None]:
+        """Return the rooms LiveKit rooms are named after, by LiveKit room name.
+
+        Names are filtered as room webhooks are, so those that are not a UUID
+        are left out. The others are mapped to their room, soft deleted ones
+        included, or to None when no room has that id.
+        """
+        room_ids = {}
+        for room_name in room_names:
+            if self.is_connection_test_room(room_name) or self.is_filtered_out(
+                room_name
+            ):
+                continue
+            room_id = self.room_id(room_name)
+            if room_id is not None:
+                room_ids[room_name] = room_id
+
+        rooms = models.Room.all_objects.in_bulk(set(room_ids.values()))
+        return {name: rooms.get(room_id) for name, room_id in room_ids.items()}
+
+    def _handle_room_started(self, data):
+        """Handle 'room_started' event.
+
+        It is ignored for a LiveKit room not named after a room Django knows,
+        such as an unregistered room. A LiveKit room started for a deleted room
+        is closed. Otherwise the LiveKit room is recorded on its placement, and
+        the start of its room recorded only when it is the LiveKit room its room
+        is placed on, or one without placement: other LiveKit rooms are closed
+        or left alone.
+        """
+
+        room_id = self._room_id(data.room.name)
+        if room_id is None:
+            return
 
         try:
             room = models.Room.all_objects.get(id=room_id)
-        except models.Room.DoesNotExist as err:
-            raise ActionFailedError(f"Room with ID {room_id} does not exist") from err
+        except models.Room.DoesNotExist:
+            logger.info("Ignoring room event: room %s does not exist.", room_id)
+            return
 
         # The block below is intended to fix the issue where long-lived livekit
         # tokens allow users who already entered a room to re-create it,
         # even if it was closed.
         if room.is_deleted:
-            self._close_deleted_room(room_id)
+            self.close_deleted_room(room_id, cluster=self.cluster)
             return
+
+        try:
+            started = PlacementService.record_started(self.cluster, data.room)
+        except (LiveKitRoomCloseError, PlacementChangedError) as e:
+            raise ActionFailedError(
+                f"Failed to record LiveKit room {room_id} started on LiveKit "
+                f"cluster {self.cluster.name}"
+            ) from e
+        if not started:
+            return
+
+        self._sync_stale_encryption_metadata(room, data.room.metadata)
+        self.record_room_start(room)
+
+    def record_room_start(self, room: models.Room) -> None:
+        """Record the start of a room whose LiveKit room started where it is
+        placed.
+
+        Raises:
+            ActionFailedError: the SIP dispatch rule could not be ensured.
+        """
 
         # Update through the queryset to skip the full_clean run by save()
         models.Room.all_objects.filter(pk=room.pk).update(
             last_started_at=timezone.now()
         )
 
-        self._sync_stale_encryption_metadata(room, data.room.metadata)
-
         if room.is_sip_available:
             try:
                 self.sip_management.ensure_dispatch_rule(room)
             except SIPException as e:
                 raise ActionFailedError(
-                    f"Failed to create sip dispatch rule for room {room_id}"
+                    f"Failed to create sip dispatch rule for room {room.id}"
                 ) from e
 
     @staticmethod
     def _sync_stale_encryption_metadata(room, raw_metadata):
         """Sync a started room's metadata if it does not advertise its encryption mode.
 
-        The mode comes from the token of the participant who started the room.
-        It can be older than the room's last update, or missing when a SIP
-        device started the room.
+        The mode is the one the backend created the LiveKit room with, or the
+        one in the token of the participant who created it. It can be older
+        than the room's last update, or missing when something else created
+        the LiveKit room.
         """
 
         try:
@@ -388,11 +475,20 @@ class LiveKitEventsService:
             RoomManagement.sync_room_metadata(room)
 
     @staticmethod
-    def _close_deleted_room(room_id):
-        """Close a LiveKit room recreated after its room was soft deleted.
+    def close_deleted_room(
+        room_id: uuid.UUID, *, cluster: LiveKitClusterConfig
+    ) -> bool:
+        """Close the LiveKit room of a soft deleted room on a LiveKit cluster.
 
-        LiveKit auto-creates a room on join, so a participant still holding a
-        valid token can bring a deleted room back to life until the token expires.
+        A join handing out credentials while the room was deleted may create
+        it again, and so may participants holding credentials still valid on a
+        cluster that creates LiveKit rooms when they join.
+
+        Return whether the LiveKit room was closed: False when it was not live
+        there.
+
+        Raises:
+            ActionFailedError: the cluster failed to close the LiveKit room.
         """
 
         logger.warning(
@@ -400,40 +496,103 @@ class LiveKitEventsService:
         )
 
         try:
-            RoomManagement.delete_room(str(room_id))
+            RoomManagement.delete_room(str(room_id), cluster=cluster)
         except RoomNotFoundException:
             logger.info("LiveKit room %s is already closed", room_id)
+            return False
         except RoomManagementException as e:
             raise ActionFailedError(f"Failed to close deleted room {room_id}") from e
+        return True
 
     def _handle_room_finished(self, data):
-        """Handle 'room_finished' event."""
+        """Handle 'room_finished' event.
+
+        The room is cleaned up only when the placement of its LiveKit room
+        ended, or when it has none. The event is ignored for a LiveKit room not
+        named after a room, such as an unregistered room.
+        """
+
+        room_id = self._room_id(data.room.name)
+        if room_id is None:
+            return
+
+        if not self._end_placement(data.room):
+            return
+
+        self.clean_up_room(room_id)
+
+    def clean_up_room(self, room_id: uuid.UUID) -> None:
+        """Clean up a room whose meeting ended.
+
+        Its presence and lobby caches are cleared even when its SIP dispatch
+        rule could not be deleted: lobby admissions would otherwise outlive the
+        meeting.
+
+        Raises:
+            ActionFailedError: the SIP dispatch rule could not be deleted, or
+                the presence or lobby cache cleared.
+        """
 
         try:
-            room_id = uuid.UUID(data.room.name)
-        except ValueError as e:
-            logger.warning(
-                "Ignoring room event: room name '%s' is not a valid UUID format.",
-                data.room.name,
-            )
-            raise ActionFailedError("Failed to process room finished event") from e
-
-        if settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED:
+            if settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED:
+                try:
+                    self.sip_management.delete_dispatch_rule(room_id)
+                except SIPException as e:
+                    raise ActionFailedError(
+                        f"Failed to delete sip dispatch rule for room {room_id}"
+                    ) from e
+        finally:
             try:
-                self.sip_management.delete_dispatch_rule(room_id)
-            except SIPException as e:
+                self.presence_cache.clear_room(room_id)
+                self.lobby_service.clear_room_cache(room_id)
+            except Exception as e:
                 raise ActionFailedError(
-                    f"Failed to delete sip dispatch rule for room {room_id}"
+                    f"Failed to clear room cache for room {room_id}"
                 ) from e
 
-        self.presence_cache.clear_room(room_id)
+    def _end_placement(self, livekit_room) -> bool:
+        """Delete the placement of a LiveKit room that finished.
 
-        try:
-            self.lobby_service.clear_room_cache(room_id)
-        except Exception as e:
-            raise ActionFailedError(
-                f"Failed to clear room cache for room {room_id}"
-            ) from e
+        The placement is deleted only when it is on the cluster that sent the
+        webhook, with the SID of the finished LiveKit room.
+
+        - When nothing is deleted, the placement is read again to tell why.
+        - Without placement, as for a LiveKit room live since before placements
+          existed or a webhook delivered twice, the meeting is over and the room
+          is cleaned up, or lobby admissions would outlive it.
+        - With a placement on another cluster or with another SID, the room has
+          moved on to another LiveKit room, relocated or created again since:
+          cleaning up would erase the admissions of participants admitted from
+          the lobby, who would be queued again, and delete the SIP dispatch rule
+          the live LiveKit room uses.
+
+        Return whether the room is to be cleaned up.
+        """
+        if not livekit_room.sid:
+            return True
+
+        cluster_name = self.cluster.name
+        placements = models.Placement.objects.filter(room_name=livekit_room.name)
+        deleted, _ = placements.filter(
+            cluster=cluster_name, sid=livekit_room.sid
+        ).delete()
+        if deleted:
+            return True
+
+        placement = placements.first()
+        if placement is None:
+            return True
+
+        logger.info(
+            "LiveKit room %s finished on LiveKit cluster %s with SID %s, but is "
+            "placed on LiveKit cluster %s with SID %r: ignoring the event",
+            livekit_room.name,
+            cluster_name,
+            livekit_room.sid,
+            placement.cluster,
+            placement.sid,
+        )
+        return False
 
     def _handle_participant_left(self, data):
         """Handle 'participant_left': invalidate the presence cache.

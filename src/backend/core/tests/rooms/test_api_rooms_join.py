@@ -5,10 +5,12 @@ Test rooms API endpoints in the Meet core app: join.
 # pylint: disable=redefined-outer-name
 
 import json
+import logging
 from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
+from django.db import connection
 from django.utils.crypto import get_random_string
 
 import jwt
@@ -21,8 +23,17 @@ from ...factories import (
     UserFactory,
     UserResourceAccessFactory,
 )
-from ...models import RoleChoices, RoomAccessLevel
-from ..utils import generate_user_access_token
+from ...livekit.clusters import get_default_livekit_cluster
+from ...livekit.exceptions import LiveKitRoomCreationError
+from ...models import Placement, RoleChoices, RoomAccessLevel
+from ..utils import (
+    CREATED_LIVEKIT_ROOM_SID,
+    LAZY_JOIN,
+    generate_user_access_token,
+    livekit_cluster_entry,
+    livekit_room,
+    reporting,
+)
 
 fake = Faker()
 pytestmark = pytest.mark.django_db
@@ -68,11 +79,14 @@ def join_url(room_id):
     ("access_level", "requester", "can_join_directly"), ACCESS_MATRIX
 )
 @mock.patch("core.utils.generate_token", return_value=livekit_token)
-def test_api_rooms_join_access(mock_token, access_level, requester, can_join_directly):
+def test_api_rooms_join_access(
+    mock_token, access_level, requester, can_join_directly, fake_livekit_room_creation
+):
     """
     Joining a room should return LiveKit credentials and the pin code only to
     users who may enter without going through the lobby, and the accesses
-    only to the room's administrators and owners.
+    only to the room's administrators and owners. Its LiveKit room should only
+    be placed and created for those handed out credentials.
     """
     room = RoomFactory(
         access_level=access_level,
@@ -117,6 +131,7 @@ def test_api_rooms_join_access(mock_token, access_level, requester, can_join_dir
         expected["livekit"] = {
             "url": settings.LIVEKIT_CONFIGURATION["url"],
             "room": str(room.id),
+            "room_sid": CREATED_LIVEKIT_ROOM_SID,
             "token": livekit_token,
         }
     assert content == expected
@@ -131,9 +146,18 @@ def test_api_rooms_join_access(mock_token, access_level, requester, can_join_dir
             role=role,
             participant_id=None,
             encryption_mode="none",
+            cluster=get_default_livekit_cluster(),
+        )
+        fake_livekit_room_creation.assert_called_once_with(
+            str(room.id), cluster=get_default_livekit_cluster(), encryption_mode="none"
         )
     else:
         mock_token.assert_not_called()
+        fake_livekit_room_creation.assert_not_called()
+    assert (
+        Placement.objects.filter(room_name=str(room.id), room=room).exists()
+        is can_join_directly
+    )
 
 
 @pytest.mark.parametrize("encryption_mode", ["none", "basic"])
@@ -156,6 +180,25 @@ def test_api_rooms_join_advertises_encryption_mode(encryption_mode):
     }
 
 
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+def test_api_rooms_join_creates_livekit_room_with_encryption_mode(
+    encryption_mode, fake_livekit_room_creation
+):
+    """Joining a room creates its LiveKit room with its encryption mode."""
+    room = RoomFactory(
+        access_level=RoomAccessLevel.PUBLIC, encryption_mode=encryption_mode
+    )
+
+    response = APIClient().post(join_url(room.id), {}, format="json")
+
+    assert response.status_code == 200
+    fake_livekit_room_creation.assert_called_once_with(
+        str(room.id),
+        cluster=get_default_livekit_cluster(),
+        encryption_mode=encryption_mode,
+    )
+
+
 @mock.patch("core.utils.generate_token", return_value=livekit_token)
 def test_api_rooms_join_by_slug(mock_token):
     """It should be possible to join a room by its slug, not normalized."""
@@ -171,14 +214,16 @@ def test_api_rooms_join_by_slug(mock_token):
 
 @mock.patch("core.utils.generate_token", return_value=livekit_token)
 def test_api_rooms_join_members_num_queries(mock_token, django_assert_num_queries):
-    """The role of the requester should only be looked up once."""
+    """The role of the requester should only be looked up once. Placing the
+    LiveKit room takes four more queries: its placement is read, created, read
+    back and given the SID of the LiveKit room created."""
     user = UserFactory()
     room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
     UserResourceAccessFactory(resource=room, user=user, role=RoleChoices.MEMBER)
     client = APIClient()
     client.force_login(user)
 
-    with django_assert_num_queries(3):
+    with django_assert_num_queries(7):
         response = client.post(join_url(room.id), {}, format="json")
 
     assert response.status_code == 200
@@ -186,25 +231,314 @@ def test_api_rooms_join_members_num_queries(mock_token, django_assert_num_querie
     assert mock_token.call_args.kwargs["role"] == RoleChoices.MEMBER
 
 
+@pytest.mark.parametrize(
+    ("payload", "num_queries", "room_sid"),
+    [
+        pytest.param({}, 5, CREATED_LIVEKIT_ROOM_SID, id="ensured"),
+        pytest.param(LAZY_JOIN, 4, "RM_live", id="known-live"),
+    ],
+)
+@mock.patch("core.utils.generate_token", return_value=livekit_token)
+def test_api_rooms_join_placed_room_num_queries(
+    mock_token, payload, num_queries, room_sid, django_assert_num_queries
+):
+    """Once the LiveKit room is placed, its placement is only read and given the
+    SID of the LiveKit room created, or only read when it is known to be live
+    and not asked to be ensured."""
+    user = UserFactory()
+    room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
+    UserResourceAccessFactory(resource=room, user=user, role=RoleChoices.MEMBER)
+    Placement.objects.create(
+        room_name=str(room.id), room=room, cluster="default", sid="RM_live"
+    )
+    client = APIClient()
+    client.force_login(user)
+
+    with django_assert_num_queries(num_queries):
+        response = client.post(join_url(room.id), payload, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["livekit"]["room_sid"] == room_sid
+    mock_token.assert_called_once()
+    assert Placement.objects.get().sid == room_sid
+
+
 @pytest.mark.parametrize("role", [RoleChoices.ADMIN, RoleChoices.OWNER])
 @mock.patch("core.utils.generate_token", return_value=livekit_token)
 def test_api_rooms_join_administrators_num_queries(
     mock_token, role, django_assert_num_queries
 ):
-    """Only the accesses should be queried on top of the role for administrators."""
+    """Only the accesses should be queried on top of the role and the placement
+    of the LiveKit room for administrators."""
     user = UserFactory()
     room = RoomFactory(access_level=RoomAccessLevel.RESTRICTED)
     UserResourceAccessFactory(resource=room, user=user, role=role)
     client = APIClient()
     client.force_login(user)
 
-    with django_assert_num_queries(4):
+    with django_assert_num_queries(8):
         response = client.post(join_url(room.id), {}, format="json")
 
     assert response.status_code == 200
     assert "livekit" in response.json()
     assert "accesses" in response.json()
     assert mock_token.call_args.kwargs["role"] == role
+
+
+def test_api_rooms_join_placed_cluster(
+    two_livekit_clusters, fake_livekit_room_creation
+):
+    """
+    Joining a room should hand out credentials for the LiveKit cluster its
+    LiveKit room is placed on, where the LiveKit room is created: its URL, and
+    a token it signed.
+    """
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+    room_name = str(room.id)
+
+    with mock.patch("core.livekit.strategies.SystemRandom.random", return_value=0.75):
+        response = APIClient().post(join_url(room_name), {}, format="json")
+
+    assert response.status_code == 200
+    fake_livekit_room_creation.assert_called_once_with(
+        room_name, cluster=lyon, encryption_mode="none"
+    )
+
+    config = response.json()["livekit"]
+    assert config["url"] == lyon.url
+    assert config["room"] == room_name
+    assert config["room_sid"] == CREATED_LIVEKIT_ROOM_SID
+
+    claims = jwt.decode(config["token"], lyon.api_secret, algorithms=["HS256"])
+    assert claims["iss"] == lyon.api_key
+    assert claims["video"]["room"] == room_name
+
+    placement = Placement.objects.get()
+    assert placement.room_name == room_name
+    assert placement.room == room
+    assert placement.cluster == "lyon"
+    assert placement.sid == CREATED_LIVEKIT_ROOM_SID
+
+
+@pytest.mark.parametrize(
+    ("payload", "room_sid"),
+    [
+        pytest.param({}, "RM_new", id="ensured"),
+        pytest.param(reporting("deleted", "RM_gone"), "RM_old", id="deleted-moved"),
+    ],
+)
+def test_api_rooms_join_placed_room_sid(
+    payload, room_sid, two_livekit_clusters, fake_livekit_room_creation
+):
+    """
+    Joining a placed room should hand out the SID of the LiveKit room its
+    cluster created, which its placement then records, or the SID it records
+    when the LiveKit room reported deleted is another one.
+    """
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+    Placement.objects.create(
+        room_name=str(room.id), room=room, cluster="lyon", sid="RM_old"
+    )
+    fake_livekit_room_creation.return_value = livekit_room("RM_new")
+
+    response = APIClient().post(join_url(room.id), payload, format="json")
+
+    assert response.status_code == 200
+    config = response.json()["livekit"]
+    assert config["url"] == lyon.url
+    assert config["room_sid"] == room_sid
+    assert Placement.objects.get().sid == room_sid
+
+
+@pytest.mark.parametrize(
+    "payload", [{}, LAZY_JOIN, reporting("missing")], ids=["default", "lazy", "missing"]
+)
+def test_api_rooms_join_unregistered_default_cluster(
+    payload, settings, two_livekit_clusters, fake_livekit_room_creation
+):
+    """
+    Joining an unregistered room should hand out credentials for the default
+    LiveKit cluster, whatever the placement strategy would pick, where its
+    LiveKit room is created, and place nothing: Django does not follow the
+    lifecycle of unregistered rooms.
+    """
+    settings.ALLOW_UNREGISTERED_ROOMS = True
+    paris, _lyon = two_livekit_clusters
+    fake_livekit_room_creation.return_value = livekit_room("RM_unregistered")
+
+    with mock.patch("core.livekit.strategies.SystemRandom.random", return_value=0.75):
+        response = APIClient().post(
+            join_url("unregistered-room"), payload, format="json"
+        )
+
+    assert response.status_code == 200
+    assert not Placement.objects.exists()
+    fake_livekit_room_creation.assert_called_once_with(
+        "unregistered-room", cluster=paris, encryption_mode="none"
+    )
+
+    config = response.json()["livekit"]
+    assert config["url"] == paris.url
+    assert config["room"] == "unregistered-room"
+    assert config["room_sid"] == "RM_unregistered"
+
+    claims = jwt.decode(config["token"], paris.api_secret, algorithms=["HS256"])
+    assert claims["iss"] == paris.api_key
+    assert claims["video"]["room"] == "unregistered-room"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_api_rooms_join_creates_livekit_room_outside_transaction(
+    fake_livekit_room_creation,
+):
+    """
+    The LiveKit room should be created outside any transaction, once its
+    placement is committed: other requests see it while LiveKit answers.
+    """
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+    in_atomic_block = []
+
+    def create_room(_room_name, **_kwargs):
+        in_atomic_block.append(connection.in_atomic_block)
+        return livekit_room()
+
+    fake_livekit_room_creation.side_effect = create_room
+
+    response = APIClient().post(join_url(room.id), {}, format="json")
+
+    assert response.status_code == 200
+    assert in_atomic_block == [False]
+
+
+@pytest.mark.parametrize("registered", [True, False])
+@mock.patch("core.utils.generate_token", return_value=livekit_token)
+def test_api_rooms_join_room_creation_failure(
+    mock_token, registered, settings, fake_livekit_room_creation
+):
+    """
+    Joining a room whose LiveKit room cannot be created should return a 503
+    without credentials, and leave the room without placement, so that the
+    next join may place it on another cluster.
+    """
+    settings.ALLOW_UNREGISTERED_ROOMS = True
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC) if registered else None
+    fake_livekit_room_creation.side_effect = LiveKitRoomCreationError("Timed out")
+
+    response = APIClient().post(
+        join_url(room.id if registered else "unregistered-room"), {}, format="json"
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "This room cannot be joined for now, please try again."
+    }
+    mock_token.assert_not_called()
+    assert not Placement.objects.exists()
+
+
+@pytest.mark.parametrize("registered", [True, False])
+@mock.patch("core.utils.generate_token", return_value=livekit_token)
+def test_api_rooms_join_meeting_ended(
+    mock_token, registered, settings, fake_livekit_room_creation
+):
+    """Reporting deleted a LiveKit room whose meeting ended should return a 409."""
+    settings.ALLOW_UNREGISTERED_ROOMS = True
+    lookup = "unregistered-room"
+    if registered:
+        room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+        Placement.objects.create(
+            room_name=str(room.id), room=room, cluster="default", sid="RM_failed"
+        )
+        lookup = room.id
+
+    response = APIClient().post(join_url(lookup), reporting("deleted"), format="json")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "This meeting has ended."}
+    mock_token.assert_not_called()
+    fake_livekit_room_creation.assert_not_called()
+    assert Placement.objects.filter(sid="RM_failed").count() == int(registered)
+
+
+@mock.patch("core.utils.generate_token", return_value=livekit_token)
+def test_api_rooms_join_placed_room_creation_failure(
+    mock_token, two_livekit_clusters, fake_livekit_room_creation
+):
+    """
+    Joining a room placed earlier, whose LiveKit cluster cannot create its
+    LiveKit room, should return a 503 without credentials, and keep its
+    placement: participants may be connected there.
+    """
+    _paris, lyon = two_livekit_clusters
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+    placement = Placement.objects.create(
+        room_name=str(room.id), room=room, cluster="lyon", sid="RM_old"
+    )
+    fake_livekit_room_creation.side_effect = LiveKitRoomCreationError("Timed out")
+
+    response = APIClient().post(join_url(room.id), {}, format="json")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "This room cannot be joined for now, please try again."
+    }
+    mock_token.assert_not_called()
+    fake_livekit_room_creation.assert_called_once_with(
+        str(room.id), cluster=lyon, encryption_mode="none"
+    )
+    kept_placement = Placement.objects.get()
+    assert kept_placement.pk == placement.pk
+    assert kept_placement.cluster == "lyon"
+    assert kept_placement.sid == "RM_old"
+    assert kept_placement.updated_at == placement.updated_at
+
+
+@mock.patch("core.utils.generate_token", return_value=livekit_token)
+def test_api_rooms_join_without_candidate(
+    mock_token, settings, fake_livekit_room_creation, caplog
+):
+    """
+    Joining a room should return a 503 without credentials while no LiveKit
+    cluster may receive new placements, which is logged as critical.
+    """
+    settings.LIVEKIT_CLUSTERS = json.dumps([livekit_cluster_entry("paris", weight=0)])
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+
+    with caplog.at_level(logging.CRITICAL, logger="core.livekit.placements"):
+        response = APIClient().post(join_url(room.id), {}, format="json")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "This room cannot be joined for now, please try again."
+    }
+    mock_token.assert_not_called()
+    fake_livekit_room_creation.assert_not_called()
+    assert "No LiveKit cluster may receive new placements" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("payload", "field"),
+    [
+        ({"failure": "missing"}, "non_field_errors"),
+        ({"failed_room_sid": "RM_failed"}, "non_field_errors"),
+        ({"failure": "lost", "failed_room_sid": "RM_failed"}, "failure"),
+        ({"failure": "missing", "failed_room_sid": ""}, "failed_room_sid"),
+        ({"failure": "missing", "failed_room_sid": "R" * 64}, "failed_room_sid"),
+        ({"ensure_room": "maybe"}, "ensure_room"),
+    ],
+)
+def test_api_rooms_join_invalid_intent(payload, field, fake_livekit_room_creation):
+    """An invalid way of asking where to connect should be rejected with a 400."""
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+
+    response = APIClient().post(join_url(room.id), payload, format="json")
+
+    assert response.status_code == 400
+    assert list(response.json()) == [field]
+    fake_livekit_room_creation.assert_not_called()
+    assert not Placement.objects.exists()
 
 
 def test_api_rooms_join_get_not_allowed():
@@ -244,6 +578,7 @@ def test_api_rooms_join_unregistered_allowed(mock_token, authenticated, settings
         "livekit": {
             "url": settings.LIVEKIT_CONFIGURATION["url"],
             "room": "unregistered-room",
+            "room_sid": CREATED_LIVEKIT_ROOM_SID,
             "token": livekit_token,
         },
     }
@@ -256,6 +591,7 @@ def test_api_rooms_join_unregistered_allowed(mock_token, authenticated, settings
         role=None,
         participant_id=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
     )
 
 
@@ -278,6 +614,7 @@ def test_api_rooms_join_unregistered_allowed_not_normalized(mock_token, settings
         "livekit": {
             "url": settings.LIVEKIT_CONFIGURATION["url"],
             "room": "reunion",
+            "room_sid": CREATED_LIVEKIT_ROOM_SID,
             "token": livekit_token,
         },
     }
@@ -290,6 +627,7 @@ def test_api_rooms_join_unregistered_allowed_not_normalized(mock_token, settings
         role=None,
         participant_id=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
     )
 
 
@@ -364,21 +702,24 @@ def test_api_rooms_join_unregistered_uuid_slug(
     mock_token.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "payload", [{}, reporting("deleted")], ids=["default", "deleted"]
+)
 @pytest.mark.parametrize("allow_unregistered_rooms", [True, False])
 @pytest.mark.parametrize("lookup", ["id", "slug"])
 @mock.patch("core.utils.generate_token", return_value=livekit_token)
 def test_api_rooms_join_soft_deleted(
-    mock_token, lookup, allow_unregistered_rooms, settings
+    mock_token, lookup, allow_unregistered_rooms, payload, settings
 ):
     """
-    Joining a soft-deleted room should return a 410, and never fall back
-    to an unregistered room with the same slug.
+    Joining a soft-deleted room should return a 410 whatever it reports, and
+    never fall back to an unregistered room with the same slug.
     """
     settings.ALLOW_UNREGISTERED_ROOMS = allow_unregistered_rooms
     room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
     room.soft_delete()
 
-    response = APIClient().post(join_url(getattr(room, lookup)), {}, format="json")
+    response = APIClient().post(join_url(getattr(room, lookup)), payload, format="json")
 
     assert response.status_code == 410
     assert response.json() == {"detail": "This room has been deleted."}

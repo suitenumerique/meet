@@ -3,18 +3,17 @@ Test LiveKit webhook endpoint on the rooms API.
 """
 
 # pylint: disable=too-many-arguments,redefined-outer-name,too-many-positional-arguments,unused-argument
-import base64
-import hashlib
 import json
 from unittest import mock
 
 from django.utils import timezone
 
 import pytest
-from livekit import api
 
 from ...factories import RecordingFactory
+from ...livekit.clusters import get_default_livekit_cluster
 from ...services.livekit_events import ActionFailedError, LiveKitEventsService
+from ..utils import livekit_webhook_token
 
 
 @pytest.fixture
@@ -56,17 +55,24 @@ def mock_livekit_config(settings):
     return settings.LIVEKIT_CONFIGURATION
 
 
+def post_webhook(client, body, api_key, api_secret):
+    """Post a webhook body as LiveKit does, signed with this API key and secret."""
+    return client.post(
+        "/api/v1.0/rooms/webhooks-livekit/",
+        data=body,
+        content_type="application/json",
+        HTTP_AUTHORIZATION=livekit_webhook_token(body, api_key, api_secret),
+    )
+
+
 @pytest.fixture
 def auth_token(serialized_event_data, mock_livekit_config):
     """Generate authentication token for webhook request."""
-    hash64 = base64.b64encode(
-        hashlib.sha256(serialized_event_data.encode()).digest()
-    ).decode()
-    token = api.AccessToken(
-        mock_livekit_config["api_key"], mock_livekit_config["api_secret"]
+    return livekit_webhook_token(
+        serialized_event_data,
+        mock_livekit_config["api_key"],
+        mock_livekit_config["api_secret"],
     )
-    token.claims.sha256 = hash64
-    return token.to_jwt()
 
 
 def test_missing_auth_header(client, serialized_event_data, mock_livekit_config):
@@ -100,19 +106,11 @@ def test_unknown_event_type(client, mock_livekit_config):
     """Should acknowledge (200) an unknown event type rather than reject it."""
     event_data = json.dumps({"event": "unknown_event_type"})
 
-    # Generate auth token for this specific payload
-    hash64 = base64.b64encode(hashlib.sha256(event_data.encode()).digest()).decode()
-    token = api.AccessToken(
-        mock_livekit_config["api_key"], mock_livekit_config["api_secret"]
-    )
-    token.claims.sha256 = hash64
-    auth_token = token.to_jwt()
-
-    response = client.post(
-        "/api/v1.0/rooms/webhooks-livekit/",
-        data=event_data,
-        content_type="application/json",
-        HTTP_AUTHORIZATION=auth_token,
+    response = post_webhook(
+        client,
+        event_data,
+        mock_livekit_config["api_key"],
+        mock_livekit_config["api_secret"],
     )
 
     assert response.status_code == 200
@@ -140,53 +138,119 @@ def test_handled_event_type(
     assert response.json() == {"status": "success"}
 
 
+@mock.patch.object(LiveKitEventsService, "_handle_room_finished", autospec=True)
+def test_handled_event_from_another_cluster(
+    mock_handler, client, serialized_event_data, two_livekit_clusters
+):
+    """Should process a webhook signed by any registered LiveKit cluster.
+
+    The service handling it knows which cluster sent it.
+    """
+    _paris, lyon = two_livekit_clusters
+
+    response = post_webhook(
+        client, serialized_event_data, lyon.api_key, lyon.api_secret
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "success"}
+    mock_handler.assert_called_once()
+    service = mock_handler.call_args.args[0]
+    assert service.cluster == lyon
+
+
+@pytest.mark.usefixtures("two_livekit_clusters")
+@mock.patch.object(LiveKitEventsService, "_handle_room_finished")
+def test_event_from_an_unknown_cluster(mock_handler, client, serialized_event_data):
+    """Should return 400 for a webhook signed with an API key no cluster uses."""
+    response = post_webhook(
+        client,
+        serialized_event_data,
+        "key-lille",
+        "secret-lille-padded-for-minimum-len!-livekit",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"status": "error"}
+    mock_handler.assert_not_called()
+
+
 def test_unhandled_event_type(client, mock_livekit_config):
     """Should return 200 for event types that have no handler."""
     event_data = json.dumps({"event": "participant_joined"})
 
-    hash64 = base64.b64encode(hashlib.sha256(event_data.encode()).digest()).decode()
-    token = api.AccessToken(
-        mock_livekit_config["api_key"], mock_livekit_config["api_secret"]
-    )
-    token.claims.sha256 = hash64
-    auth_token = token.to_jwt()
-
-    response = client.post(
-        "/api/v1.0/rooms/webhooks-livekit/",
-        data=event_data,
-        content_type="application/json",
-        HTTP_AUTHORIZATION=auth_token,
+    response = post_webhook(
+        client,
+        event_data,
+        mock_livekit_config["api_key"],
+        mock_livekit_config["api_secret"],
     )
 
     assert response.status_code == 200
     assert response.json() == {"status": "success"}
 
 
+@pytest.mark.django_db
 def test_action_error(client, mock_livekit_config):
-    """Should raise exceptions when errors occur during LiveKit webhook processing."""
+    """Should raise exceptions when errors occur during LiveKit webhook processing.
+
+    LiveKit then sends the event again, as for an egress event received before
+    the recording it is about knows its egress.
+    """
     event_data = json.dumps(
         {
-            "event": "room_finished",
-            "room": {"sid": "RM_hycBMAjmt6Ub", "name": "invalid-uuid"},
+            "event": "egress_updated",
+            "egressInfo": {"egressId": "EG_hycBMAjmt6Ub", "status": "EGRESS_ACTIVE"},
         }
     )
-    hash64 = base64.b64encode(hashlib.sha256(event_data.encode()).digest()).decode()
-    token = api.AccessToken(
-        mock_livekit_config["api_key"], mock_livekit_config["api_secret"]
-    )
-    token.claims.sha256 = hash64
-    auth_token = token.to_jwt()
 
     with pytest.raises(
         ActionFailedError,
-        match="Failed to process room finished event",
+        match="Recording with worker ID EG_hycBMAjmt6Ub does not exist",
     ):
-        client.post(
-            "/api/v1.0/rooms/webhooks-livekit/",
-            data=event_data,
-            content_type="application/json",
-            HTTP_AUTHORIZATION=auth_token,
+        post_webhook(
+            client,
+            event_data,
+            mock_livekit_config["api_key"],
+            mock_livekit_config["api_secret"],
         )
+
+
+def post_room_event(client, livekit_config, event, room_name):
+    """Post the webhook LiveKit sends on an event of a LiveKit room."""
+    event_data = json.dumps(
+        {"event": event, "room": {"sid": "RM_hycBMAjmt6Ub", "name": room_name}}
+    )
+    return post_webhook(
+        client, event_data, livekit_config["api_key"], livekit_config["api_secret"]
+    )
+
+
+@pytest.mark.parametrize("event", ["room_started", "room_finished"])
+def test_room_event_of_an_unregistered_room(event, client, mock_livekit_config):
+    """Should acknowledge (200) the events of an unregistered room, which the
+    backend ignores, rather than have LiveKit send them again."""
+    response = post_room_event(
+        client, mock_livekit_config, event, "my-unregistered-room"
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "success"}
+
+
+@pytest.mark.django_db
+def test_room_started_of_an_unknown_room(client, mock_livekit_config):
+    """Should acknowledge (200) the start of a LiveKit room named after a room
+    that does not exist, which the backend ignores."""
+    response = post_room_event(
+        client,
+        mock_livekit_config,
+        "room_started",
+        "00000000-0000-0000-0000-000000000000",
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "success"}
 
 
 @pytest.mark.django_db
@@ -236,23 +300,19 @@ def test_egress_ended_keeps_a_partial_transcript(
             "createdAt": str(int(timezone.now().timestamp())),
         }
     )
-    hash64 = base64.b64encode(hashlib.sha256(event_data.encode()).digest()).decode()
-    token = api.AccessToken(
-        mock_livekit_config["api_key"], mock_livekit_config["api_secret"]
-    )
-    token.claims.sha256 = hash64
 
-    response = client.post(
-        "/api/v1.0/rooms/webhooks-livekit/",
-        data=event_data,
-        content_type="application/json",
-        HTTP_AUTHORIZATION=token.to_jwt(),
+    response = post_webhook(
+        client,
+        event_data,
+        mock_livekit_config["api_key"],
+        mock_livekit_config["api_secret"],
     )
 
     assert response.status_code == 200
     mock_notify.assert_called_once_with(
         room_name=str(recording.room.id),
         notification_data={"type": "transcriptionInterrupted"},
+        cluster=get_default_livekit_cluster(),
     )
     mock_notify_external_services.assert_called_once_with(recording)
 

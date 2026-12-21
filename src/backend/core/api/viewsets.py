@@ -43,10 +43,12 @@ from rest_framework.settings import api_settings
 
 from core import analytics, audit, auditing, enums, models, utils
 from core.api import throttling
-from core.api.exceptions import ensure_room_not_deleted
+from core.api.exceptions import MeetingEnded, ensure_room_not_deleted
 from core.api.filters import ListFileFilter
 from core.api.locks import room_locked_for_update
 from core.enums import MEDIA_STORAGE_URL_PATTERN
+from core.livekit.clusters import get_default_livekit_cluster
+from core.livekit.placements import LiveKitRoomFailure, PlacementService
 from core.recording.enums import FileExtension
 from core.recording.event.authentication import RecordingProcessWebhookAuthentication
 from core.recording.services.metadata_collector import (
@@ -89,7 +91,6 @@ from core.services.subtitle import SubtitleException, SubtitleService
 from core.services.transit_code import TransitCodeService
 from core.tasks.connection_test import delete_connection_test_room
 from core.tasks.file import process_file_deletion
-from core.utils import generate_token
 
 from ..authentication.livekit import LiveKitTokenAuthentication
 from ..models import RoomAccessLevel
@@ -318,7 +319,10 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         return obj
 
     def _get_object_or_unregistered_slug(self):
-        """Return the requested room, or the slug of an unregistered room."""
+        """Return the requested room, or the slug of an unregistered room.
+
+        An empty or UUID-shaped slug is no unregistered room.
+        """
         try:
             return self.get_object(), None
         except Http404:
@@ -541,10 +545,12 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                         {"detail": "Recording is not available for this room."}
                     )
 
+                cluster = PlacementService.cluster_for(str(room.id))
                 recording = models.Recording.objects.create(
                     room=room,
                     mode=mode,
                     options=options_data,
+                    livekit_cluster=cluster.name,
                 )
                 recording.grant_initial_accesses(starter=self.request.user)
 
@@ -562,7 +568,9 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                 status=drf_status.HTTP_409_CONFLICT,
             )
 
-        worker_service = get_worker_service(mode=recording.mode)
+        worker_service = get_worker_service(
+            mode=recording.mode, cluster=recording.get_livekit_cluster()
+        )
         worker_manager = WorkerServiceMediator(worker_service=worker_service)
 
         try:
@@ -616,7 +624,9 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
 
         self.audit_target = recording
 
-        worker_service = get_worker_service(mode=recording.mode)
+        worker_service = get_worker_service(
+            mode=recording.mode, cluster=recording.get_livekit_cluster()
+        )
         worker_manager = WorkerServiceMediator(worker_service=worker_service)
 
         try:
@@ -642,19 +652,38 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         Join a room, getting LiveKit credentials when allowed to enter directly.
 
         The response contains the room with a livekit object holding the url,
-        room and token to connect with when the requester may enter without
-        going through the lobby. Otherwise, it has no livekit object and the
-        client should request entry through the lobby.
+        room, SID of the LiveKit room and token to connect with when the
+        requester may enter without going through the lobby. Otherwise, it has
+        no livekit object and the client should request entry through the lobby.
 
-        Unregistered rooms, when allowed, are always joined directly.
+        Unregistered rooms, when allowed, are always joined directly. They are
+        never placed, since Django does not follow their lifecycle: they live on
+        the default LiveKit cluster.
+
+        The credentials are for the LiveKit cluster the LiveKit room is placed
+        on, or the default one for an unregistered room, where it is created
+        first. When it cannot be, the response is a 503, and asking again later
+        may succeed.
+
+        With ensure_room false, a LiveKit room known to be live is handed out
+        without being created first. A frontend that a LiveKit room failed
+        sends its SID as failed_room_sid with failure, missing or deleted, and
+        is answered a 409 when its meeting ended.
         """
 
         serializer = serializers.JoinRoomSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         username = serializer.validated_data.get("username") or None
+        intent = serializer.validated_data["intent"]
 
         room, slug = self._get_object_or_unregistered_slug()
         if room is None:
+            if intent.failure == LiveKitRoomFailure.DELETED:
+                raise MeetingEnded()
+            cluster = get_default_livekit_cluster()
+            livekit_room = RoomManagement.create_room(
+                slug, cluster=cluster, encryption_mode=models.EncryptionMode.NONE
+            )
             return drf_response.Response(
                 {
                     **self._get_unregistered_room_data(slug),
@@ -663,6 +692,8 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                         user=request.user,
                         username=username,
                         encryption_mode=models.EncryptionMode.NONE,
+                        cluster=cluster,
+                        room_sid=livekit_room.sid,
                     ),
                 }
             )
@@ -673,6 +704,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         ).data
 
         if LobbyService.can_bypass_lobby(room=room, user=request.user, role=role):
+            location = PlacementService.place(room, intent)
             data["livekit"] = utils.generate_livekit_config(
                 room_id=str(room.id),
                 user=request.user,
@@ -680,6 +712,8 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                 configuration=data["configuration"],
                 role=role,
                 encryption_mode=room.encryption_mode,
+                cluster=location.cluster,
+                room_sid=location.sid,
             )
 
         return drf_response.Response(data)
@@ -1813,9 +1847,15 @@ class DiagnosticsViewSet(viewsets.ViewSet):
         Going through the room API is not an option here: it is tied to
         registered meetings, lobby rules and longer-lived tokens. Each call
         gets its own room so two people testing at the same time never meet.
+
+        The room is created on the LiveKit cluster the placement strategy
+        picks, or another one when that cluster fails to, but has no placement:
+        no one else ever joins it. When it cannot be created, the response is a
+        503.
         """
         room = f"{settings.CONNECTION_TEST_ROOM_PREFIX}-{uuid4()}"
         expires_in = settings.CONNECTION_TEST_TOKEN_TTL_SECONDS
+        cluster = PlacementService.create_unplaced_room(room)
 
         # LiveKit refreshes tokens for connected clients, so JWT TTL alone does not
         # eject someone who stays connected. Schedule a hard DeleteRoom when Celery
@@ -1826,20 +1866,21 @@ class DiagnosticsViewSet(viewsets.ViewSet):
                 + settings.CONNECTION_TEST_ROOM_EXTRA_AGE_SECONDS
             )
             delete_connection_test_room.apply_async(
-                args=[room],
+                args=[room, cluster.name],
                 countdown=max_age,
             )
 
         return drf_response.Response(
             {
                 "livekit": {
-                    "url": settings.LIVEKIT_CONFIGURATION["url"],
+                    "url": cluster.url,
                     "room": room,
-                    "token": generate_token(
+                    "token": utils.generate_token(
                         room=room,
                         user=request.user,
                         username="Connection Test",
                         ttl=timedelta(seconds=expires_in),
+                        cluster=cluster,
                     ),
                     "expires_in": expires_in,
                 },

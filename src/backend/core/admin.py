@@ -467,13 +467,14 @@ class RecordingAdmin(admin.ModelAdmin):
     list_display = (
         "id",
         "status",
+        "livekit_cluster",
         "mode",
         "room",
         "get_owner",
         "created_at",
         "worker_id",
     )
-    list_filter = ["created_at"]
+    list_filter = ["livekit_cluster", "created_at"]
     list_select_related = ("room",)
     readonly_fields = (
         "id",
@@ -484,6 +485,7 @@ class RecordingAdmin(admin.ModelAdmin):
         "status",
         "updated_at",
         "worker_id",
+        "livekit_cluster",
     )
     actions = [resend_notification, mark_as_failed_to_stop]
 

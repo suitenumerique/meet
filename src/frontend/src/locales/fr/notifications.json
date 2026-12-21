@@ -18,6 +18,7 @@
     "auto": "Vous venez de rejoindre une grande réunion. Votre micro a été automatiquement coupé.",
     "dismiss": "Rétablir le micro"
   },
+  "connectionRecovered": "Vous êtes de retour dans la réunion. Votre micro et votre caméra sont coupés.",
   "reaction": {
     "description": "{{name}} a reagi avec {{emoji}}"
   },

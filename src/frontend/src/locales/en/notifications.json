@@ -18,6 +18,7 @@
     "auto": "You have joined a large meeting. Your microphone has been automatically muted.",
     "dismiss": "Unmute"
   },
+  "connectionRecovered": "You are back in the meeting. Your microphone and camera are off.",
   "reaction": {
     "description": "{{name}} reacted with {{emoji}}"
   },

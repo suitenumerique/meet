@@ -8,11 +8,17 @@ from rest_framework import views as drf_views
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
+from core.livekit.clusters import get_default_livekit_cluster
+from core.livekit.exceptions import LiveKitRoomEndedError, LiveKitRoomUnavailableError
 from core.utils import build_telephony_config
+
+from .exceptions import LiveKitRoomUnavailable, MeetingEnded
 
 
 def exception_handler(exc, context):
-    """Handle Django ValidationError as an accepted exception.
+    """Handle Django ValidationError as an accepted exception, answer a
+    LiveKit room that cannot be joined for now with a 503, and one whose
+    meeting ended with a 409.
 
     For the parameters, see ``exception_handler``
     This code comes from twidi's gist:
@@ -29,6 +35,12 @@ def exception_handler(exc, context):
             detail = ""
 
         exc = drf_exceptions.ValidationError(detail=detail)
+
+    elif isinstance(exc, LiveKitRoomUnavailableError):
+        exc = LiveKitRoomUnavailable()
+
+    elif isinstance(exc, LiveKitRoomEndedError):
+        exc = MeetingEnded()
 
     return drf_views.exception_handler(exc, context)
 
@@ -81,11 +93,12 @@ def get_frontend_configuration(request):
         "subtitle": {"enabled": settings.ROOM_SUBTITLE_ENABLED},
         "diagnostics": {"connection_test_enabled": settings.CONNECTION_TEST_ENABLED},
         "livekit": {
-            "url": settings.LIVEKIT_CONFIGURATION["url"],
+            "url": get_default_livekit_cluster().url,
             "force_wss_protocol": settings.LIVEKIT_FORCE_WSS_PROTOCOL,
             "enable_firefox_proxy_workaround": settings.LIVEKIT_ENABLE_FIREFOX_PROXY_WORKAROUND,
             "default_sources": settings.LIVEKIT_DEFAULT_SOURCES,
             "default_video_codec": settings.LIVEKIT_DEFAULT_VIDEO_CODEC,
+            "connection_recovery": settings.LIVEKIT_CONNECTION_RECOVERY_ENABLED,
             "reconnect": {
                 "backoff_enabled": settings.LIVEKIT_RECONNECT_BACKOFF_ENABLED,
                 "base_delay_ms": settings.LIVEKIT_RECONNECT_BASE_DELAY_MS,

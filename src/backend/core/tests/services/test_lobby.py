@@ -17,6 +17,7 @@ from freezegun import freeze_time
 
 from core import utils
 from core.factories import RoomFactory, UserFactory, UserResourceAccessFactory
+from core.livekit.clusters import get_default_livekit_cluster
 from core.models import RoleChoices, RoomAccessLevel
 from core.services.lobby import (
     LobbyParticipant,
@@ -25,6 +26,7 @@ from core.services.lobby import (
     LobbyParticipantStatus,
     LobbyService,
 )
+from core.tests.utils import CREATED_LIVEKIT_ROOM_SID
 from core.utils import NotificationError
 
 pytestmark = pytest.mark.django_db
@@ -255,6 +257,8 @@ def test_request_entry_public_room(
         participant_id=participant_id,
         role=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
+        room_sid=CREATED_LIVEKIT_ROOM_SID,
     )
 
 
@@ -297,6 +301,8 @@ def test_request_entry_trusted_room(
         participant_id=participant_id,
         role=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
+        room_sid=CREATED_LIVEKIT_ROOM_SID,
     )
 
 
@@ -404,6 +410,8 @@ def test_request_entry_accepted_participant(
         participant_id="test-participant-id",
         role=None,
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
+        room_sid=CREATED_LIVEKIT_ROOM_SID,
     )
 
 
@@ -485,6 +493,8 @@ def test_request_entry_participant_with_role(
         participant_id="test-participant-id",
         role="administrator",
         encryption_mode="none",
+        cluster=get_default_livekit_cluster(),
+        room_sid=CREATED_LIVEKIT_ROOM_SID,
     )
 
 
