@@ -5,6 +5,7 @@
 import json
 import re
 import uuid
+from datetime import UTC, datetime
 from enum import Enum
 from logging import getLogger
 
@@ -14,6 +15,7 @@ from django.utils import timezone
 from livekit import api
 
 from core import audit, auditing, models
+from core.breakout import services as breakout_services
 from core.recording.enums import UNSUCCESSFUL_EVENTS, RecordingWorkerEvent
 from core.recording.event.authentication import MachineUser
 from core.recording.services.metadata_collector import (
@@ -352,7 +354,12 @@ class LiveKitEventsService:
         # tokens allow users who already entered a room to re-create it,
         # even if it was closed.
         if room.is_deleted:
-            self._close_deleted_room(room_id)
+            # The LiveKit room goes with it, so the key needs no removal.
+            # Each runs even when the other fails.
+            try:
+                self._close_deleted_room(room_id)
+            finally:
+                breakout_services.close_active_sessions(room_id)
             return
 
         # Update through the queryset to skip the full_clean run by save()
@@ -362,13 +369,48 @@ class LiveKitEventsService:
 
         self._sync_stale_encryption_metadata(room, data.room.metadata)
 
-        if room.is_sip_available:
-            try:
-                self.sip_management.ensure_dispatch_rule(room)
-            except SIPException as e:
-                raise ActionFailedError(
-                    f"Failed to create sip dispatch rule for room {room_id}"
-                ) from e
+        # A split still open when the room starts again ends, its key included.
+        # It runs after the dial-in rule, so a failed key removal never leaves
+        # the room without one, and runs even when that rule fails. A split
+        # opened since LiveKit created the room is the new meeting's, so a late
+        # event, or LiveKit's retry of one, keeps it.
+        try:
+            self._ensure_dispatch_rule(room)
+        finally:
+            breakout_services.close_active_sessions(
+                room_id,
+                clear_metadata=True,
+                opened_before=self._created_at(data.room),
+            )
+
+    @staticmethod
+    def _created_at(livekit_room):
+        """When LiveKit created the room, None where the event does not say."""
+        if not livekit_room.creation_time:
+            return None
+        return datetime.fromtimestamp(livekit_room.creation_time, tz=UTC)
+
+    @staticmethod
+    def _finished_at(data):
+        """When LiveKit finished the room, None where the event does not say.
+
+        LiveKit sends whole seconds: the end of that second, so a split opened
+        within it closes too.
+        """
+        if not data.created_at:
+            return None
+        return datetime.fromtimestamp(data.created_at + 1, tz=UTC)
+
+    def _ensure_dispatch_rule(self, room):
+        """Give the room its dial-in rule, where SIP devices can join it."""
+        if not room.is_sip_available:
+            return
+        try:
+            self.sip_management.ensure_dispatch_rule(room)
+        except SIPException as e:
+            raise ActionFailedError(
+                f"Failed to create sip dispatch rule for room {room.id}"
+            ) from e
 
     @staticmethod
     def _sync_stale_encryption_metadata(room, raw_metadata):
@@ -417,6 +459,13 @@ class LiveKitEventsService:
                 data.room.name,
             )
             raise ActionFailedError("Failed to process room finished event") from e
+
+        # The split's metadata ended with the room, and nobody is left to close it.
+        # A split opened since LiveKit finished the room is the next meeting's, so
+        # a late event, or LiveKit's retry of one, keeps it.
+        breakout_services.close_active_sessions(
+            room_id, opened_before=self._finished_at(data)
+        )
 
         if settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED:
             try:

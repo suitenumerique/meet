@@ -74,5 +74,9 @@
     "granted": "You are now a speaker. The host's restrictions no longer apply to you.",
     "removed": "You are no longer a speaker."
   },
-  "openMenu": "Open menu"
+  "openMenu": "Open menu",
+  "breakout": {
+    "muted": "Your microphone is off.",
+    "closed": "Rooms are closed. Everyone is back in the main room."
+  }
 }

@@ -74,5 +74,9 @@
     "granted": "Du bist jetzt Sprecher. Die Einschränkungen der Moderation gelten für dich nicht mehr.",
     "removed": "Du bist nicht mehr Sprecher."
   },
-  "openMenu": "Menü öffnen"
+  "openMenu": "Menü öffnen",
+  "breakout": {
+    "muted": "Dein Mikrofon ist aus.",
+    "closed": "Die Räume sind geschlossen. Alle sind zurück im Hauptraum."
+  }
 }

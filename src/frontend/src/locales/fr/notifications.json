@@ -74,5 +74,9 @@
     "granted": "Vous êtes maintenant intervenant. Les restrictions de l'organisateur ne s'appliquent plus à vous.",
     "removed": "Vous n'êtes plus intervenant."
   },
-  "openMenu": "Ouvrir le menu"
+  "openMenu": "Ouvrir le menu",
+  "breakout": {
+    "muted": "Votre micro est coupé.",
+    "closed": "Les salles sont fermées. Tout le monde est de retour dans la salle principale."
+  }
 }
