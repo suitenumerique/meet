@@ -467,6 +467,11 @@ class Base(Configuration):
                 environ_name="CONNECTION_TEST_THROTTLE_RATES",
                 environ_prefix=None,
             ),
+            "participants": values.Value(
+                default="60/minute",
+                environ_name="PARTICIPANTS_THROTTLE_RATES",
+                environ_prefix=None,
+            ),
         },
     }
     MONITORED_THROTTLE_FAILURE_CALLBACK = (
@@ -874,6 +879,17 @@ class Base(Configuration):
     )
     ROOM_INACTIVITY_DELETION_DAYS = values.PositiveIntegerValue(
         None, environ_name="ROOM_INACTIVITY_DELETION_DAYS", environ_prefix=None
+    )
+    # How long LiveKit's answer about who is in a meeting is reused. However
+    # many wait on one meeting, LiveKit is asked once per hold. Zero turns the
+    # cache off.
+    ROOM_PARTICIPANTS_CACHE_SECONDS = values.PositiveIntegerValue(
+        10, environ_name="ROOM_PARTICIPANTS_CACHE_SECONDS", environ_prefix=None
+    )
+    # Past this many people, the join screen is told the meeting has started
+    # and nobody is named.
+    ROOM_PARTICIPANTS_NAMES_LIMIT = values.PositiveIntegerValue(
+        5, environ_name="ROOM_PARTICIPANTS_NAMES_LIMIT", environ_prefix=None
     )
     ROOM_DELETED_RETENTION_DAYS = values.PositiveIntegerValue(
         None, environ_name="ROOM_DELETED_RETENTION_DAYS", environ_prefix=None

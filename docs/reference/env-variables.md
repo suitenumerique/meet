@@ -176,6 +176,9 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `REQUEST_ENTRY_THROTTLE_RATES`{#REQUEST_ENTRY_THROTTLE_RATES} | No | `150/minute` | Rate limit for room entry requests |
 | `CREATION_CALLBACK_THROTTLE_RATES`{#CREATION_CALLBACK_THROTTLE_RATES} | No | `600/minute` | Rate limit for creation callback requests |
 | `ROOM_CREATION_CALLBACK_CACHE_TIMEOUT`{#ROOM_CREATION_CALLBACK_CACHE_TIMEOUT} | No | `600` | Seconds to cache room creation callbacks, 10 minutes by default |
+| `PARTICIPANTS_THROTTLE_RATES`{#PARTICIPANTS_THROTTLE_RATES} | No | `60/minute` | How often one signed-in user may ask who is in a meeting from the join screen |
+| `ROOM_PARTICIPANTS_CACHE_SECONDS`{#ROOM_PARTICIPANTS_CACHE_SECONDS} | No | `10` | Seconds the join screen's list of who is in a meeting is reused for everyone asking; `0` turns the cache off |
+| `ROOM_PARTICIPANTS_NAMES_LIMIT`{#ROOM_PARTICIPANTS_NAMES_LIMIT} | No | `5` | Past this many people, the join screen only says the meeting has started and names nobody |
 
 ### Room purge
 
