@@ -530,7 +530,7 @@ class LiveKitEventsService:
 
         Raises:
             ActionFailedError: the SIP dispatch rule could not be deleted, or
-                the lobby cache cleared.
+                the presence or lobby cache cleared.
         """
 
         try:
@@ -542,9 +542,8 @@ class LiveKitEventsService:
                         f"Failed to delete sip dispatch rule for room {room_id}"
                     ) from e
         finally:
-            self.presence_cache.clear_room(room_id)
-
             try:
+                self.presence_cache.clear_room(room_id)
                 self.lobby_service.clear_room_cache(room_id)
             except Exception as e:
                 raise ActionFailedError(

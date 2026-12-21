@@ -16,6 +16,7 @@ import aiohttp
 import pytest
 from freezegun import freeze_time
 from livekit.api import TwirpError
+from redis.exceptions import RedisError
 
 from core.audit.testing import find_events
 from core.factories import RoomFactory
@@ -362,6 +363,29 @@ def test_reconcile_placement_deleted(sid, livekit, room_cleanup, audit_events, c
     if sid:
         details["sid"] = sid
     assert event["lasuite"]["details"] == details
+    assert not livekit.asked_deletions
+
+
+def test_reconcile_placement_deleted_caches_not_cleared(livekit, room_cleanup, caplog):
+    """
+    A room whose caches cannot be cleared once its placement is deleted is
+    logged, and the other rooms are still reconciled.
+    """
+    first, second = rooms_in_order(2)
+    for room in (first, second):
+        place_long_absent(room)
+    clear_presence, clear_lobby = room_cleanup
+    clear_presence.side_effect = [RedisError("down"), None]
+
+    report = reconcile()
+
+    assert not Placement.objects.exists()
+    assert report.counts == {Outcome.DELETED: 2}
+    assert clear_presence.call_args_list == [mock.call(first.id), mock.call(second.id)]
+    assert clear_lobby.call_args_list == [mock.call(second.id)]
+    assert messages(caplog, logging.ERROR) == [
+        f"Could not clean up room {first.id}, whose placement was deleted"
+    ]
     assert not livekit.asked_deletions
 
 
