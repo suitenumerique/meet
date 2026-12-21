@@ -895,6 +895,7 @@
       "assign": "Ruimte voor {{name}}",
       "open": "Ruimtes openen",
       "recording": "Het openen van de ruimtes stopt de opname.",
+      "recordingSaving": "De opname wordt nog opgeslagen. U kunt de ruimtes openen zodra dit klaar is.",
       "notInBrowser": "Deelnemers die niet via een browser zijn binnengekomen, bijvoorbeeld per telefoon, kunnen niet in een ruimte worden geplaatst."
     },
     "active": {

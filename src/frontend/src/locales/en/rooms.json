@@ -895,6 +895,7 @@
       "assign": "Room for {{name}}",
       "open": "Open rooms",
       "recording": "Opening the rooms stops the recording.",
+      "recordingSaving": "The recording is still being saved. You can open the rooms once it is done.",
       "notInBrowser": "Participants who did not join from a browser, such as phone callers, cannot be placed in a room."
     },
     "active": {
