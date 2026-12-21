@@ -5,6 +5,7 @@ Test that a meeting ending closes its breakout session.
 
 import json
 import time
+from datetime import UTC, datetime
 from unittest import mock
 
 from django.test import override_settings
@@ -67,6 +68,25 @@ def test_handle_room_finished_late_keeps_a_split_opened_since(
 
     session.refresh_from_db()
     assert session.is_active
+
+
+@mock.patch.object(LobbyService, "clear_room_cache")
+@mock.patch.object(SIPManagement, "delete_dispatch_rule")
+def test_handle_room_finished_closes_a_split_opened_in_its_second(
+    mock_delete_dispatch_rule, mock_clear_cache, livekit, service
+):
+    """LiveKit sends whole seconds: a split opened within the finish's second closes."""
+    room = RoomFactory()
+    session = open_session(room)
+    second = int(session.created_at.timestamp())
+    BreakoutSession.objects.filter(pk=session.pk).update(
+        created_at=datetime.fromtimestamp(second + 0.4, tz=UTC)
+    )
+
+    finished(service, room, second)
+
+    session.refresh_from_db()
+    assert not session.is_active
 
 
 @mock.patch.object(LobbyService, "clear_room_cache")

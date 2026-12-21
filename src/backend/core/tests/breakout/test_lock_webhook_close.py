@@ -51,8 +51,11 @@ def test_webhook_close_between_open_commit_and_write(livekit):
             closer.join(timeout=2)
         return real_write(room_id, **changes)
 
-    with mock.patch.object(services, "_write_metadata", new=racing_write):
-        session = services.open_session(
+    with (
+        mock.patch.object(services, "_write_metadata", new=racing_write),
+        pytest.raises(services.SessionClosed),
+    ):
+        services.open_session(
             room,
             UserFactory(),
             [
@@ -62,7 +65,7 @@ def test_webhook_close_between_open_commit_and_write(livekit):
         )
     closers[0].join(timeout=10)
 
-    session.refresh_from_db()
+    session = models.BreakoutSession.objects.get()
     assert not session.is_active
     assert "breakout" not in live_metadata(livekit)
 
@@ -179,12 +182,98 @@ def test_open_overtaken_by_a_newer_split_writes_the_newer_key(livekit):
                 racer.join(timeout=5)
         return real_write(room_id, **changes)
 
-    with mock.patch.object(services, "_write_metadata", new=racing_write):
-        first = services.open_session(room, UserFactory(), ROOMS)
+    with (
+        mock.patch.object(services, "_write_metadata", new=racing_write),
+        pytest.raises(services.SessionAlreadyActive),
+    ):
+        services.open_session(room, UserFactory(), ROOMS)
 
-    first.refresh_from_db()
     newer = models.BreakoutSession.objects.get(is_active=True)
-    assert not first.is_active
+    assert models.BreakoutSession.objects.filter(is_active=False).count() == 1
+    assert live_metadata(livekit)["breakout"]["session_id"] == str(newer.id)
+
+
+def test_open_overtaken_retries_a_failed_rewrite_of_the_newer_key(livekit):
+    """A rewrite of the newer split's key that fails once is tried again."""
+    room = RoomFactory()
+    real_write = services._write_metadata
+    racers = []
+    main_writes = []
+
+    def racing_write(room_id, **changes):
+        if threading.current_thread().name == "racer":
+            return real_write(room_id, **changes)
+        if "metadata" in changes:
+            main_writes.append(changes)
+        if len(main_writes) == 1 and not racers:
+            close = threading.Thread(
+                name="racer",
+                target=run_closing,
+                args=(services.close_active_sessions, room.id),
+                kwargs={"clear_metadata": True},
+            )
+            newer = threading.Thread(
+                name="racer",
+                target=run_closing,
+                args=(services.open_session, room, UserFactory(), ROOMS[::-1]),
+            )
+            racers.extend([close, newer])
+            for racer in racers:
+                racer.start()
+                racer.join(timeout=5)
+        elif len(main_writes) == 2:
+            raise services.MediaServerError()
+        return real_write(room_id, **changes)
+
+    with (
+        mock.patch.object(services, "_write_metadata", new=racing_write),
+        pytest.raises(services.SessionAlreadyActive),
+    ):
+        services.open_session(room, UserFactory(), ROOMS)
+
+    newer = models.BreakoutSession.objects.get(is_active=True)
+    assert len(main_writes) == 3
+    assert live_metadata(livekit)["breakout"]["session_id"] == str(newer.id)
+
+
+def test_open_taking_back_a_late_write_keeps_a_newer_splits_key(livekit):
+    """An open whose write landed over a newer split's key, then failed, gives it back."""
+    room = RoomFactory()
+    real_write = services._write_metadata
+    racers = []
+
+    def racing_write(room_id, **changes):
+        if threading.current_thread().name == "racer":
+            return real_write(room_id, **changes)
+        if "metadata" in changes and not racers:
+            close = threading.Thread(
+                name="racer",
+                target=run_closing,
+                args=(services.close_active_sessions, room.id),
+                kwargs={"clear_metadata": True},
+            )
+            newer = threading.Thread(
+                name="racer",
+                target=run_closing,
+                args=(services.open_session, room, UserFactory(), ROOMS[::-1]),
+            )
+            racers.extend([close, newer])
+            for racer in racers:
+                racer.start()
+                racer.join(timeout=5)
+            # The open's write lands, then answers past its deadline.
+            real_write(room_id, **changes)
+            raise services.MediaServerError()
+        return real_write(room_id, **changes)
+
+    with (
+        mock.patch.object(services, "_write_metadata", new=racing_write),
+        pytest.raises(services.MediaServerError),
+    ):
+        services.open_session(room, UserFactory(), ROOMS)
+
+    newer = models.BreakoutSession.objects.get()
+    assert newer.is_active
     assert live_metadata(livekit)["breakout"]["session_id"] == str(newer.id)
 
 
