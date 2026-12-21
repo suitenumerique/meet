@@ -392,10 +392,14 @@ class LiveKitEventsService:
 
     @staticmethod
     def _finished_at(data):
-        """When LiveKit finished the room, None where the event does not say."""
+        """When LiveKit finished the room, None where the event does not say.
+
+        LiveKit sends whole seconds: the end of that second, so a split opened
+        within it closes too.
+        """
         if not data.created_at:
             return None
-        return datetime.fromtimestamp(data.created_at, tz=UTC)
+        return datetime.fromtimestamp(data.created_at + 1, tz=UTC)
 
     def _ensure_dispatch_rule(self, room):
         """Give the room its dial-in rule, where SIP devices can join it."""

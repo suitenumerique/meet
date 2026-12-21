@@ -89,7 +89,7 @@ def lock_room_row(room):
     Opening, moving, closing and starting a recording all take it, so none slips
     past another's check.
     """
-    models.Room.objects.select_for_update().filter(pk=room.pk).first()
+    models.Room.all_objects.select_for_update().filter(pk=room.pk).first()
 
 
 def _split_metadata(session):
@@ -138,6 +138,39 @@ def _stop_recordings(room):
             mediator.stop(recording)
         except RecordingStopError as error:
             raise MediaServerError() from error
+
+
+def _take_back(room, session):
+    """Undo a first write that failed, which may still have landed.
+
+    Should the undo fail too, the session stays active, so a close retries. The
+    row lock keeps a move from writing the split back before the delete, and a
+    split opened since gets its own key back, since the write may have landed
+    over it.
+    """
+    with contextlib.suppress(MediaServerError), transaction.atomic():
+        lock_room_row(room)
+        current = active_sessions(room.id).exclude(pk=session.pk).first()
+        if current is not None:
+            _write_metadata(room.id, metadata={METADATA_KEY: _split_metadata(current)})
+        else:
+            _write_metadata(room.id, remove_keys=[METADATA_KEY])
+        session.delete()
+
+
+def _rewrite_split(room, current, closed):
+    """Write the current split's key, trying twice, over the closed one's."""
+    split = {METADATA_KEY: _split_metadata(current)}
+    try:
+        _write_metadata(room.id, metadata=split)
+    except MediaServerError:
+        try:
+            _write_metadata(room.id, metadata=split)
+        except MediaServerError:
+            logger.warning(
+                "Breakout key of room %s may name closed split %s", room.id, closed.id
+            )
+            raise
 
 
 def open_session(room, user, rooms, stop_recording=False):
@@ -190,20 +223,15 @@ def open_session(room, user, rooms, stop_recording=False):
             room.id, metadata={METADATA_KEY: _split_metadata(session)}
         )
     except MediaServerError:
-        # A write cut off by its deadline may still have landed; take it back.
-        # Should that fail too, the session stays active, so a close retries.
-        # The row lock keeps a move from writing the split back before the delete.
-        with contextlib.suppress(MediaServerError), transaction.atomic():
-            lock_room_row(room)
-            _write_metadata(room.id, remove_keys=[METADATA_KEY])
-            session.delete()
+        _take_back(room, session)
         raise
     # No LiveKit room: nobody is in the meeting to split.
     if not is_live:
         session.delete()
         raise MediaServerError()
     # A close between the commit and the write found no key; take it off now.
-    # Should that fail, the session goes active again, so a close retries.
+    # Should that fail, the session goes active again, its key maybe gone
+    # already, so a Close repairs it.
     with transaction.atomic():
         lock_room_row(room)
         session.refresh_from_db(fields=["is_active"])
@@ -212,15 +240,16 @@ def open_session(room, user, rooms, stop_recording=False):
         current = active_sessions(room.id).first()
         if current is not None:
             # A split opened since may have written before this one landed.
-            _write_metadata(room.id, metadata={METADATA_KEY: _split_metadata(current)})
-            return session
+            _rewrite_split(room, current, closed=session)
+            # The caller's split never opened: its browser refetches the current one.
+            raise SessionAlreadyActive()
         try:
             _write_metadata(room.id, remove_keys=[METADATA_KEY])
         except MediaServerError:
             session.is_active = True
             session.save(update_fields=["is_active", "updated_at"])
         else:
-            return session
+            raise SessionClosed()
     raise MediaServerError()
 
 
