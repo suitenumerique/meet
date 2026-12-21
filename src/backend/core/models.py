@@ -24,11 +24,12 @@ from django.utils.text import capfirst, slugify
 from django.utils.translation import gettext_lazy as _
 
 from lasuite.tools.email import get_domain_from_email
+from lasuite.user.managers import UserManager
+from lasuite.user.validators import sub_validator
 from timezone_field import TimeZoneField
 
 from . import fields, hashers, utils
 from .recording.enums import FileExtension
-from .validators import sub_validator
 
 logger = getLogger(__name__)
 
@@ -122,16 +123,6 @@ class EncryptionMode(models.TextChoices):
     BASIC = "basic", _("Passphrase-in-URL encryption")
 
 
-class DuplicateEmailError(Exception):
-    """Raised when an email is already associated with a pre-existing user."""
-
-    def __init__(self, message=None, email=None):
-        """Set message and email to describe the exception."""
-        self.message = message
-        self.email = email
-        super().__init__(self.message)
-
-
 class BaseModel(models.Model):
     """
     Serves as an abstract base model for other models, ensuring that records are validated
@@ -167,36 +158,6 @@ class BaseModel(models.Model):
         """Call `full_clean` before saving."""
         self.full_clean()
         super().save(*args, **kwargs)
-
-
-class UserManager(auth_models.UserManager):
-    """Custom manager for User model with additional methods."""
-
-    def get_user_by_sub_or_email(self, sub, email):
-        """Fetch existing user by sub or email."""
-        try:
-            return self.get(sub=sub)
-        except self.model.DoesNotExist as err:
-            normalized_email = utils.normalize_email(email)
-            if not normalized_email:
-                return None
-
-            if settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION:
-                users = self.filter(email=normalized_email).order_by("-is_active")[:2]
-                if len(users) == 2 and users[1].is_active:
-                    raise DuplicateEmailError(
-                        "Several active users are associated with this email."
-                    ) from err
-                return users[0] if users else None
-            if (
-                not settings.OIDC_ALLOW_DUPLICATE_EMAILS
-                and self.filter(email=normalized_email).exists()
-            ):
-                raise DuplicateEmailError(
-                    "We couldn't find a user with this sub but the email is already "
-                    "associated with a registered user."
-                ) from err
-        return None
 
 
 class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):

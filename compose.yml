@@ -218,7 +218,7 @@ services:
       - kc_postgresql
 
   livekit:
-    image: livekit/livekit-server:v1.13.11
+    image: livekit/livekit-server:v1.14.1
     entrypoint: /livekit-server --dev --bind 0.0.0.0 --config ./config.yaml
     ports:
       - "7880:7880"
@@ -285,7 +285,10 @@ services:
     ports:
       - "127.0.0.1:8001:8000"
     volumes:
-      - ./src/summary:/app
+      - ./src/summary/summary:/app/summary
+      - ./src/summary/tests:/app/tests
+      - ./src/summary/pyproject.toml:/app/pyproject.toml:ro
+      - ./src/summary/uv.lock:/app/uv.lock:ro
     depends_on:
         - redis
 
@@ -299,7 +302,7 @@ services:
     env_file:
       - env.d/development/summary
     volumes:
-      - ./src/summary:/app
+      - ./src/summary/summary:/app/summary
     depends_on:
       - redis
       - app-summary-dev
@@ -319,7 +322,7 @@ services:
     env_file:
       - env.d/development/summary
     volumes:
-      - ./src/summary:/app
+      - ./src/summary/summary:/app/summary
     depends_on:
       - redis
       - app-summary-dev

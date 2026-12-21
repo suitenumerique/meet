@@ -16,6 +16,35 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+### Summary: Python 3.15
+
+The summary image now runs Python 3.15 instead of 3.13.
+
+The Python version is part of the site-packages path. If you mount your own
+CA bundle over certifi's `cacert.pem`, or point `SSL_CERT_FILE` at it, use
+`/app/.venv/lib/python3.15/site-packages/certifi/cacert.pem`, as in
+[the Helm values](src/helm/env.d/common.yaml.gotmpl).
+
+### Summary image: dependencies move to a virtualenv
+
+The summary image now installs its locked dependencies (`src/summary/uv.lock`)
+with uv into `/app/.venv`, like the backend and agents images, instead of
+running `pip install` into the system site-packages. `/app/.venv/bin` comes
+first on `PATH`, so the image's commands (`uvicorn`, `celery`) and custom
+`command`/`args` calling them keep working.
+
+If you point `SSL_CERT_FILE` at certifi's bundle or mount a CA bundle over it,
+use `/app/.venv/lib/python3.15/site-packages/certifi/cacert.pem` instead of
+the `/usr/local/lib/` path, as in
+[the Helm values](src/helm/env.d/common.yaml.gotmpl).
+
+### Django 6.1
+
+The backend moves from Django 5.2 LTS to Django 6.1.
+
+**Required for every deployment:** PostgreSQL 15 or later since Django 6.1
+drops support for PostgreSQL 14.
+
 ## v1.38.0 - 2026-11-24
 
 ### Illustrations served as WebP with a PNG fallback

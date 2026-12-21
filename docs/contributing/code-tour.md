@@ -16,7 +16,7 @@ meet/
 │   ├── agents/       LiveKit agents: live subtitles, metadata collector
 │   ├── summary/      FastAPI service that transcribes and summarizes recordings
 │   ├── sdk/          TypeScript SDK: a button that creates a Meet link in another app
-│   ├── addons/       Outlook add-in
+│   ├── addons/       Add-ons for calendar applications
 │   ├── mail/         MJML sources of the emails
 │   └── helm/         Helm chart and the helmfile used for local Kubernetes
 ├── .github/          CI: pull request checks, image builds, Helm chart release
@@ -38,7 +38,7 @@ meet/
 
 ## Backend
 
-A [Django](https://www.djangoproject.com/) 5.2 project in three parts:
+A [Django](https://www.djangoproject.com/) 6.1 project in three parts:
 
 - [`meet`](https://github.com/suitenumerique/meet/tree/main/src/backend/meet), the project, holds the settings and the root URLs.
 - [`core`](https://github.com/suitenumerique/meet/tree/main/src/backend/core), an app, holds the code.
@@ -216,6 +216,7 @@ The queues and the order of the steps are in [How Meet works](../overview/how-me
 |---|---|
 | [`src/sdk`](https://github.com/suitenumerique/meet/tree/main/src/sdk) | The SDK in `library/`, published on npm as `@gouvfr-lasuite/visio-sdk`, which adds to another web application a button that creates a Meet link, and a sample application using it in `consumer/`. Its own guide is [`src/sdk/library/CONTRIBUTING.md`](https://github.com/suitenumerique/meet/blob/main/src/sdk/library/CONTRIBUTING.md) |
 | [`src/addons/outlook`](https://github.com/suitenumerique/meet/tree/main/src/addons/outlook) | The Outlook add-in that adds a Meet link to an event, calling [`core/addons/`](https://github.com/suitenumerique/meet/tree/main/src/backend/core/addons) |
+| [`src/addons/thunderbird`](https://github.com/suitenumerique/meet/tree/main/src/addons/thunderbird) | The Thunderbird add-on that does the same in Thunderbird's calendar, with the same endpoints. Its own guide is [`README.md`](https://github.com/suitenumerique/meet/blob/main/src/addons/thunderbird/README.md) |
 | [`src/mail`](https://github.com/suitenumerique/meet/tree/main/src/mail) | The MJML sources of the emails, compiled as [Email templates](develop.md#email-templates) describes |
 
 ## Deployment files

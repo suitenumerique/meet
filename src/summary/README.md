@@ -28,4 +28,10 @@ If you want to develop on the Celery workers with hot reloading, run:
 docker compose watch celery-summary-transcribe celery-summary-summarize
 ```
 
-Celery workers will hot reload on any change.
+Compose rebuilds the workers when the source or dependencies change.
+After changing `pyproject.toml` or `uv.lock`, rebuild the API as well.
+To update all three services from the repository root, run
+
+```sh
+docker compose up -d --build app-summary-dev celery-summary-transcribe celery-summary-summarize
+```

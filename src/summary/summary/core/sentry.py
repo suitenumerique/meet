@@ -1,12 +1,15 @@
 """Sentry configuration."""
 
+import importlib.metadata
 import re
+from urllib.parse import urlsplit
 
 import sentry_sdk
 from sentry_sdk.scrubber import DEFAULT_DENYLIST, DEFAULT_PII_DENYLIST, EventScrubber
 
 from summary.core.config import get_settings
 from summary.core.exceptions import RedactedHTTPError
+from summary.core.models import SummarizeTaskJob, TranscribeTaskJob
 from summary.core.privacy import redact_url
 
 # Exact names (case-insensitive) of variables and dict keys to redact.
@@ -76,6 +79,15 @@ def build_event_scrubber() -> EventScrubber:
     )
 
 
+def get_release() -> str | None:
+    """Return the version of the installed summary package."""
+    try:
+        return importlib.metadata.version("summary")
+    except importlib.metadata.PackageNotFoundError:
+        # Let the SDK fall back to the SENTRY_RELEASE environment variable.
+        return None
+
+
 def init_sentry() -> None:
     """Initialize Sentry if enabled in the settings."""
     settings = get_settings()
@@ -88,6 +100,7 @@ def init_sentry() -> None:
 
     sentry_sdk.init(
         dsn=settings.sentry_dsn,
+        release=get_release(),
         traces_sample_rate=settings.sentry_traces_sample_rate,
         # Never attach request bodies, Celery task arguments or user data.
         send_default_pii=False,
@@ -99,6 +112,20 @@ def init_sentry() -> None:
         before_breadcrumb=before_breadcrumb,
         event_scrubber=build_event_scrubber(),
     )
+
+
+def set_sentry_context(payload: TranscribeTaskJob | SummarizeTaskJob) -> None:
+    """Tag the Sentry events of the current task with its recording and owner."""
+    sentry_sdk.set_user({"id": payload.user_sub})
+    if payload.user_email:
+        sentry_sdk.set_tag("user_email", payload.user_email)
+    if not isinstance(payload, TranscribeTaskJob):
+        return
+    path = urlsplit(payload.cloud_storage_url.get_secret_value()).path
+    match = re.search(get_settings().recording_id_pattern, path)
+    if not match:
+        return
+    sentry_sdk.set_tag("recording_id", match.group(1))
 
 
 def _scrub_strings(value):

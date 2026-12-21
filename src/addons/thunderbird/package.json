@@ -1,0 +1,39 @@
+{
+  "name": "thunderbird-meeting-link",
+  "version": "0.1.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/suitenumerique/meet.git"
+  },
+  "license": "MIT",
+  "scripts": {
+    "build": "webpack --mode production",
+    "build:dev": "webpack --mode development",
+    "build:web": "webpack --mode production --config-name web",
+    "watch": "webpack --mode development --watch --config-name extension",
+    "start": "web-ext run",
+    "package": "npm run build && web-ext build",
+    "lint": "eslint .",
+    "check": "prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "dependencies": {
+    "i18next": "26.4.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.4",
+    "copy-webpack-plugin": "14.0.0",
+    "eslint": "9.39.4",
+    "globals": "17.6.0",
+    "html-loader": "5.1.0",
+    "html-webpack-inject-attributes-plugin": "1.0.6",
+    "html-webpack-plugin": "5.6.6",
+    "jsdom": "31.0.1",
+    "prettier": "3.8.3",
+    "web-ext": "10.8.0",
+    "webpack": "5.105.4",
+    "webpack-cli": "5.1.4"
+  }
+}

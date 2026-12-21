@@ -777,6 +777,9 @@ class Base(Configuration):
     MENSHEN_CLIENT_SECRET = SecretFileValue(
         None, environ_name="MENSHEN_CLIENT_SECRET", environ_prefix=None
     )
+    MENSHEN_TIMEOUT = values.FloatValue(
+        3.0, environ_name="MENSHEN_TIMEOUT", environ_prefix=None
+    )
 
     # Video conference configuration
     LIVEKIT_CONFIGURATION = {
@@ -1489,6 +1492,11 @@ class Base(Configuration):
                 "level": AUDIT_LOG_LEVEL,
                 "propagate": False,
             },
+            # menshen_client logs its requests and responses, tokens included, at
+            # DEBUG: keep it at INFO whatever the root level.
+            "menshen_client": {
+                "level": "INFO",
+            },
         },
     }
 
@@ -1845,6 +1853,15 @@ class Test(Base):
     ]
     USE_SWAGGER = True
     EXTERNAL_API_ENABLED = True
+
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
 
     LIVEKIT_CONFIGURATION = {
         "api_key": "devkey-padded-for-minimum-len!-livekit",

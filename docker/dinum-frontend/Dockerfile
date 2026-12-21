@@ -62,6 +62,26 @@ COPY ./src/addons/outlook/ .
 RUN npx webpack --mode production
 
 
+# ---- Thunderbird add-on builder image ----
+FROM --platform=$BUILDPLATFORM node:22.23.4-alpine AS thunderbird-addon-builder
+
+RUN apk upgrade --no-cache ca-certificates
+
+WORKDIR /home/addons/thunderbird
+
+COPY ./src/addons/thunderbird/package.json ./package.json
+COPY ./src/addons/thunderbird/package-lock.json ./package-lock.json
+
+RUN npm ci --ignore-scripts
+
+COPY ./src/addons/thunderbird/ .
+
+# Only the pages of the sign-in popup are served from this image. The add-on
+# itself is built for one deployment and installed from an .xpi, see
+# src/addons/thunderbird/README.md.
+RUN npm run build:web
+
+
 # ---- Front-end image ----
 FROM nginx/nginx-unprivileged:1.31.11-alpine3.24 AS frontend-production
 
@@ -85,6 +105,10 @@ COPY --from=meet-builder \
 COPY --from=addons-builder \
     /home/addons/outlook/dist \
     /usr/share/nginx/html/addons/outlook
+
+COPY --from=thunderbird-addon-builder \
+    /home/addons/thunderbird/dist/web \
+    /usr/share/nginx/html/addons/thunderbird
 
 COPY ./docker/dinum-frontend/nginx/default.conf /etc/nginx/conf.d
 COPY ./docker/files/usr/local/bin/entrypoint /usr/local/bin/entrypoint

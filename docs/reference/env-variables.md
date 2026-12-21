@@ -410,6 +410,7 @@ These settings connect Meet to the [Menshen token exchange](external-api.md#mens
 | `MENSHEN_SERVER_URL`{#MENSHEN_SERVER_URL} | If enabled | -- | Menshen's URL |
 | `MENSHEN_CLIENT_ID`{#MENSHEN_CLIENT_ID} | If enabled | -- | Meet's client at Menshen, used to check tokens |
 | `MENSHEN_CLIENT_SECRET`{#MENSHEN_CLIENT_SECRET} | If enabled | -- | Secret of that client |
+| `MENSHEN_TIMEOUT`{#MENSHEN_TIMEOUT} | No | `3.0` | Timeout of Menshen calls, in seconds. An external API request waits for its token to be checked, and a user logging in for theirs to be exchanged: keep it short. |
 
 ### Add-ons
 
@@ -563,6 +564,7 @@ Every variable marked **Yes** must be set for the service to start, even with su
 | `WHISPERX_CONNECT_TIMEOUT`{#WHISPERX_CONNECT_TIMEOUT} | No | `60` | Seconds to wait for the connection to the speech-to-text API. |
 | `WHISPERX_READ_TIMEOUT`{#WHISPERX_READ_TIMEOUT} | No | `600` | Seconds to wait for the answer of the speech-to-text API, which only comes once the whole recording is transcribed. Raise it when the API runs on CPU, where a recording can take about as long to transcribe as it lasts. |
 | `RECORDING_MAX_DURATION` | No | -- | Maximum recording duration in **seconds**; longer recordings are not transcribed. Separate from the backend's own `RECORDING_MAX_DURATION`, which is in milliseconds. |
+| `RECORDING_ID_PATTERN`{#RECORDING_ID_PATTERN} | No | UUID file name | Regular expression applied to the path of the recording URL; its first group is the recording ID tagged on Sentry errors. The default matches the backend's `<folder>/<recording id>.<extension>` keys. |
 | `HALLUCINATION_PATTERNS`{#HALLUCINATION_PATTERNS} | No | `["Vap'n'Roll Thierry"]` | Transcript substrings treated as known WhisperX hallucinations and filtered out |
 | `IS_RESOLVE_SPEAKER_IDENTITIES_ENABLED`{#IS_RESOLVE_SPEAKER_IDENTITIES_ENABLED} | No | `True` | Put participant names on the `SPEAKER_00`-style speakers WhisperX finds, from the metadata collector's record of who spoke when |
 | `RESOLVE_SPEAKER_IDENTITIES_DEFAULT_OVERLAP_THRESHOLD`{#RESOLVE_SPEAKER_IDENTITIES_DEFAULT_OVERLAP_THRESHOLD} | No | `0.5` | Minimum overlap ratio required to attribute a speaker segment to a participant |

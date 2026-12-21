@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.13"
 
 [[package]]
@@ -787,16 +787,16 @@ wheels = [
 
 [[package]]
 name = "django"
-version = "5.2.20"
+version = "6.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "asgiref" },
     { name = "sqlparse" },
     { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f3/8d/6acf296dc3bbc421d0f6b763aea6921083ae531e1c9a2b6840c1c8f3ce21/django-5.2.20.tar.gz", hash = "sha256:37a2895b4039ad388ffc8fb62603aba497b0c2fe884eb40ead3e8ad7a3ccad57", size = 10975285, upload-time = "2026-12-02T12:55:10.943Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/24/ee/343918ea09635e6971a2ade48e3d5faf44a2fc26d5b2afc83aa818b66ecd/django-6.1.4.tar.gz", hash = "sha256:15426d60693e8d1cdeb73cbbb776a2222a6953cf9e16de32e303bd9581e3cbef", size = 11335413, upload-time = "2026-12-02T12:54:18.173Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/23/f91e3911198229e639be6984c690dba7aef21c05f72390ebc5d517c01f8b/django-5.2.20-py3-none-any.whl", hash = "sha256:3b06f7a4843dea6bc14e33daf2044a40dc6df8c2105765ea03a29c64b61be0e0", size = 8320051, upload-time = "2026-12-02T12:55:05.219Z" },
+    { url = "https://files.pythonhosted.org/packages/5e/fa/9d178231a76bcfbf70335e39dabdb7ab78ab31ed8b88592c2e984fc7f506/django-6.1.4-py3-none-any.whl", hash = "sha256:941282c664a01ab88c5d895c53ddcd30bb171df880a8f21cae526823ee6ce57b", size = 8440762, upload-time = "2026-12-02T12:54:11.868Z" },
 ]
 
 [[package]]
@@ -863,14 +863,14 @@ wheels = [
 
 [[package]]
 name = "django-lasuite"
-version = "1.0.0"
+version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/cc/35335b826b039c43da68a0e624e154f60c3ac6c83f01f9b4ad6ce91faf03/django_lasuite-1.0.0.tar.gz", hash = "sha256:8921aaba5a78f1f9728cee2cc4596755478108f17146d4a2fccb393c043a05a3", size = 45815, upload-time = "2026-10-30T14:57:31.764Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/69/ba83d4fb048f39bb5a09ca57fab6942152ef02c278db6c0d1ba90436d99b/django_lasuite-1.4.0.tar.gz", hash = "sha256:b90562f6143c3f382c6f6279cd265ef761ffc2fd9d97adac1b4dcfc0fcfc12aa", size = 74489, upload-time = "2026-12-18T13:07:18.962Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/6f/d1df3f2881cda711e569b8e685ad3a846ca9c71226340597cee1c09beae0/django_lasuite-1.0.0-py3-none-any.whl", hash = "sha256:23d589be9496b1f484772b49f3c4c4a81e70affd537e3c50abf15303c84d7cb0", size = 68529, upload-time = "2026-10-30T14:57:30.416Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/78/b5af0bbff1086a216853fb71bff3157e74a3eb9d9cbe38abd94fcd858c4f/django_lasuite-1.4.0-py3-none-any.whl", hash = "sha256:998d8c5fb5de6d2718752011020f7f9c84c3945eaf6eed8f2cb483c8c40b233d", size = 109290, upload-time = "2026-12-18T13:07:17.865Z" },
 ]
 
 [package.optional-dependencies]
@@ -879,6 +879,7 @@ all = [
     { name = "cryptography" },
     { name = "django-configurations" },
     { name = "djangorestframework" },
+    { name = "dockerflow" },
     { name = "joserfc" },
     { name = "mozilla-django-oidc" },
     { name = "pyjwt" },
@@ -1526,12 +1527,12 @@ requires-dist = [
     { name = "celery", extras = ["redis"], specifier = "==5.6.3" },
     { name = "cryptography", specifier = "==50.0.2" },
     { name = "dj-database-url", specifier = "==3.1.2" },
-    { name = "django", specifier = "==5.2.20" },
+    { name = "django", specifier = "==6.1.4" },
     { name = "django-configurations", specifier = "==2.5.1" },
     { name = "django-cors-headers", specifier = "==4.9.0" },
     { name = "django-countries", specifier = "==9.1.0" },
     { name = "django-filter", specifier = "==26.2" },
-    { name = "django-lasuite", extras = ["all"], specifier = "==1.0.0" },
+    { name = "django-lasuite", extras = ["all"], specifier = "==1.4.0" },
     { name = "django-parler", specifier = "==2.4" },
     { name = "django-pydantic-field", specifier = "==0.5.6" },
     { name = "django-redis", specifier = "==7.0.0" },
@@ -1546,7 +1547,7 @@ requires-dist = [
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "livekit-api", specifier = "==1.2.2" },
     { name = "markdown", specifier = "==3.11.2" },
-    { name = "menshen-client", specifier = "==0.4.0" },
+    { name = "menshen-client", specifier = "==0.5.0" },
     { name = "mozilla-django-oidc", specifier = "==5.0.2" },
     { name = "nested-multipart-parser", specifier = "==1.6.0" },
     { name = "phonenumbers", specifier = "==9.0.41" },
@@ -1587,14 +1588,14 @@ dev = [
 
 [[package]]
 name = "menshen-client"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/a7/6e88828566724fe5a76faa2eb900c3d2b30f80a3c0a00ea4572e901b55ae/menshen_client-0.4.0.tar.gz", hash = "sha256:69cb9dcef062601367cbdfdf16899a511d8d35dfb5032843e2d54ce14c33ebf0", size = 9787, upload-time = "2026-11-19T15:29:05.487Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/18/63/62c4f931f9938b6371295d4d986508d60db53043660abda27f4bd609bef6/menshen_client-0.5.0.tar.gz", hash = "sha256:1128b939003b120b6debb1b3c869ddf543fa55d42705cfc30baff32bf6d6055c", size = 11766, upload-time = "2026-12-11T17:21:30.704Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/2a/34980c9ffe8252ee3eb3feecfd42a378c128667e2d2989e4d74002620914/menshen_client-0.4.0-py3-none-any.whl", hash = "sha256:c9d4f62180c8403ee4cdb65660102c54932eff35a19d6b745a1665632de7a342", size = 10416, upload-time = "2026-11-19T15:29:04.474Z" },
+    { url = "https://files.pythonhosted.org/packages/cc/8f/696ab523245128e759c148a2d6972933eff0576ce18bc4553f177d8bbf4a/menshen_client-0.5.0-py3-none-any.whl", hash = "sha256:6890835a658010f6054213f96aa5895aaf7361e5985cf9c49d1cf846e740628d", size = 12696, upload-time = "2026-12-11T17:21:29.615Z" },
 ]
 
 [[package]]

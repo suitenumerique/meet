@@ -1,3 +1,4 @@
+{{- if .Values.celerySummaryBackend.enabled }}
 {{- $envVars := include "meet.common.env" (list . .Values.celerySummaryBackend) -}}
 {{- $fullName := include "meet.celerySummaryBackend.fullname" . -}}
 {{- $component := "celery-summary-backend" -}}
@@ -155,3 +156,4 @@ spec:
     matchLabels:
       {{- include "meet.common.selectorLabels" (list . $component) | nindent 6 }}
 {{ end }}
+{{- end }}

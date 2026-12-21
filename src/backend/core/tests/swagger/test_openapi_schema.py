@@ -4,7 +4,6 @@ Test suite for generated openapi schema.
 
 import json
 from io import StringIO
-from unittest.mock import patch
 
 from django.core.management import call_command
 from django.test import Client
@@ -43,12 +42,8 @@ def test_openapi_client_schema():
         assert response.json() == json.load(expected_schema)
 
 
-@patch(
-    "django.contrib.staticfiles.storage.staticfiles_storage.url",
-    side_effect=lambda name: f"/static/{name}",
-)
 # pylint: disable=unused-argument
-def test_openapi_documentation_routes(mock_staticfiles):
+def test_openapi_documentation_routes():
     """Swagger and ReDoc documentation should be served on canonical URLs."""
     client = Client()
 

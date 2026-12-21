@@ -1,0 +1,29 @@
+{
+  "extension": {
+    "description": "Fügen Sie Ihren Thunderbird-Kalenderterminen einen {{app_name}}-Besprechungslink hinzu."
+  },
+  "app": {
+    "loading": "Wird geladen..."
+  },
+  "success": {
+    "close_window": "Wenn sich dieses Fenster nicht automatisch schließt, schließen Sie es bitte manuell.",
+    "failed": "Die Anmeldung konnte nicht abgeschlossen werden. Sie können dieses Fenster schließen und es erneut versuchen."
+  },
+  "meeting": {
+    "add_link": "{{app_name}}-Link hinzufügen",
+    "generating": "Wird hinzugefügt…",
+    "link_inserted": "Besprechungslink erfolgreich eingefügt",
+    "join": "Beitreten",
+    "error": {
+      "cancelled": "Die Anmeldung wurde abgebrochen.",
+      "expired": "Die Anmeldung hat zu lange gedauert. Bitte versuchen Sie es erneut.",
+      "failed": "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
+      "retry": "Ein Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
+    }
+  },
+  "meeting_message": {
+    "join": "An der {{app_name}}-Besprechung teilnehmen",
+    "phone_only": "Oder per Telefon teilnehmen (nur Audio)",
+    "pin_code": "Code {{pin}}"
+  }
+}

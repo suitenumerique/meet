@@ -12,22 +12,19 @@ from rest_framework.test import APIClient
 from core.audit.testing import find_events
 from core.factories import UserFactory
 from core.models import RoleChoices, Room, User
+from core.tests.conftest import MENSHEN_SERVER_URL
 
 pytestmark = pytest.mark.django_db
 
-SERVER_URL = "https://menshen.example.com"
-INTROSPECTION_ENDPOINT = f"{SERVER_URL}/auth/token/introspect/"
+INTROSPECTION_ENDPOINT = f"{MENSHEN_SERVER_URL}/auth/token/introspect/"
 # Opaque tokens shorter than 43 characters are refused by the client
 TOKEN = "menshen-exchanged-token".ljust(43, "x")
 
 
 @pytest.fixture(autouse=True)
-def menshen_settings(settings):
+def menshen_enabled(settings, menshen_settings):  # pylint: disable=unused-argument
     """Enable Menshen authentication."""
     settings.MENSHEN_ENABLED = True
-    settings.MENSHEN_SERVER_URL = SERVER_URL
-    settings.MENSHEN_CLIENT_ID = "meet"
-    settings.MENSHEN_CLIENT_SECRET = "meet-secret"
 
 
 def _introspection(sub, scope="meet:room:create", **overrides):

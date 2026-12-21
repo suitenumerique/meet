@@ -25,5 +25,5 @@ jobs:
     uses: suitenumerique/ci/.github/workflows/_python-lint.yml@79b104fde52a766e4538789e987f5374e2ca7ef8 # v0.0.2
     with:
       working_directory: src/agents
-      python_version: "3.13"
+      python_version: "3.14"
       pylint_targets: ""
