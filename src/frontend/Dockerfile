@@ -47,13 +47,13 @@ ENV VITE_MEDIA_BASE_URL=${VITE_MEDIA_BASE_URL}
 RUN npm run build
 
 # ---- Front-end image ----
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24 AS frontend-production
+FROM nginx/nginx-unprivileged:1.31.11-alpine3.24 AS frontend-production
 
 USER root
-RUN apk upgrade --no-cache libexpat && \
-    apk add --no-cache --upgrade 'pcre2>=10.49-r0' 'tiff>=4.7.2-r0' \
-        'libx11>=1.8.14-r0' 'ca-certificates>=20261020-r0' \
-        'brotli-libs>=1.2.1-r0' && \
+RUN apk add --no-cache --upgrade 'libxml2>=2.13.9-r3' \
+    'busybox>=1.37.0-r32' \
+    'busybox-binsh>=1.37.0-r32' \
+    'ssl_client>=1.37.0-r32' && \
     apk del curl && \
     rm -f /usr/share/nginx/html/50x.html
 USER nginx

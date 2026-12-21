@@ -1,3 +1,4 @@
+{{- if .Values.celeryTranscribe.enabled }}
 {{- $sharedEnvVars := default (dict) .Values.celeryTranscribe.envVars -}}
 {{- $sharedEnvFrom := default (list) .Values.celeryTranscribe.envFrom -}}
 {{- $component := "celery-transcribe" -}}
@@ -174,4 +175,5 @@ spec:
       instance: {{ $instance.name }}
 ---
 {{ end }}
+{{- end }}
 {{- end }}

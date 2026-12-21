@@ -81,7 +81,7 @@ class AssignmentResult:
             item: dict[str, Any], include_words: bool = False
         ) -> dict[str, Any]:
             new_item = _replace_speaker(item)
-            if include_words and "words" in item:
+            if include_words and item.get("words") is not None:
                 new_item["words"] = [_replace_speaker(w) for w in item["words"]]
             return new_item
 
@@ -285,13 +285,14 @@ def _build_speaker_timelines(transcription: Any) -> dict[str, list[Interval]]:
 
         words = [
             w
-            for w in segment.get("words", [])
+            for w in segment.get("words") or []
             if w.get("start") is not None and w.get("end") is not None
         ]
         if not words:
-            intervals.setdefault(speaker, []).append(
-                Interval(segment["start"], segment["end"])
-            )
+            speaker_intervals = intervals.setdefault(speaker, [])
+            start, end = segment.get("start"), segment.get("end")
+            if start is not None and end is not None and end > start:
+                speaker_intervals.append(Interval(start, end))
             continue
 
         start_time: float | None = segment["start"]
@@ -405,30 +406,33 @@ def resolve_speaker_identities(
                 overlap_threshold,
             )
 
-    logger.debug(
-        json.dumps(
-            {
-                "input": {
-                    "recording_start_datetime": recording_start_datetime.isoformat(),
-                    "recording_end_datetime": recording_end_datetime.isoformat(),
-                    "metadata": metadata,
-                    "transcription": transcription,
+    if logger.isEnabledFor(logging.DEBUG):
+        logger.debug(
+            json.dumps(
+                {
+                    "input": {
+                        "recording_start_datetime": (
+                            recording_start_datetime.isoformat()
+                        ),
+                        "recording_end_datetime": recording_end_datetime.isoformat(),
+                        "metadata": metadata,
+                        "transcription": transcription,
+                    },
+                    "computed": {
+                        "speaker_timelines": speaker_timelines,
+                        "participant_timelines": participant_timelines,
+                        "result": result,
+                    },
                 },
-                "computed": {
-                    "speaker_timelines": speaker_timelines,
-                    "participant_timelines": participant_timelines,
-                    "result": result,
-                },
-            },
-            default=_json_default,
-            indent=2,
-            ensure_ascii=False,
-        ),
-    )
-    logger.debug(
-        _format_timelines_debug(
-            participant_timelines, participant_names, speaker_timelines
-        ),
-    )
+                default=_json_default,
+                indent=2,
+                ensure_ascii=False,
+            ),
+        )
+        logger.debug(
+            _format_timelines_debug(
+                participant_timelines, participant_names, speaker_timelines
+            ),
+        )
 
     return result

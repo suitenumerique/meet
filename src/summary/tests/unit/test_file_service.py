@@ -1,24 +1,32 @@
 """Unit tests for the file service."""
 
 import json
+import logging
 from collections.abc import Callable, Iterator
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+import requests
 from botocore.stub import Stubber
+from celery.exceptions import Retry
 
-from summary.core import file_service
+from summary.core import celery_worker, config, file_service
 from summary.core.file_service import (
+    DefinitiveRecordingDownloadError,
     FileService,
+    FileServiceException,
     MediaInfo,
+    RetryableRecordingDownloadError,
     extract_audio_from_media,
     get_media_info,
 )
 from summary.core.shared_models import WhisperXResponse
 
 BASE_PATH = Path(__file__).parent.parent / "assets"
+RECORDING_URL = "https://example.com/recording.webm"
 
 MEDIA_INFO_SAMPLE_VISIO = MediaInfo(
     path=BASE_PATH / "video-sample-visio.mp4",
@@ -30,6 +38,206 @@ MEDIA_INFO_SAMPLE_VISIO = MediaInfo(
 
 
 S3Settings = Callable[..., None]
+
+
+@pytest.fixture
+def download_response(monkeypatch, tmp_path) -> requests.Response:
+    """Serve a response with a stubbed byte stream and isolate temporary files."""
+    response = requests.Response()
+    response.status_code = 200
+    response.raw = Mock(spec=BytesIO)
+
+    monkeypatch.setattr(file_service.requests, "get", Mock(return_value=response))
+    monkeypatch.setattr(file_service.tempfile, "tempdir", str(tmp_path))
+    return response
+
+
+@pytest.mark.parametrize(
+    ("stream_error", "expected_error"),
+    [
+        pytest.param(
+            requests.exceptions.ChunkedEncodingError,
+            RetryableRecordingDownloadError,
+            id="broken-transfer",
+        ),
+        pytest.param(requests.Timeout, RetryableRecordingDownloadError, id="timeout"),
+        pytest.param(OSError, OSError, id="io-error"),
+        pytest.param(KeyboardInterrupt, KeyboardInterrupt, id="keyboard-interrupt"),
+    ],
+)
+def test_interrupted_download_removes_partial_file(
+    download_response, tmp_path, stream_error, expected_error
+):
+    """Remove a partial recording when a later read fails."""
+    download_response.raw.read.side_effect = [b"partial recording", stream_error]
+
+    with pytest.raises(expected_error):
+        FileService()._download_from_cloud_storage_url(RECORDING_URL)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_download_response_close_failure_removes_file(
+    download_response, monkeypatch, tmp_path
+):
+    """Remove the downloaded file if closing the HTTP response fails."""
+    download_response.raw.read.side_effect = [b"recording", b""]
+    monkeypatch.setattr(
+        download_response, "close", Mock(side_effect=requests.ConnectionError)
+    )
+
+    with pytest.raises(RetryableRecordingDownloadError):
+        FileService()._download_from_cloud_storage_url(RECORDING_URL)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("status_code", "retryable"),
+    [
+        pytest.param(404, False, id="not-found"),
+        pytest.param(403, False, id="expired-signature"),
+        pytest.param(400, False, id="bad-request"),
+        pytest.param(408, True, id="request-timeout"),
+        pytest.param(429, True, id="too-many-requests"),
+        pytest.param(503, True, id="unavailable"),
+        pytest.param(None, True, id="no-response"),
+    ],
+)
+def test_transcription_retries_download_errors_by_status(
+    download_response, monkeypatch, caplog, status_code, retryable
+):
+    """Retry request failures according to status and keep request details private."""
+    url = "https://user:password@storage.example.com/private.webm?signature=secret"
+    if status_code is None:
+        file_service.requests.get.side_effect = requests.Timeout(f"Timeout for {url}")
+    else:
+        download_response.status_code = status_code
+        download_response.url = url
+        download_response.reason = "private response reason"
+
+    task = celery_worker.process_audio_transcribe_v2_task
+    retry = Mock(side_effect=Retry)
+    monkeypatch.setattr(task, "retry", retry)
+    expected_error = Retry if retryable else DefinitiveRecordingDownloadError
+    with caplog.at_level(logging.INFO, logger=file_service.__name__):
+        with pytest.raises(expected_error) as raised:
+            task.run(
+                {
+                    "user_sub": "user",
+                    "language": "en",
+                    "cloud_storage_url": url,
+                    "tenant_id": "test-tenant",
+                    "received_at": "2026-01-01T10:00:00Z",
+                }
+            )
+
+    if retryable:
+        retry.assert_called_once()
+        failure = retry.call_args.kwargs["exc"]
+        assert isinstance(failure, RetryableRecordingDownloadError)
+    else:
+        retry.assert_not_called()
+        failure = raised.value
+        assert not isinstance(failure, RetryableRecordingDownloadError)
+
+    assert failure.__cause__ is None
+    assert failure.__suppress_context__
+    error_type = "Timeout" if status_code is None else "HTTPError"
+    details = f"error_type={error_type} http_status={status_code} retryable={retryable}"
+    assert "https://storage.example.com/private.webm?[redacted]" in caplog.text
+    assert any(
+        record.levelno == logging.ERROR and details in record.getMessage()
+        for record in caplog.records
+    )
+    assert details in str(failure)
+    for private_value in ("password", "signature=secret", "private response reason"):
+        assert private_value not in caplog.text
+        assert private_value not in str(failure)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param("storage.example.com/recording.webm", id="missing-schema"),
+        pytest.param("ftp://storage.example.com/recording.webm", id="invalid-schema"),
+        pytest.param("https://", id="invalid-url"),
+    ],
+)
+def test_download_malformed_url_is_not_retried(monkeypatch, tmp_path, caplog, url):
+    """A malformed URL fails for good: no retry can make it valid."""
+    monkeypatch.setattr(file_service.tempfile, "tempdir", str(tmp_path))
+
+    with caplog.at_level(logging.ERROR, logger=file_service.__name__):
+        with pytest.raises(DefinitiveRecordingDownloadError):
+            FileService()._download_from_cloud_storage_url(url)
+
+    assert "http_status=None retryable=False" in caplog.text
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ("raw_statuses", "parsed_statuses", "expected_error"),
+    [
+        pytest.param(
+            "[403, 503, 503]",
+            frozenset({403, 503}),
+            RetryableRecordingDownloadError,
+            id="broadened",
+        ),
+        pytest.param("[]", frozenset(), DefinitiveRecordingDownloadError, id="empty"),
+    ],
+)
+def test_download_retryable_statuses_are_configurable(
+    download_response,
+    monkeypatch,
+    raw_statuses,
+    parsed_statuses,
+    expected_error,
+):
+    """The retry policy uses the frozen set parsed from the environment."""
+    monkeypatch.setenv("HTTP_RETRYABLE_STATUS_LIST", raw_statuses)
+    settings = config.Settings()
+    assert type(settings.http_retryable_status_list) is frozenset
+    assert settings.http_retryable_status_list == parsed_statuses
+    monkeypatch.setattr(config, "get_settings", lambda: settings)
+    download_response.status_code = 503
+
+    with pytest.raises(FileServiceException) as raised:
+        FileService()._download_from_cloud_storage_url(RECORDING_URL)
+
+    assert type(raised.value) is expected_error
+
+
+def test_prepare_audio_file_keeps_download_until_context_exit(
+    download_response, monkeypatch, tmp_path
+):
+    """Keep the recording readable inside the context and remove it on exit."""
+    download_response.raw.read.side_effect = [b"first", b"second", b""]
+
+    def audio_info(path: Path) -> MediaInfo:
+        return MediaInfo(
+            path=path,
+            has_audio=True,
+            has_video=False,
+            audio_duration_seconds=1.0,
+            audio_codec_name="opus",
+        )
+
+    monkeypatch.setattr(file_service, "get_media_info", audio_info)
+
+    with FileService().prepare_audio_file(RECORDING_URL) as (
+        audio_file,
+        metadata,
+    ):
+        path = Path(audio_file.name)
+        assert path.exists()
+        assert path.suffix == ".webm"
+        assert audio_file.read() == b"firstsecond"
+        assert metadata == {"duration": 1.0}
+
+    assert audio_file.closed
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.fixture

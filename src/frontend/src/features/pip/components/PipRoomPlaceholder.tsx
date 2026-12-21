@@ -1,13 +1,19 @@
 import { useTranslation } from 'react-i18next'
+import { useSnapshot } from 'valtio'
 import { styled } from '@/styled-system/jsx'
 import { usePictureInPicture } from '../hooks/usePictureInPicture'
 import { Button, Text } from '@/primitives'
+import { userPreferencesStore } from '@/stores/userPreferences'
+import { openSettingsDialog } from '@/stores/settings'
+import { SettingsDialogExtendedKey } from '@/features/settings'
 
 export const PipRoomPlaceholder = () => {
   const { t } = useTranslation('rooms', {
     keyPrefix: 'pictureInPicture.placeholder',
   })
   const { close } = usePictureInPicture()
+  const { is_auto_picture_in_picture_enabled: isAutoEnabled } =
+    useSnapshot(userPreferencesStore)
 
   return (
     <Container>
@@ -28,6 +34,15 @@ export const PipRoomPlaceholder = () => {
       <Button variant="primaryTextDark" onPress={close}>
         {t('bringBack')}
       </Button>
+      {isAutoEnabled && (
+        <Button
+          size="sm"
+          variant="text"
+          onPress={() => openSettingsDialog(SettingsDialogExtendedKey.GENERAL)}
+        >
+          {t('disableAuto')}
+        </Button>
+      )}
     </Container>
   )
 }

@@ -8,7 +8,8 @@ import {
 import { useTranslation } from 'react-i18next'
 import { NotificationType } from './NotificationType'
 import { NotificationDuration } from './NotificationDuration'
-import { decodeNotificationDataReceived } from './utils'
+import type { NotificationPayload } from './NotificationPayload'
+import { senderRulesFor, subscribeToNotifications } from './notificationSender'
 import { useNotificationSound } from '@/features/notifications/hooks/useSoundNotification'
 import { toastQueue } from './components/ToastProvider'
 import { layoutStore } from '@/stores/layout'
@@ -18,6 +19,10 @@ import { Emoji } from '@/features/reactions/types'
 import { useReactions } from '@/features/reactions/hooks/useReactions'
 import { NotificationProvider } from './NotificationProvider'
 import { useConfig } from '@/api/useConfig'
+import { useParams } from 'wouter'
+import { getRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
+import { SPEAKER_ATTRIBUTE } from '@/features/participants/api/updateParticipantSpeaker'
+import { useHasLockedSource } from '@/features/rooms/livekit/hooks/useRoomPublishSources'
 import { useMyBreakoutRoom } from '@/features/breakout/hooks/useMyBreakoutRoom'
 import { isToEveryRoom } from '@/features/breakout/utils/split'
 
@@ -33,12 +38,14 @@ const SENT_BY_BROWSERS = new Set<NotificationType>([
 export const MainNotificationToast = () => {
   const room = useRoomContext()
   const { data } = useConfig()
+  const { roomId } = useParams()
   const { triggerNotificationSound } = useNotificationSound()
   const { t } = useTranslation('notifications')
   const announce = useScreenReaderAnnounce()
 
   const { appendReaction } = useReactions()
   const { isInMyBreakoutRoom, isSplit } = useMyBreakoutRoom()
+  const hasLockedSource = useHasLockedSource()
 
   useEffect(() => {
     const handleChatMessage = (
@@ -86,14 +93,17 @@ export const MainNotificationToast = () => {
     [appendReaction]
   )
 
+  // Read when a message arrives: the room's settings change during a meeting.
+  const getSenderRules = useCallback(
+    () => senderRulesFor(data, getRoomData(roomId)),
+    [data, roomId]
+  )
+
   useEffect(() => {
-    const handleDataReceived = (
-      payload: Uint8Array,
+    const handleNotification = (
+      notification: NotificationPayload,
       participant?: RemoteParticipant
     ) => {
-      const notification = decodeNotificationDataReceived(payload)
-
-      if (!notification) return
       // In a split, a notice from another room never shows. A change to the
       // receiver's own rights does, whoever made it.
       const isFromAnotherRoom =
@@ -130,6 +140,8 @@ export const MainNotificationToast = () => {
         case NotificationType.ScreenRecordingStopped:
         case NotificationType.TranscriptionLimitReached:
         case NotificationType.ScreenRecordingLimitReached:
+        case NotificationType.TranscriptionInterrupted:
+        case NotificationType.ScreenRecordingInterrupted:
         case NotificationType.TranscriptionFailed:
         case NotificationType.ScreenRecordingFailed:
         case NotificationType.TranscriptionAborted:
@@ -169,11 +181,8 @@ export const MainNotificationToast = () => {
           return
       }
     }
-    room.on(RoomEvent.DataReceived, handleDataReceived)
-    return () => {
-      room.off(RoomEvent.DataReceived, handleDataReceived)
-    }
-  }, [room, handleEmoji, isInMyBreakoutRoom, isSplit])
+    return subscribeToNotifications(room, handleNotification, getSenderRules)
+  }, [room, handleEmoji, getSenderRules, isInMyBreakoutRoom, isSplit])
 
   const triggerNotificationSoundIfRoomIsSmall = useCallback(
     (type: NotificationType) => {
@@ -217,13 +226,28 @@ export const MainNotificationToast = () => {
       changedAttributes: Record<string, string>,
       participant: Participant
     ) => {
-      if (!participant.isLocal || !('room_role' in changedAttributes)) return
-      const newRole = changedAttributes['room_role']
+      if (!participant.isLocal) return
+      if ('room_role' in changedAttributes) {
+        toastQueue.add(
+          {
+            participant,
+            type: NotificationType.RoleChanged,
+            newRole: changedAttributes['room_role'],
+          },
+          {
+            timeout: NotificationDuration.ROLE_CHANGED,
+          }
+        )
+        return
+      }
+      if (!(SPEAKER_ATTRIBUTE in changedAttributes)) return
+      const isSpeaker = changedAttributes[SPEAKER_ATTRIBUTE] === 'true'
+      if (!isSpeaker && !hasLockedSource) return
       toastQueue.add(
         {
           participant,
-          type: NotificationType.RoleChanged,
-          newRole: newRole,
+          type: NotificationType.SpeakerChanged,
+          isSpeaker,
         },
         {
           timeout: NotificationDuration.ROLE_CHANGED,
@@ -235,7 +259,7 @@ export const MainNotificationToast = () => {
     return () => {
       room.off(RoomEvent.ParticipantAttributesChanged, handleAttributeChanged)
     }
-  }, [room])
+  }, [room, hasLockedSource])
 
   useEffect(() => {
     const removeParticipantNotifications = (participant: Participant) => {

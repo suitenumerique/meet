@@ -26,7 +26,10 @@ from core.services.sip_management import SIPException, SIPManagement
 from core.utils import (
     NotificationError,
     create_livekit_client,
+    generate_livekit_config,
     generate_token,
+    get_publish_sources,
+    normalize_email,
     notify_participants,
 )
 
@@ -114,6 +117,88 @@ def test_anonymous_falls_back_to_anonymous_label():
     token = generate_token(room="my-room", user=AnonymousUser())
     claims = decode_token(token)
     assert claims["name"] == "Anonymous"
+
+
+@pytest.mark.parametrize("role", ["owner", "administrator"])
+def test_get_publish_sources_privileged_roles_ignore_room_sources(role, settings):
+    """Owners and administrators can publish every default source."""
+    settings.LIVEKIT_DEFAULT_SOURCES = ["camera", "microphone"]
+
+    assert get_publish_sources(role, ["camera"]) == ["camera", "microphone"]
+    assert get_publish_sources(role, []) == ["camera", "microphone"]
+
+
+@pytest.mark.parametrize("role", ["member", None])
+def test_get_publish_sources_other_roles_follow_room_sources(role, settings):
+    """Other participants can only publish the sources the room allows."""
+    settings.LIVEKIT_DEFAULT_SOURCES = ["camera", "microphone"]
+
+    assert get_publish_sources(role, ["camera"]) == ["camera"]
+    assert get_publish_sources(role, []) == []
+
+
+@pytest.mark.parametrize("role", ["owner", "administrator", "member", None])
+def test_get_publish_sources_defaults_without_room_sources(role, settings):
+    """Everyone can publish the default sources when the room restricts nothing."""
+    settings.LIVEKIT_DEFAULT_SOURCES = ["camera", "microphone"]
+
+    assert get_publish_sources(role) == ["camera", "microphone"]
+    assert get_publish_sources(role, None) == ["camera", "microphone"]
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [
+        ("owner", ["camera", "microphone"]),
+        ("administrator", ["camera", "microphone"]),
+        ("member", ["camera"]),
+        (None, ["camera"]),
+    ],
+)
+def test_generate_token_publish_sources_depend_on_role(role, expected, settings):
+    """The token carries the sources the role is allowed to publish."""
+    settings.LIVEKIT_DEFAULT_SOURCES = ["camera", "microphone"]
+
+    token = generate_token(
+        room="my-room", user=UserFactory(), sources=["camera"], role=role
+    )
+
+    assert decode_token(token)["video"]["canPublishSources"] == expected
+
+
+@pytest.mark.parametrize("encryption_mode", ["none", "basic"])
+def test_generate_token_advertises_encryption_mode(encryption_mode):
+    """
+    The token should set the encryption mode in the metadata of the room it
+    creates, whichever the mode, so that clients never have to guess it.
+    """
+    token = generate_token(
+        room="my-room", user=UserFactory(), encryption_mode=encryption_mode
+    )
+
+    room_config = decode_token(token)["roomConfig"]
+    assert json.loads(room_config["metadata"]) == {"encryption_mode": encryption_mode}
+
+
+def test_generate_token_without_encryption_mode():
+    """A token given no encryption mode should not configure the room it creates."""
+    token = generate_token(room="my-room", user=UserFactory())
+
+    assert "roomConfig" not in decode_token(token)
+
+
+@mock.patch("core.utils.generate_token", return_value="test-token")
+def test_generate_livekit_config_forwards_encryption_mode(mock_generate_token):
+    """The LiveKit configuration should carry a token made for the room's
+    encryption mode."""
+    user = UserFactory()
+
+    config = generate_livekit_config(
+        room_id="my-room", user=user, username="Jane", encryption_mode="basic"
+    )
+
+    assert config["token"] == "test-token"
+    assert mock_generate_token.call_args.kwargs["encryption_mode"] == "basic"
 
 
 @pytest.fixture
@@ -230,6 +315,11 @@ def delete_dispatch_rule():
             lambda: ParticipantsManagement().check_if_in_meeting("room", "id"),
             ParticipantsManagementException,
             id="check_if_in_meeting",
+        ),
+        pytest.param(
+            lambda: ParticipantsManagement().get_participant("room", "id"),
+            ParticipantsManagementException,
+            id="get_participant",
         ),
         pytest.param(
             lambda: RoomManagement.update_metadata("room", {}),
@@ -420,3 +510,14 @@ def test_notify_participants_success(mock_create_livekit_client):
 
     # Verify aclose was called
     mock_api_instance.aclose.assert_called_once()
+
+
+def test_normalize_email():
+    """The "normalize_email" function should strip and lowercase ASCII letters only."""
+    assert normalize_email("  John.Doe@Example.COM ") == "john.doe@example.com"
+    assert normalize_email("Dısk@Example.com") == "dısk@example.com"
+    assert normalize_email("Diſk@Example.com") == "diſk@example.com"
+    assert normalize_email("DisK@Example.com") == "disK@example.com"
+    assert normalize_email("Élise@Example.com") == "Élise@example.com"
+    assert normalize_email("") == ""
+    assert normalize_email(None) == ""

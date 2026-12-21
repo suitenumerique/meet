@@ -4,7 +4,9 @@
       "normal": "Has salido de la reunión",
       "duplicateIdentity": "Te has unido a la reunión desde otro dispositivo",
       "participantRemoved": "Un administrador te ha expulsado de la llamada",
-      "roomDeleted": "Esta reunión ha sido eliminada"
+      "roomDeleted": "Esta reunión ha sido eliminada",
+      "connectionLost": "Se ha perdido la conexión con la reunión",
+      "connectionFailed": "No se ha podido acceder a la reunión"
     },
     "home": "Volver al inicio",
     "back": "Volver a la reunión"
@@ -68,6 +70,7 @@
     "usernameHint": "Se muestra a los demás participantes",
     "usernameLabel": "Tu nombre",
     "errors": {
+      "joinFailed": "No se ha podido acceder a la reunión. Inténtalo de nuevo.",
       "usernameEmpty": "Tu nombre no puede estar vacío"
     },
     "cameraDisabled": "La cámara está desactivada.",
@@ -319,7 +322,8 @@
     "placeholder": {
       "title": "Tu videollamada está en otra ventana.",
       "description": "El modo imagen en imagen te permite seguir conectado a la llamada mientras haces otras tareas.",
-      "bringBack": "Traer la llamada aquí"
+      "bringBack": "Traer la llamada aquí",
+      "disableAuto": "No abrir imagen en imagen automáticamente"
     },
     "stage": "Participantes",
     "controlBar": "Controles de la reunión",
@@ -491,13 +495,14 @@
   },
   "transcript": {
     "heading": "Transcribe tu reunión con el Asistente de IA",
-    "body": "Transcribe hasta {{max_duration}} de reunión.",
-    "bodyWithoutMaxDuration": "Transcribe tu reunión sin límite.",
+    "body": "Transcribe hasta {{max_duration}} de reunión, con grabación de audio incluida.",
+    "bodyWithoutMaxDuration": "Transcribe tu reunión sin límite de tiempo, con grabación de audio incluida.",
     "details": {
       "receiver": "La transcripción se enviará al organizador y a los coorganizadores.",
       "destination": "Se creará un nuevo documento en",
       "destinationUnknown": "Se creará un nuevo documento",
       "language": "Idioma de la reunión:",
+      "languageAriaLabel": "{{language}}, cambiar el idioma de la reunión",
       "recording": "Iniciar también una grabación de vídeo"
     },
     "button": {
@@ -507,8 +512,8 @@
       "starting": "Iniciando…",
       "anotherModeStarted": "Hay una grabación en curso. <br/> Cambia de menú y deténla."
     },
-    "linkMore": "Abrir la documentación",
-    "linkAriaLabel": "Abrir la documentación sobre la transcripción - se abre en una nueva ventana",
+    "linkMore": "Leer la documentación",
+    "linkAriaLabel": "Leer la documentación sobre la transcripción - se abre en una nueva ventana",
     "notAdminOrOwner": {
       "heading": "Acceso restringido",
       "body": "Por razones de seguridad, solo el creador o un administrador de la reunión puede iniciar una transcripción (beta).",
@@ -683,6 +688,7 @@
   "rating": {
     "submit": "Enviar",
     "question": "¿Qué te ha parecido la calidad de tu llamada?",
+    "option": "Puntuación {{value}} de {{max}}",
     "levels": {
       "min": "muy mala",
       "max": "excelente"
@@ -691,6 +697,7 @@
   "openFeedback": {
     "question": "¿Qué podemos hacer para mejorar?",
     "placeholder": "Describe los errores o comparte tus sugerencias…",
+    "optional": "Opcional. Puedes omitir este paso.",
     "submit": "Enviar",
     "skip": "Omitir"
   },
@@ -712,6 +719,7 @@
     "host": "Organizador de la reunión",
     "cohost": "Coorganizador",
     "member": "Miembro",
+    "speaker": "Ponente",
     "collapsable": {
       "open": "Abrir la lista {{name}}",
       "close": "Cerrar la lista {{name}}"
@@ -766,6 +774,14 @@
     "demote": {
       "label": "Retirar el rol de coorganizador",
       "ariaLabel": "Retirar el rol de coorganizador a {{name}}"
+    },
+    "makeSpeaker": {
+      "label": "Nombrar ponente",
+      "ariaLabel": "Nombrar ponente a {{name}}"
+    },
+    "removeSpeaker": {
+      "label": "Quitar rol de ponente",
+      "ariaLabel": "Quitar el rol de ponente a {{name}}"
     }
   },
   "pinAnnouncements": {

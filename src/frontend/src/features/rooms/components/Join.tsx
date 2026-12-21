@@ -15,6 +15,7 @@ import {
 import { SelectDevice } from '../livekit/components/controls/Device/SelectDevice'
 import { ToggleDevice } from '../livekit/components/controls/Device/ToggleDevice'
 import { BackgroundProcessorFactory } from '../livekit/components/blur'
+import { useEffectsPreload } from '../livekit/hooks/useEffectsPreload'
 import { Lobby } from './Lobby'
 import { openPermissionsDialog } from '@/stores/permissions'
 import { isSafari } from '@/utils/livekit'
@@ -33,6 +34,7 @@ import { useDeviceMissing } from '../livekit/hooks/useDeviceMissing'
 import { useJoinTracks } from '../livekit/hooks/useJoinTracks'
 import { SilentMicDetector } from './SilentMicDetector'
 import { type PreviewTrack, toggleTrack } from '../utils/toggleTrack'
+import { usePreloadNotificationSound } from '@/features/notifications/hooks/usePreloadNotificationSound'
 
 const styles = {
   page: css({
@@ -124,6 +126,7 @@ const styles = {
     position: 'absolute',
     transform: 'rotateY(180deg)',
     opacity: 0,
+    width: '100%',
     height: '100%',
     transition: 'opacity 0.3s ease-in-out',
     objectFit: 'cover',
@@ -272,6 +275,7 @@ const Effects = ({
 }: Pick<EffectsConfigurationProps, 'videoTrack'>) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join.effects' })
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const { hoverProps, focusProps } = useEffectsPreload()
 
   if (!BackgroundProcessorFactory.isSupported() || isMobileBrowser()) {
     return null
@@ -299,6 +303,8 @@ const Effects = ({
         onPress={() => setIsDialogOpen(true)}
         tooltip={t('description')}
         aria-label={t('description')}
+        {...hoverProps}
+        {...focusProps}
       >
         <RiImageCircleAiFill size={24} />
       </Button>
@@ -351,8 +357,6 @@ const VideoPreview = ({
               {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
               <video
                 ref={videoEl}
-                width="1280"
-                height="720"
                 style={{
                   display: !videoEnabled || cameraDenied ? 'none' : undefined,
                 }}
@@ -458,6 +462,7 @@ export const Join = ({
   roomId: string
 }) => {
   const { audioTrack, videoTrack } = useJoinTracks()
+  usePreloadNotificationSound()
 
   return (
     <Screen footer={false}>

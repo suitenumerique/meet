@@ -363,7 +363,88 @@ def test_rename_participant_name_too_long(room, token):
     )
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {
+        "name": ["Ensure this field has no more than 255 characters."]
+    }
+
+
+def test_rename_participant_name_at_max_length(mock_livekit_client, room, token):
+    """Test rename accepts a name of exactly 255 characters."""
+    client = APIClient()
+    url = reverse("rooms-rename", kwargs={"pk": room.id})
+    response = client.post(
+        url,
+        {"name": "a" * 255},
+        format="json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {token}",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    call_kwargs = mock_livekit_client.room.update_participant.call_args
+    assert call_kwargs[0][0].name == "a" * 255
+
+
+def test_rename_participant_name_too_long_in_bytes(mock_livekit_client, room, token):
+    """Test rename rejects a name under 255 characters but over 255 UTF-8 bytes.
+
+    LiveKit limits the name by its encoded size, so multi-byte characters
+    (e.g. the Hangul filler U+3164, 3 bytes each) must be counted in bytes.
+    """
+    name = "J" + "\u3164" * 100
+    assert len(name) < 255
+    assert len(name.encode("utf-8")) > 255
+
+    client = APIClient()
+    url = reverse("rooms-rename", kwargs={"pk": room.id})
+    response = client.post(
+        url,
+        {"name": name},
+        format="json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {token}",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert "name" in response.data
+    mock_livekit_client.room.update_participant.assert_not_called()
+
+
+def test_rename_participant_multibyte_name_at_max_bytes(
+    mock_livekit_client, room, token
+):
+    """Test rename accepts a multi-byte name of exactly 255 UTF-8 bytes."""
+    name = "\u3164" * 85
+    assert len(name.encode("utf-8")) == 255
+
+    client = APIClient()
+    url = reverse("rooms-rename", kwargs={"pk": room.id})
+    response = client.post(
+        url,
+        {"name": name},
+        format="json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {token}",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    call_kwargs = mock_livekit_client.room.update_participant.call_args
+    assert call_kwargs[0][0].name == name
+
+
+def test_rename_participant_unpaired_surrogate(mock_livekit_client, room, token):
+    """Test rename with an unpaired surrogate returns 400 instead of crashing."""
+    client = APIClient()
+    url = reverse("rooms-rename", kwargs={"pk": room.id})
+    response = client.post(
+        url,
+        '{"name": "\\ud800"}',
+        content_type="application/json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {token}",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.json() == {
+        "name": ["Surrogate characters are not allowed: U+D800."]
+    }
+    mock_livekit_client.room.update_participant.assert_not_called()
 
 
 def test_rename_participant_forbidden_without_token(room):

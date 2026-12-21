@@ -1,4 +1,4 @@
-import { Button, Div, H, Text } from '@/primitives'
+import { Button, Div, Picture, Text } from '@/primitives'
 
 import { css } from '@/styled-system/css'
 import { useRoomId } from '@/features/rooms/livekit/hooks/useRoomId'
@@ -28,6 +28,8 @@ import {
 } from '@/features/settings'
 import { useMutateRecording } from '../hooks/useMutateRecording'
 import { useRecordingEncoding } from '../hooks/useRecordingEncoding'
+import { useIsMetadataCollectorEnabled } from '../hooks/useMetadataCollectorEnabled'
+import { screenRecordingOptions } from '../utils/screenRecordingOptions'
 import { openSettingsDialog } from '@/stores/settings'
 import { useSidePanel } from '@/features/rooms/livekit/hooks/useSidePanel'
 import { useIsAdminOrOwner } from '@/features/rooms/livekit/hooks/useIsAdminOrOwner'
@@ -65,6 +67,7 @@ export const ScreenRecordingSidePanel = () => {
     useTranscriptionLanguage()
 
   const { encoding, isCustomEncodingEnabled } = useRecordingEncoding()
+  const isMetadataCollectorEnabled = useIsMetadataCollectorEnabled()
 
   const roomId = useRoomId()
 
@@ -101,13 +104,12 @@ export const ScreenRecordingSidePanel = () => {
           room.localParticipant
         )
       } else {
-        const recordingOptions = {
-          ...(!isLanguageSetToAuto && {
-            language: selectedLanguageKey,
-          }),
-          ...(includeTranscript && hasTranscriptAccess && { transcribe: true }),
-          ...(encoding && { encoding }),
-        }
+        const recordingOptions = screenRecordingOptions({
+          language: isLanguageSetToAuto ? undefined : selectedLanguageKey,
+          transcribe: includeTranscript && Boolean(hasTranscriptAccess),
+          collectMetadata: isMetadataCollectorEnabled,
+          encoding,
+        })
 
         await startRecording({
           id: roomId,
@@ -169,8 +171,9 @@ export const ScreenRecordingSidePanel = () => {
       flexDirection="column"
       alignItems="center"
     >
-      <img
+      <Picture
         src="/assets/intro-slider/4.png"
+        webp
         alt=""
         className={css({
           minHeight: '250px',
@@ -189,53 +192,56 @@ export const ScreenRecordingSidePanel = () => {
         })}
       />
       <VStack gap={0} marginBottom={15}>
-        <H lvl={1} margin={'sm'} fullWidth>
+        <Text as="h2" variant="h1" margin="sm" fullWidth>
           {t('heading')}
-        </H>
+        </Text>
         <LimitDescription
           keyPrefix={'screenRecording'}
           supportArticleLink={data?.support?.help_article_recording}
         />
       </VStack>
       <VStack gap={0} marginBottom={25}>
-        <RowWrapper iconName="cloud_download" position="first">
-          <Text variant="sm">{t('details.destination')}</Text>
-        </RowWrapper>
-        <RowWrapper
-          iconName="mail"
-          position={isCustomEncodingEnabled ? 'middle' : 'last'}
-        >
-          <Text variant="sm">{t('details.receiver')}</Text>
-        </RowWrapper>
-        {isCustomEncodingEnabled && (
-          <RowWrapper iconName="file_settings_line" position="last">
-            <Text
-              variant="sm"
-              className={css({
-                minWidth: 0,
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              })}
-            >
-              {t('details.quality')}
-            </Text>
-            <Text
-              variant="sm"
-              className={css({ flexShrink: 0, whiteSpace: 'nowrap' })}
-            >
-              <Button
-                variant="text"
-                size="xs"
-                onPress={() =>
-                  openSettingsDialog(SettingsDialogExtendedKey.RECORDING)
-                }
-              >
-                {t('details.qualityEdit')}
-              </Button>
-            </Text>
+        {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
+        <ul role="list" className={css({ width: '100%' })}>
+          <RowWrapper iconName="cloud_download" position="first">
+            <Text variant="sm">{t('details.destination')}</Text>
           </RowWrapper>
-        )}
+          <RowWrapper
+            iconName="mail"
+            position={isCustomEncodingEnabled ? 'middle' : 'last'}
+          >
+            <Text variant="sm">{t('details.receiver')}</Text>
+          </RowWrapper>
+          {isCustomEncodingEnabled && (
+            <RowWrapper iconName="file_settings_line" position="last">
+              <Text
+                variant="sm"
+                className={css({
+                  minWidth: 0,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                })}
+              >
+                {t('details.quality')}
+              </Text>
+              <Text
+                variant="sm"
+                className={css({ flexShrink: 0, whiteSpace: 'nowrap' })}
+              >
+                <Button
+                  variant="text"
+                  size="xs"
+                  onPress={() =>
+                    openSettingsDialog(SettingsDialogExtendedKey.RECORDING)
+                  }
+                >
+                  {t('details.qualityEdit')}
+                </Button>
+              </Text>
+            </RowWrapper>
+          )}
+        </ul>
         {hasTranscriptAccess && (
           <>
             <div className={css({ height: '15px' })} />

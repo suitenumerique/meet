@@ -1,6 +1,7 @@
 """API endpoints"""
 # pylint: disable=too-many-lines
 
+import copy
 import uuid
 from datetime import timedelta
 from logging import getLogger
@@ -289,6 +290,13 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
     API endpoints to access and perform actions on rooms.
     """
 
+    audit_actions = {
+        "create": auditing.ROOM_CREATE,
+        "update": auditing.ROOM_UPDATE,
+        "partial_update": auditing.ROOM_UPDATE,
+        "destroy": auditing.ROOM_DELETE,
+    }
+
     pagination_class = Pagination
     permission_classes = [permissions.RoomPermissions]
     queryset = models.Room.objects.all()
@@ -310,35 +318,36 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         ensure_room_not_deleted(obj)
         return obj
 
+    def _get_object_or_unregistered_slug(self):
+        """Return the requested room, or the slug of an unregistered room."""
+        try:
+            return self.get_object(), None
+        except Http404:
+            slug = slugify(self.kwargs["pk"])
+            if not settings.ALLOW_UNREGISTERED_ROOMS or not slug or utils.is_uuid(slug):
+                raise
+            return None, slug
+
+    @staticmethod
+    def _get_unregistered_room_data(slug):
+        """Describe an unregistered room, which only exists by its slug."""
+        return {
+            "id": None,
+            "slug": slug,
+            "access_level": RoomAccessLevel.PUBLIC,
+            "encryption_mode": models.EncryptionMode.NONE,
+        }
+
     def retrieve(self, request, *args, **kwargs):
         """
         Allow unregistered rooms when activated.
-        For unregistered rooms we only return a null id and the livekit room and token.
+        LiveKit credentials are never returned: they are obtained by joining.
         """
-        try:
-            instance = self.get_object()
-        except Http404:
-            if not settings.ALLOW_UNREGISTERED_ROOMS:
-                raise
-            slug = slugify(self.kwargs["pk"])
-            username = request.query_params.get("username", None)
-            data = {
-                "id": None,
-                "slug": slug,
-                "is_administrable": False,
-                "access_level": RoomAccessLevel.PUBLIC,
-                "livekit": {
-                    "url": settings.LIVEKIT_CONFIGURATION["url"],
-                    "room": slug,
-                    "token": utils.generate_token(
-                        room=slug, user=request.user, username=username
-                    ),
-                },
-            }
-        else:
-            data = self.get_serializer(instance).data
+        room, slug = self._get_object_or_unregistered_slug()
+        if room is None:
+            return drf_response.Response(self._get_unregistered_room_data(slug))
 
-        return drf_response.Response(data)
+        return drf_response.Response(self.get_serializer(room).data)
 
     def list(self, request, *args, **kwargs):
         """Limit listed rooms to the ones related to the authenticated user."""
@@ -364,6 +373,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
 
         The room and its recordings are kept in database for traceability.
         """
+        self.audit_target = instance
         try:
             RoomManagement.soft_delete(instance)
         except RoomManagementException as e:
@@ -383,8 +393,8 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
     def perform_create(self, serializer):
         """Set the current user as owner of the newly created room.
 
-        Apply the user's default room preferences (access level and configuration)
-        unless the request explicitly provides its own values.
+        Apply the user's default room preferences (access level, configuration
+        and encryption mode) unless the request explicitly provides its own values.
         """
         user = self.request.user
         save_kwargs = {}
@@ -401,7 +411,15 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         ) and user_default_configuration not in (None, {}):
             save_kwargs["configuration"] = user.default_room_configuration
 
+        # A default saved before encryption was disabled no longer applies
+        if (
+            "encryption_mode" not in serializer.validated_data
+            and settings.ENCRYPTION_ENABLED
+        ):
+            save_kwargs["encryption_mode"] = user.default_room_encryption_mode
+
         room = serializer.save(**save_kwargs)
+        self.audit_target = room
         models.ResourceAccess.objects.create(
             resource=room,
             user=self.request.user,
@@ -421,29 +439,58 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             },
         )
 
-    def perform_update(self, serializer):
-        """Persist the room update under a row lock, then sync metadata to LiveKit.
+    def update(self, request, *args, **kwargs):
+        """Validate and persist the room update under a single row lock.
 
-        The lock is what keeps a concurrent soft delete from being undone: the
-        full-row write of `save()` would otherwise carry back the `deleted_at`
-        read before the deletion committed.
+        The lock is taken before the serializer validates, so the checks run
+        against the row that is then written: a recording cannot start between
+        the encryption mode check and the save.
+
+        It also keeps a concurrent soft delete from being undone: the full-row
+        write of `save()` would otherwise carry back the `deleted_at` read
+        before the deletion committed.
         """
+        partial = kwargs.pop("partial", False)
 
-        with room_locked_for_update(serializer.instance) as locked_room:
-            serializer.instance = locked_room
+        with room_locked_for_update(self.get_object()) as locked_room:
+            serializer = self.get_serializer(
+                locked_room, data=request.data, partial=partial
+            )
+            serializer.is_valid(raise_exception=True)
 
-            old_configuration = locked_room.configuration
-            old_access_level = locked_room.access_level
+            previous_values = {
+                "access_level": locked_room.access_level,
+                "configuration": copy.deepcopy(locked_room.configuration),
+                "encryption_mode": locked_room.encryption_mode,
+            }
 
             room = serializer.save()
 
-        if (
-            room.configuration == old_configuration
-            and room.access_level == old_access_level
-        ):
-            return
+        self._sync_updated_room(room, previous_values)
 
-        RoomManagement.sync_room_metadata(room)
+        return drf_response.Response(serializer.data)
+
+    def _sync_updated_room(self, room, previous_values):
+        """Audit a room update and sync it to LiveKit, once its lock is released."""
+
+        self.audit_target = room
+
+        updated_fields = sorted(
+            field
+            for field, previous_value in previous_values.items()
+            if getattr(room, field) != previous_value
+        )
+        self.audit_details = {
+            "updated_fields": updated_fields,
+            "previous_access_level": previous_values["access_level"],
+            "previous_encryption_mode": previous_values["encryption_mode"],
+        }
+
+        if updated_fields:
+            is_live = RoomManagement.sync_room_metadata(room)
+
+            if "encryption_mode" in updated_fields:
+                RoomManagement.sync_dispatch_rule(room, is_live=is_live)
 
     @decorators.action(
         detail=True,
@@ -473,6 +520,11 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         options = serializer.validated_data.get("options")
         room = self.get_object()
 
+        if not room.is_recording_available:
+            raise drf_exceptions.ValidationError(
+                {"detail": "Recording is not available for this room."}
+            )
+
         options_data = options.model_dump(exclude_none=True) if options else {}
         if options is not None and options.encoding is not None:
             # Persist the resolved encoding (concrete width/height/framerate/
@@ -482,13 +534,20 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             )
 
         try:
-            with transaction.atomic():
-                breakout_services.lock_room_row(room)
+            # The lock is shared with the room update, which cannot encrypt the
+            # room while this recording is being created, and with opening,
+            # moving and closing breakout rooms.
+            with room_locked_for_update(room) as locked_room:
+                if not locked_room.is_recording_available:
+                    raise drf_exceptions.ValidationError(
+                        {"detail": "Recording is not available for this room."}
+                    )
                 if breakout_services.has_active_session(room):
                     return drf_response.Response(
                         {"error": "Close the breakout rooms before recording."},
                         status=drf_status.HTTP_409_CONFLICT,
                     )
+
                 recording = models.Recording.objects.create(
                     room=room,
                     mode=mode,
@@ -554,7 +613,7 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         room = self.get_object()
 
         try:
-            recording = models.Recording.objects.get(
+            recording = models.Recording.objects.select_related("room").get(
                 room=room, status=models.RecordingStatusChoices.ACTIVE
             )
         except models.Recording.DoesNotExist as e:
@@ -578,6 +637,59 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         return drf_response.Response(
             {"message": f"Recording stopped for room {room.slug}."}
         )
+
+    @decorators.action(
+        detail=True,
+        methods=["post"],
+        url_path="join",
+        permission_classes=[],
+    )
+    def join(self, request, pk=None):  # pylint: disable=unused-argument
+        """
+        Join a room, getting LiveKit credentials when allowed to enter directly.
+
+        The response contains the room with a livekit object holding the url,
+        room and token to connect with when the requester may enter without
+        going through the lobby. Otherwise, it has no livekit object and the
+        client should request entry through the lobby.
+
+        Unregistered rooms, when allowed, are always joined directly.
+        """
+
+        serializer = serializers.JoinRoomSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        username = serializer.validated_data.get("username") or None
+
+        room, slug = self._get_object_or_unregistered_slug()
+        if room is None:
+            return drf_response.Response(
+                {
+                    **self._get_unregistered_room_data(slug),
+                    "livekit": utils.generate_livekit_config(
+                        room_id=slug,
+                        user=request.user,
+                        username=username,
+                        encryption_mode=models.EncryptionMode.NONE,
+                    ),
+                }
+            )
+
+        role = room.get_role(request.user)
+        data = self.get_serializer(
+            room, context={**self.get_serializer_context(), "role": role}
+        ).data
+
+        if LobbyService.can_bypass_lobby(room=room, user=request.user, role=role):
+            data["livekit"] = utils.generate_livekit_config(
+                room_id=str(room.id),
+                user=request.user,
+                username=username,
+                configuration=data["configuration"],
+                role=role,
+                encryption_mode=room.encryption_mode,
+            )
+
+        return drf_response.Response(data)
 
     @decorators.action(
         detail=True,
@@ -817,6 +929,11 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         """
 
         room = self.get_object()
+
+        if not room.is_subtitle_available:
+            raise drf_exceptions.ValidationError(
+                {"detail": "Subtitles are not available for this room."}
+            )
 
         try:
             SubtitleService().start_subtitle(room)
@@ -1121,7 +1238,7 @@ class RecordingViewSet(
 
     pagination_class = Pagination
     permission_classes = [permissions.HasAbilityPermission]
-    queryset = models.Recording.objects.all()
+    queryset = models.Recording.objects.select_related("room")
     serializer_class = serializers.RecordingSerializer
 
     audit_actions = {"destroy": auditing.RECORDING_DELETE}
@@ -1173,7 +1290,9 @@ class RecordingViewSet(
         self.audit_process_type = validated_data.get("type")
         self.audit_details = {"job_id": job_id, "status": validated_data.get("status")}
         try:
-            recording = models.Recording.objects.get(external_process_id=job_id)
+            recording = models.Recording.objects.select_related("room").get(
+                external_process_id=job_id
+            )
         except models.Recording.DoesNotExist as e:
             logger.warning("No recording found for job_id %s: %s", job_id, e)
             return ok_response
@@ -1250,7 +1369,12 @@ class RecordingViewSet(
             logger.warning("Failed to extract parameters from subrequest URL: %s", exc)
             raise drf_exceptions.PermissionDenied() from exc
 
-    @decorators.action(detail=False, methods=["get"], url_path="media-auth")
+    @decorators.action(
+        detail=False,
+        methods=["get"],
+        url_path="media-auth",
+        audit_action=auditing.RECORDING_DOWNLOAD,
+    )
     def media_auth(self, request, *args, **kwargs):
         """
         This view is used by an Nginx subrequest to control access to a recording's
@@ -1259,6 +1383,7 @@ class RecordingViewSet(
         the request going through thanks to the nginx.ingress.kubernetes.io/auth-response-headers
         annotation. The request will then be proxied to the object storage backend who will
         respond with the file after checking the signature included in headers.
+        A request let through is audited only when it reads the file from its first byte.
         """
 
         parsed_url = self._auth_get_original_url(request)
@@ -1269,15 +1394,22 @@ class RecordingViewSet(
 
         user = request.user
         recording_id = url_params["recording_id"]
+        self.audit_target = {
+            "id": str(uuid.UUID(recording_id)),
+            "sub_type": "recording",
+        }
 
         extension = url_params["extension"]
         if extension not in [file.value for file in FileExtension]:
             raise drf_exceptions.ValidationError({"detail": "Unsupported extension."})
 
         try:
-            recording = models.Recording.objects.get(id=recording_id)
+            recording = models.Recording.objects.select_related("room").get(
+                id=recording_id
+            )
         except models.Recording.DoesNotExist as e:
             raise drf_exceptions.NotFound("No recording found for this event.") from e
+        self.audit_target = recording
 
         if extension != recording.extension:
             raise drf_exceptions.NotFound("No recording found with this extension.")
@@ -1292,7 +1424,10 @@ class RecordingViewSet(
             logger.debug("Recording '%s' has not been saved", recording)
             raise drf_exceptions.PermissionDenied()
 
+        byte_range = request.headers.get("Range")
         request = utils.generate_s3_authorization_headers(recording.key)
+        if byte_range and not enums.FIRST_BYTE_RANGE_PATTERN.match(byte_range):
+            self.audit_skip = True
 
         return drf_response.Response("authorized", headers=request.headers, status=200)
 

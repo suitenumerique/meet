@@ -2,6 +2,7 @@
 
 # pylint: disable=no-member
 
+import json
 import re
 import uuid
 from datetime import UTC, datetime
@@ -98,6 +99,10 @@ EGRESS_STATUS_TO_RECORDING_EVENT = {
     api.EgressStatus.EGRESS_FAILED: RecordingWorkerEvent.FAILED,
 }
 
+EGRESS_ROOM_CONNECTION_FAILED_ERROR = "recording ended early: connection to room failed"
+EGRESS_CPU_EXHAUSTED_DETAILS = "End reason: CPU exhausted"
+EGRESS_END_REASON_PREFIX = "End reason: "
+
 
 def to_recording_event(egress_status):
     """Translate a LiveKit egress status into a recording worker event."""
@@ -109,6 +114,42 @@ def to_recording_event(egress_status):
             egress_status,
         )
     return event
+
+
+def to_ended_recording_event(egress_info):
+    """Translate an ended LiveKit egress into a recording worker event.
+
+    This handles partial media file upload where an egress was interrupted
+    which can happen when:
+    - an transcription egress that lost its room connection uploads an audio file, then ends
+      FAILED with the EGRESS_ROOM_CONNECTION_FAILED_ERROR
+    - an egress drained because its host ran out of CPU which can transition to COMPLETE state
+      with EGRESS_CPU_EXHAUSTED_DETAILS or FAILED state if the drain outlasted its grace period
+      and the egress got killed, possibly before the upload.
+    """
+
+    status = egress_info.status
+    is_cut_short = (
+        egress_info.error == EGRESS_ROOM_CONNECTION_FAILED_ERROR
+        or egress_info.details == EGRESS_CPU_EXHAUSTED_DETAILS
+    )
+    has_uploaded_file = any(file.location for file in egress_info.file_results)
+
+    if is_cut_short and (
+        status == api.EgressStatus.EGRESS_COMPLETE
+        or (status == api.EgressStatus.EGRESS_FAILED and has_uploaded_file)
+    ):
+        return RecordingWorkerEvent.INTERRUPTED
+
+    return to_recording_event(status)
+
+
+def to_end_reason(details):
+    """Return the end reason an ended LiveKit egress gives in its details, if any."""
+
+    if not details.startswith(EGRESS_END_REASON_PREFIX):
+        return None
+    return details.removeprefix(EGRESS_END_REASON_PREFIX).strip() or None
 
 
 class LiveKitEventsService:
@@ -223,8 +264,8 @@ class LiveKitEventsService:
                 f"Recording with worker ID {data.egress_info.egress_id} does not exist"
             ) from err
 
-        event = to_recording_event(data.egress_info.status)
-        self._audit_recording_end(recording, event, data.egress_info.error_code)
+        event = to_ended_recording_event(data.egress_info)
+        self._audit_recording_end(recording, event, data.egress_info)
 
         # Log if/why the recording failed
         self.recording_events.log_worker_error(
@@ -232,6 +273,7 @@ class LiveKitEventsService:
             event,
             error=data.egress_info.error,
             error_code=data.egress_info.error_code,
+            details=data.egress_info.details,
         )
 
         # Update room
@@ -261,10 +303,12 @@ class LiveKitEventsService:
         self.recording_events.handle_terminal_event(recording, event)
 
     @staticmethod
-    def _audit_recording_end(recording, event, error_code=None):
+    def _audit_recording_end(recording, event, egress_info):
         """Audit the end of a recording, as LiveKit reports it.
 
         An egress status the backend does not map has an unknown outcome.
+        ``stop_requested`` is whether Meet had stopped the recording, read
+        before the terminal event is handled.
         """
         if event is None:
             outcome = audit.Outcome.UNKNOWN
@@ -279,7 +323,9 @@ class LiveKitEventsService:
             target=recording,
             outcome=outcome,
             worker_event=event.value if event is not None else None,
-            error_code=error_code or None,
+            error_code=egress_info.error_code or None,
+            end_reason=to_end_reason(egress_info.details),
+            stop_requested=recording.status == models.RecordingStatusChoices.STOPPED,
         )
 
     @staticmethod
@@ -321,6 +367,8 @@ class LiveKitEventsService:
             last_started_at=timezone.now()
         )
 
+        self._sync_stale_encryption_metadata(room, data.room.metadata)
+
         # A split still open when the room starts again ends, its key included.
         # It runs after the dial-in rule, so a failed key removal never leaves
         # the room without one, and runs even when that rule fails. A split
@@ -354,8 +402,8 @@ class LiveKitEventsService:
         return datetime.fromtimestamp(data.created_at + 1, tz=UTC)
 
     def _ensure_dispatch_rule(self, room):
-        """Give the room its phone dial-in rule, where telephony is on."""
-        if not (settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED):
+        """Give the room its dial-in rule, where SIP devices can join it."""
+        if not room.is_sip_available:
             return
         try:
             self.sip_management.ensure_dispatch_rule(room)
@@ -363,6 +411,23 @@ class LiveKitEventsService:
             raise ActionFailedError(
                 f"Failed to create sip dispatch rule for room {room.id}"
             ) from e
+
+    @staticmethod
+    def _sync_stale_encryption_metadata(room, raw_metadata):
+        """Sync a started room's metadata if it does not advertise its encryption mode.
+
+        The mode comes from the token of the participant who started the room.
+        It can be older than the room's last update, or missing when a SIP
+        device started the room.
+        """
+
+        try:
+            advertised_mode = json.loads(raw_metadata or "{}").get("encryption_mode")
+        except (ValueError, AttributeError):
+            advertised_mode = None
+
+        if advertised_mode != room.encryption_mode:
+            RoomManagement.sync_room_metadata(room)
 
     @staticmethod
     def _close_deleted_room(room_id):

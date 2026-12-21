@@ -1,6 +1,6 @@
 import { styled } from '@/styled-system/jsx'
 import { css } from '@/styled-system/css'
-import { Button } from '@/primitives'
+import { Button, Picture } from '@/primitives'
 import { RiArrowLeftSLine, RiArrowRightSLine } from '@remixicon/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,29 +30,32 @@ const Body = styled('p', {
   },
 })
 
-const Image = styled('img', {
-  base: {
-    maxHeight: '362px',
-    height: '100%',
-    width: 'fit-content',
-  },
+const image = css({
+  maxHeight: '362px',
+  height: '100%',
+  width: 'fit-content',
 })
 
 const Dot = styled('div', {
   base: {
     borderRadius: '50%',
+    borderStyle: 'solid',
+    borderWidth: '1px',
+    boxSizing: 'border-box',
     display: 'inline-block',
-    height: '.375rem',
+    height: '.5rem',
     margin: '0 .25rem',
-    width: '.375rem',
+    width: '.5rem',
   },
   variants: {
     selected: {
       true: {
         backgroundColor: 'primary.800',
+        borderColor: 'primary.800',
       },
       false: {
-        backgroundColor: 'primary.300',
+        backgroundColor: 'primary.100',
+        borderColor: 'primary.500',
       },
     },
   },
@@ -160,7 +163,6 @@ const carouselNavButton = css({
   },
 })
 
-// todo - optimize how images are imported
 const SLIDES: Slide[] = [
   {
     key: 'slide1',
@@ -181,6 +183,10 @@ export const IntroSlider = () => {
   const { t } = useTranslation('home', { keyPrefix: 'introSlider' })
   const announce = useScreenReaderAnnounce()
 
+  // Fetch subsequent slide images only on hover or focus of the next button.
+  const [loadHiddenSlides, setLoadHiddenSlides] = useState(false)
+  const preloadHiddenSlides = () => setLoadHiddenSlides(true)
+
   const NUMBER_SLIDES = SLIDES.length
 
   const goPrev = () => {
@@ -197,6 +203,7 @@ export const IntroSlider = () => {
   const goNext = () => {
     if (slideIndex === NUMBER_SLIDES - 1) return
     const newIndex = slideIndex + 1
+    preloadHiddenSlides()
     setSlideIndex(newIndex)
     announce(
       t('slidePosition', { current: newIndex + 1, total: NUMBER_SLIDES }),
@@ -246,7 +253,15 @@ export const IntroSlider = () => {
               visible={index === slideIndex}
               key={index}
             >
-              <Image src={slide.src} alt="" role="presentation" />
+              {(index === 0 || loadHiddenSlides) && (
+                <Picture
+                  src={slide.src}
+                  webp
+                  alt=""
+                  role="presentation"
+                  className={image}
+                />
+              )}
               <TextAnimation visible={index == slideIndex}>
                 <Heading>{t(`${slide.key}.title`)}</Heading>
                 <Body>{t(`${slide.key}.body`)}</Body>
@@ -262,6 +277,8 @@ export const IntroSlider = () => {
               className={carouselNavButton}
               aria-label={nextAriaLabel}
               aria-disabled={slideIndex === NUMBER_SLIDES - 1}
+              onHoverStart={preloadHiddenSlides}
+              onFocus={preloadHiddenSlides}
               onPress={goNext}
             >
               <RiArrowRightSLine />

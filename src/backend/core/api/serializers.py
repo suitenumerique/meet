@@ -27,8 +27,68 @@ from timezone_field.rest_framework import TimeZoneSerializerField
 
 from core import models, utils
 from core.api.exceptions import ensure_room_not_deleted
+from core.services.lobby import LobbyService
 
 logger = logging.getLogger(__name__)
+
+DISPLAY_NAME_MAX_LENGTH = 255
+
+
+def validate_display_name_byte_length(value):
+    """Reject display names LiveKit would refuse.
+
+    LiveKit limits the participant name by its UTF-8 encoded size, not by its
+    number of characters, so a name made of multi-byte characters can pass the
+    `max_length` check while still being rejected by the LiveKit server.
+    """
+
+    if not value or len(value) > DISPLAY_NAME_MAX_LENGTH:
+        return
+
+    if len(value.encode("utf-8", errors="surrogatepass")) > DISPLAY_NAME_MAX_LENGTH:
+        raise serializers.ValidationError(
+            _("Ensure this field has no more than %(max_bytes)d bytes.")
+            % {"max_bytes": DISPLAY_NAME_MAX_LENGTH},
+            code="max_bytes",
+        )
+
+
+def ensure_encryption_is_enabled(encryption_mode):
+    """Reject an encryption mode when encryption is disabled on the server."""
+    if (
+        encryption_mode != models.EncryptionMode.NONE
+        and not settings.ENCRYPTION_ENABLED
+    ):
+        raise serializers.ValidationError(
+            _("Encryption is not enabled on this server.")
+        )
+
+
+def validate_room_encryption_mode(room, encryption_mode):
+    """Check that a room can take an encryption mode, unless it already has it.
+
+    The room is None when it is being created.
+    """
+    if room is not None and room.encryption_mode == encryption_mode:
+        return encryption_mode
+
+    ensure_encryption_is_enabled(encryption_mode)
+
+    if (
+        room is not None
+        and encryption_mode != models.EncryptionMode.NONE
+        and room.recordings.filter(
+            status__in=[
+                models.RecordingStatusChoices.INITIATED,
+                models.RecordingStatusChoices.ACTIVE,
+            ]
+        ).exists()
+    ):
+        raise serializers.ValidationError(
+            _("A room cannot be encrypted while it is being recorded.")
+        )
+
+    return encryption_mode
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -47,6 +107,7 @@ class UserSerializer(serializers.ModelSerializer):
             "language",
             "default_room_access_level",
             "default_room_configuration",
+            "default_room_encryption_mode",
         ]
         read_only_fields = ["id", "email", "full_name", "short_name"]
 
@@ -58,6 +119,12 @@ class UserSerializer(serializers.ModelSerializer):
             RoomConfiguration.model_validate(value)
         except PydanticValidationError as e:
             raise serializers.ValidationError(e.errors()) from e
+        return value
+
+    def validate_default_room_encryption_mode(self, value):
+        """Check that encryption is enabled, unless the user keeps their mode."""
+        if self.instance is None or self.instance.default_room_encryption_mode != value:
+            ensure_encryption_is_enabled(value)
         return value
 
 
@@ -156,7 +223,15 @@ class RoomSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = models.Room
-        fields = ["id", "name", "slug", "configuration", "access_level", "pin_code"]
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "configuration",
+            "access_level",
+            "pin_code",
+            "encryption_mode",
+        ]
         read_only_fields = ["id", "slug", "pin_code"]
 
     def validate_configuration(self, value):
@@ -169,18 +244,23 @@ class RoomSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(e.errors()) from e
         return value
 
+    def validate_encryption_mode(self, value):
+        """Check that the room can take this encryption mode."""
+        return validate_room_encryption_mode(self.instance, value)
+
     def to_representation(self, instance):
-        """
-        Add users only for administrator users.
-        Add LiveKit credentials for public instance or related users/groups
-        """
+        """Add accesses only for administrator and owner users."""
         output = super().to_representation(instance)
         request = self.context.get("request")
 
         if not request:
             return output
 
-        role = instance.get_role(request.user)
+        if "role" in self.context:
+            role = self.context["role"]
+        else:
+            role = instance.get_role(request.user)
+
         is_admin_or_owner = models.RoleChoices.check_administrator_role(
             role
         ) or models.RoleChoices.check_owner_role(role)
@@ -193,26 +273,12 @@ class RoomSerializer(serializers.ModelSerializer):
             )
             output["accesses"] = access_serializer.data
 
-        should_access_room = (
-            (
-                instance.access_level == models.RoomAccessLevel.TRUSTED
-                and request.user.is_authenticated
-            )
-            or role is not None
-            or instance.is_public
-        )
+        if not instance.is_sip_available:
+            output["pin_code"] = None
 
-        if should_access_room:
-            room_id = f"{instance.id!s}"
-            username = request.query_params.get("username", None)
-            output["livekit"] = utils.generate_livekit_config(
-                room_id=room_id,
-                user=request.user,
-                username=username,
-                configuration=output["configuration"],
-                role=role,
-            )
-        else:
+        if not LobbyService.can_bypass_lobby(
+            room=instance, user=request.user, role=role
+        ):
             del output["pin_code"]
 
         return output
@@ -355,10 +421,28 @@ class StartRecordingSerializer(BaseValidationOnlySerializer):
         return value
 
 
+class JoinRoomSerializer(BaseValidationOnlySerializer):
+    """Validate the data sent to join a room."""
+
+    username = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        validators=[validate_display_name_byte_length],
+        help_text="Display name in the room. The default name is used when it "
+        "is missing, null or blank.",
+    )
+
+
 class RequestEntrySerializer(BaseValidationOnlySerializer):
     """Validate request entry data."""
 
-    username = serializers.CharField(required=True)
+    username = serializers.CharField(
+        required=True,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        validators=[validate_display_name_byte_length],
+    )
     participant_id = serializers.CharField(
         required=False, allow_null=True, max_length=128
     )
@@ -482,7 +566,8 @@ class UpdateParticipantSerializer(BaseParticipantsManagementSerializer):
         help_text="Participant permissions",
     )
     name = serializers.CharField(
-        max_length=255,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        validators=[validate_display_name_byte_length],
         required=False,
         allow_blank=True,
         allow_null=True,
@@ -675,7 +760,12 @@ class RaiseHandSerializer(BaseValidationOnlySerializer):
 class RenameParticipantSerializer(BaseValidationOnlySerializer):
     """Serializer for renaming a participant in a room."""
 
-    name = serializers.CharField(min_length=1, max_length=255, allow_blank=False)
+    name = serializers.CharField(
+        min_length=1,
+        max_length=DISPLAY_NAME_MAX_LENGTH,
+        allow_blank=False,
+        validators=[validate_display_name_byte_length],
+    )
 
 
 class ExternalProcessEventSerializer(BaseValidationOnlySerializer):

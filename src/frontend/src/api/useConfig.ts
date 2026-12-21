@@ -1,7 +1,8 @@
-import { fetchApi } from './fetchApi'
+import { fetchApiEarly } from './earlyRequests'
 import { keys } from './queryKeys'
+import { queryClient } from './queryClient'
 import { useQuery } from '@tanstack/react-query'
-import { RecordingMode } from '@/features/recording'
+import type { RecordingMode } from '@/features/recording/types'
 import type { ApiAccessLevel } from '@/features/rooms/api/ApiRoom'
 import type { Track, VideoCodec } from 'livekit-client'
 type Source = Track.Source
@@ -78,6 +79,13 @@ export interface ApiConfig {
     enable_firefox_proxy_workaround: boolean
     default_sources: Source[]
     default_video_codec: VideoCodec
+    reconnect?: {
+      backoff_enabled: boolean
+      base_delay_ms: number
+      max_delay_ms: number
+      give_up_after_ms: number
+      backoff_reset_ms: number
+    }
   }
   transcription_destination?: string
   max_participants_for_sound: number
@@ -86,13 +94,17 @@ export interface ApiConfig {
 }
 
 const fetchConfig = (): Promise<ApiConfig> => {
-  return fetchApi<ApiConfig>(`config/`)
+  return fetchApiEarly<ApiConfig>(`config/`)
+}
+
+export const configQueryOptions = {
+  queryKey: [keys.config],
+  queryFn: fetchConfig,
+  staleTime: Infinity,
 }
 
 export const useConfig = () => {
-  return useQuery({
-    queryKey: [keys.config],
-    queryFn: fetchConfig,
-    staleTime: Infinity,
-  })
+  return useQuery(configQueryOptions)
 }
+
+export const getConfig = () => queryClient.ensureQueryData(configQueryOptions)

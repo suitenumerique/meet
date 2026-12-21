@@ -1,4 +1,4 @@
-import { A, Button, Div, H, Text } from '@/primitives'
+import { A, Button, Div, Picture, Text } from '@/primitives'
 
 import { css } from '@/styled-system/css'
 import { useRoomId } from '@/features/rooms/livekit/hooks/useRoomId'
@@ -183,8 +183,9 @@ export const TranscriptSidePanel = () => {
       flexDirection="column"
       alignItems="center"
     >
-      <img
+      <Picture
         src="/assets/intro-slider/3.png"
+        webp
         alt=""
         className={css({
           minHeight: '250px',
@@ -203,51 +204,57 @@ export const TranscriptSidePanel = () => {
         })}
       />
       <VStack gap={0} marginBottom={15}>
-        <H lvl={1} margin={'sm'}>
+        <Text as="h2" variant="h1" margin="sm" fullWidth>
           {t('heading')}
-        </H>
+        </Text>
         <LimitDescription
           keyPrefix={'transcript'}
           supportArticleLink={data?.support?.help_article_transcript}
         />
       </VStack>
       <VStack gap={0} marginBottom={25}>
-        <RowWrapper iconName="article" position="first">
-          <Text variant="sm">
-            {data?.transcription_destination ? (
-              <>
-                {t('details.destination')}{' '}
-                <A
-                  href={data.transcription_destination}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  externalIcon
-                >
-                  {data.transcription_destination.replace('https://', '')}
-                </A>
-              </>
-            ) : (
-              t('details.destinationUnknown')
-            )}
-          </Text>
-        </RowWrapper>
-        <RowWrapper iconName="mail">
-          <Text variant="sm">{t('details.receiver')}</Text>
-        </RowWrapper>
-        <RowWrapper iconName="language" position="last">
-          <Text variant="sm">{t('details.language')}</Text>
-          <Text variant="sm">
-            <Button
-              variant="text"
-              size="xs"
-              onPress={() =>
-                openSettingsDialog(SettingsDialogExtendedKey.TRANSCRIPTION)
-              }
-            >
-              {selectedLanguageLabel}
-            </Button>
-          </Text>
-        </RowWrapper>
+        {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
+        <ul role="list" className={css({ width: '100%' })}>
+          <RowWrapper iconName="article" position="first">
+            <Text variant="sm">
+              {data?.transcription_destination ? (
+                <>
+                  {t('details.destination')}{' '}
+                  <A
+                    href={data.transcription_destination}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    externalIcon
+                  >
+                    {data.transcription_destination.replace('https://', '')}
+                  </A>
+                </>
+              ) : (
+                t('details.destinationUnknown')
+              )}
+            </Text>
+          </RowWrapper>
+          <RowWrapper iconName="mail">
+            <Text variant="sm">{t('details.receiver')}</Text>
+          </RowWrapper>
+          <RowWrapper iconName="language" position="last">
+            <Text variant="sm">{t('details.language')}</Text>
+            <Text variant="sm">
+              <Button
+                variant="text"
+                size="xs"
+                aria-label={t('details.languageAriaLabel', {
+                  language: selectedLanguageLabel,
+                })}
+                onPress={() =>
+                  openSettingsDialog(SettingsDialogExtendedKey.TRANSCRIPTION)
+                }
+              >
+                {selectedLanguageLabel}
+              </Button>
+            </Text>
+          </RowWrapper>
+        </ul>
         {hasScreenRecordingAccess && (
           <>
             <div className={css({ height: '15px' })} />

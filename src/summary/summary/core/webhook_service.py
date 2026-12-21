@@ -6,6 +6,8 @@ import logging
 import requests
 
 from summary.core.config import get_settings
+from summary.core.exceptions import request_error_class
+from summary.core.privacy import dump_for_transport
 from summary.core.shared_models import (
     WebhookPayloads,
 )
@@ -29,16 +31,28 @@ def call_webhook_v2(
     logger.debug("Submitting to %s", tenant.webhook_url)
     logger.debug("Request payload: %s", payload.model_dump_json(indent=2))
 
-    response = requests.post(
-        tenant.webhook_url,
-        json=payload.model_dump(),
-        headers={
-            "Authorization": f"Bearer {tenant.webhook_api_key.get_secret_value()}",
-            "User-Agent": settings.app_external_user_agent,
-        },
-        timeout=(10, 20),
-    )
-    response.raise_for_status()
+    try:
+        response = requests.post(
+            tenant.webhook_url,
+            json=dump_for_transport(payload),
+            headers={
+                "Authorization": f"Bearer {tenant.webhook_api_key.get_secret_value()}",
+                "User-Agent": settings.app_external_user_agent,
+            },
+            timeout=(10, 20),
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        status_code = exc.response.status_code if exc.response is not None else None
+        error_class = request_error_class(exc)
+        error = error_class(
+            "Webhook delivery failed",
+            tenant.webhook_url,
+            type(exc).__name__,
+            status_code,
+        )
+        logger.error("%s", error, extra={"upstream_url": error.upstream_url})
+        raise error from None
 
     try:
         response_data = response.json()

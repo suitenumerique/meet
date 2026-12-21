@@ -1,9 +1,10 @@
-import { Button } from '@/primitives'
+import { ToggleButton } from '@/primitives'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMediaDeviceSelect } from '@livekit/components-react'
 import { reportError } from '@/features/analytics/telemetry'
 import { canTestAudioOutput } from '@/features/rooms/utils/canTestAudioOutput'
+import upriseSoundSrc from '@/assets/sounds/uprise.mp3'
 
 export const SoundTester = () => {
   const { t } = useTranslation('settings')
@@ -33,29 +34,38 @@ export const SoundTester = () => {
 
   return (
     <>
-      <Button
+      <ToggleButton
         variant="secondaryText"
-        onPress={async () => {
+        isSelected={isPlaying}
+        onChange={async (shouldPlay) => {
+          const audio = audioRef.current
+          if (!shouldPlay) {
+            if (audio) {
+              audio.pause()
+              audio.currentTime = 0
+            }
+            setIsPlaying(false)
+            return
+          }
           try {
-            await audioRef?.current?.play()
+            await audio?.play()
             setIsPlaying(true)
           } catch {
             setIsPlaying(false)
           }
         }}
         size="sm"
-        isDisabled={isPlaying}
         fullWidth
         style={{
           color: isPlaying ? 'var(--colors-primary)' : undefined,
         }}
       >
         {isPlaying ? t('audio.speakers.ongoingTest') : t('audio.speakers.test')}
-      </Button>
+      </ToggleButton>
       {/* eslint-disable jsx-a11y/media-has-caption */}
       <audio
         ref={audioRef}
-        src="/sounds/uprise.mp3"
+        src={upriseSoundSrc}
         onEnded={() => setIsPlaying(false)}
       />
     </>

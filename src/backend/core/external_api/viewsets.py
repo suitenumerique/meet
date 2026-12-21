@@ -32,10 +32,11 @@ from core.services.transit_code import TransitCodeService
 
 from ..services.provisional_user_service import (
     ProvisionalUserCreationDisabledError,
+    ProvisionalUserInactiveError,
     ProvisionalUserIntegrityError,
     ProvisionalUserService,
 )
-from . import authentication, permissions, serializers
+from . import authentication, exceptions, permissions, serializers
 
 
 class ApplicationViewSet(audit.AuditViewMixin, viewsets.ViewSet):
@@ -43,6 +44,10 @@ class ApplicationViewSet(audit.AuditViewMixin, viewsets.ViewSet):
 
     audit_actor = None
     audit_claimed_client_id = None
+
+    def get_exception_handler(self):
+        """Render errors as OAuth 2.0 error responses (RFC 6749 section 5.2)."""
+        return exceptions.oauth2_exception_handler
 
     @decorators.action(
         detail=False,
@@ -75,7 +80,10 @@ class ApplicationViewSet(audit.AuditViewMixin, viewsets.ViewSet):
         email = serializer.validated_data["scope"]
 
         self.audit_claimed_client_id = client_id
-        self.audit_details = {"requested_domain": audit.email_domain(email)}
+        self.audit_details = {
+            "requested_domain": audit.email_domain(email),
+            "requested_email": email if settings.AUDIT_LOG_PERSONAL_DATA else None,
+        }
 
         try:
             application = models.Application.objects.get(client_id=client_id)
@@ -92,31 +100,39 @@ class ApplicationViewSet(audit.AuditViewMixin, viewsets.ViewSet):
 
         try:
             validate_email(email)
-        except ValidationError:
-            return drf_response.Response(
-                {
-                    "error": "Scope should be a valid email address.",
-                },
-                status=drf_status.HTTP_400_BAD_REQUEST,
-            )
+        except ValidationError as e:
+            raise exceptions.OAuth2Error(
+                exceptions.OAUTH2_ERROR_INVALID_SCOPE,
+                "Scope should be a valid email address.",
+            ) from e
 
         if not application.can_delegate_email(email):
-            return drf_response.Response(
-                {
-                    "error": "This application is not authorized for this email domain.",
-                },
-                status=drf_status.HTTP_403_FORBIDDEN,
+            raise exceptions.OAuth2Error(
+                exceptions.OAUTH2_ERROR_INVALID_SCOPE,
+                "This application is not authorized for this email domain.",
+                status_code=drf_status.HTTP_403_FORBIDDEN,
             )
 
         try:
             user, created = ProvisionalUserService().get_or_create(email, client_id)
         except ProvisionalUserCreationDisabledError as not_found_error:
-            raise drf_exceptions.NotFound("User not found.") from not_found_error
-        except ProvisionalUserIntegrityError:
-            return drf_response.Response(
-                {"error": "Failed to create or retrieve provisional user."},
-                status=drf_status.HTTP_409_CONFLICT,
-            )
+            raise exceptions.OAuth2Error(
+                exceptions.OAUTH2_ERROR_INVALID_SCOPE,
+                "User not found.",
+                status_code=drf_status.HTTP_404_NOT_FOUND,
+            ) from not_found_error
+        except ProvisionalUserInactiveError as inactive_error:
+            raise exceptions.OAuth2Error(
+                exceptions.OAUTH2_ERROR_INVALID_SCOPE,
+                "User account is disabled.",
+                status_code=drf_status.HTTP_403_FORBIDDEN,
+            ) from inactive_error
+        except ProvisionalUserIntegrityError as integrity_error:
+            raise exceptions.OAuth2Error(
+                exceptions.OAUTH2_ERROR_SERVER_ERROR,
+                "Failed to create or retrieve provisional user.",
+                status_code=drf_status.HTTP_409_CONFLICT,
+            ) from integrity_error
 
         scope = " ".join(application.scopes or [])
 
@@ -192,8 +208,8 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
     - list: List rooms the user has access to (requires 'rooms:list' scope)
     - retrieve: Get room details (requires 'rooms:retrieve' scope)
     - create: Create a new room owned by the user (requires 'rooms:create' scope)
-    - partial_update: Update a room's access level and configuration, for
-      administrators and owners only (requires 'rooms:update' scope)
+    - partial_update: Update a room's access level, configuration and encryption
+      mode, for administrators and owners only (requires 'rooms:update' scope)
     - destroy: Soft delete a room and close its LiveKit room, for owners only
       (requires 'rooms:delete' scope)
 
@@ -302,18 +318,35 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
             ) from e
         self._track_room_event(instance, analytics.AnalyticsEvent.ROOM_DELETED)
 
-    def perform_update(self, serializer: serializers.RoomSerializer):
-        """Persist the room update under a row lock, sync it to LiveKit, then track it."""
+    def update(self, request, *args, **kwargs):
+        """Validate and persist the room update under a single row lock.
 
-        with room_locked_for_update(serializer.instance) as locked_room:
-            serializer.instance = locked_room
+        The lock is taken before the serializer validates, so the checks run
+        against the row that is then written: a recording cannot start between
+        the encryption mode check and the save.
+        """
+        partial = kwargs.pop("partial", False)
+
+        with room_locked_for_update(self.get_object()) as locked_room:
+            serializer = self.get_serializer(
+                locked_room, data=request.data, partial=partial
+            )
+            serializer.is_valid(raise_exception=True)
 
             previous_values = {
                 "access_level": locked_room.access_level,
                 "configuration": copy.deepcopy(locked_room.configuration),
+                "encryption_mode": locked_room.encryption_mode,
             }
 
             room = serializer.save()
+
+        self._sync_updated_room(room, previous_values)
+
+        return drf_response.Response(serializer.data)
+
+    def _sync_updated_room(self, room, previous_values):
+        """Sync a room update to LiveKit and track it, once its lock is released."""
 
         self.audit_target = room
 
@@ -324,13 +357,17 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
         )
 
         if updated_fields:
-            RoomManagement.sync_room_metadata(room)
+            is_live = RoomManagement.sync_room_metadata(room)
+
+            if "encryption_mode" in updated_fields:
+                RoomManagement.sync_dispatch_rule(room, is_live=is_live)
 
         self._track_room_event(
             room,
             analytics.AnalyticsEvent.ROOM_UPDATED,
             updated_fields=updated_fields,
             previous_access_level=previous_values["access_level"],
+            previous_encryption_mode=previous_values["encryption_mode"],
         )
 
 

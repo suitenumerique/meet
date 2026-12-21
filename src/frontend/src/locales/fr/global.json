@@ -26,6 +26,7 @@
     "body": "Vérifiez que vous avez saisi le code de réunion correct dans l'URL. Exemple :"
   },
   "selected": "sélectionné",
+  "settingsButtonLabel": "Paramètres",
   "submit": "OK",
   "support": {
     "buttonLabel": "Contacter l'aide",

@@ -88,7 +88,7 @@ describe('MainNotificationToast in a split', () => {
     fire(
       RoomEvent.DataReceived,
       data(NotificationType.PermissionsRemoved, { removedSources: ['camera'] }),
-      person('host')
+      { ...person('host'), attributes: { room_role: 'owner' } }
     )
     expect(h.toasts.add).toHaveLength(1)
   })
@@ -113,7 +113,16 @@ describe('MainNotificationToast in a split', () => {
       data(NotificationType.ScreenRecordingRequested)
     )
     expect(h.toasts.add).toHaveLength(0)
-    fire(RoomEvent.DataReceived, data(NotificationType.ScreenRecordingFailed))
+    // The backend sends with no participant and an empty identity.
+    fire(
+      RoomEvent.DataReceived,
+      data(NotificationType.ScreenRecordingFailed),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      ''
+    )
     expect(h.toasts.add).toHaveLength(1)
   })
 

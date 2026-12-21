@@ -5,22 +5,24 @@
 
 import logging
 from dataclasses import asdict
-from functools import lru_cache
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import SuspiciousOperation, ValidationError
 
-import requests
 from lasuite.oidc_resource_server.backend import ResourceServerBackend as LaSuiteBackend
-from menshen_client import Configuration, IntrospectionRequest, TokenExchangeClient
-from menshen_client.exceptions import ResponseParsingError
+from lasuite.user.validators import sub_validator
+from menshen_client import (
+    IntrospectionRequest,
+    InvalidTokenError,
+    MenshenClientError,
+)
 from rest_framework import authentication, exceptions
 
 from core import audit, auditing
 from core.models import Application, ApplicationScope
 from core.services import jwt_token
-from core.validators import sub_validator
+from core.utils import get_menshen_client, normalize_email
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -63,6 +65,10 @@ def get_or_create_user_by_sub(sub, email=None, *, auth_method, client_id=None):
     Shared by the resource server backends, so that tokens introspected with the
     OIDC provider or with Menshen resolve users the same way.
 
+    Users are never identified by email here, but a user to create is refused
+    when its normalized email is already stored, unless
+    OIDC_ALLOW_DUPLICATE_EMAILS is set.
+
     Args:
         sub: Subject identifier from the introspected token
         email: Email to store on a newly created user
@@ -90,12 +96,10 @@ def get_or_create_user_by_sub(sub, email=None, *, auth_method, client_id=None):
         if not settings.OIDC_CREATE_USER:
             return None
 
-        # Users are never identified by email here. But a second account with the
-        # same email (e.g. provisionnal account) would break the lookups by email:
-        # refuse it.
+        normalized_email = normalize_email(email)
         existing_user = (
-            User.objects.filter(email__iexact=email).first()
-            if settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION and email
+            User.objects.filter(email=normalized_email).first()
+            if normalized_email and not settings.OIDC_ALLOW_DUPLICATE_EMAILS
             else None
         )
         if existing_user is not None:
@@ -363,17 +367,6 @@ MENSHEN_SCOPES_MAPPING = {
 }
 
 
-@lru_cache(1)
-def _get_token_exchange_client():
-    return TokenExchangeClient(
-        config=Configuration(
-            settings.MENSHEN_CLIENT_ID,
-            settings.MENSHEN_CLIENT_SECRET,
-            settings.MENSHEN_SERVER_URL,
-        )
-    )
-
-
 class MenshenAuthentication(authentication.BaseAuthentication):
     """Authentication for tokens exchanged through Menshen.
 
@@ -398,11 +391,15 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         if token is None:
             return None
 
-        client = _get_token_exchange_client()
-
         try:
-            response = client.introspect(IntrospectionRequest(token=token))
-        except (requests.RequestException, ResponseParsingError) as e:
+            response = get_menshen_client().introspect(
+                IntrospectionRequest(token=token)
+            )
+        except InvalidTokenError as e:
+            # Not shaped like a Menshen token: defer to next authentication backend
+            logger.debug("Bearer token not introspected by Menshen: %s", e)
+            return None
+        except MenshenClientError as e:
             logger.warning("Menshen introspection failed: %s", e)
             return None
 

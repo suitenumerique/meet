@@ -4,7 +4,9 @@
       "normal": "Du hast das Meeting verlassen",
       "duplicateIdentity": "Du bist dem Meeting von einem anderen Gerät aus beigetreten",
       "participantRemoved": "Du wurdest vom Host aus dem Meeting entfernt",
-      "roomDeleted": "Dieses Meeting wurde gelöscht"
+      "roomDeleted": "Dieses Meeting wurde gelöscht",
+      "connectionLost": "Die Verbindung zum Meeting wurde unterbrochen",
+      "connectionFailed": "Beitritt zum Meeting nicht möglich"
     },
     "home": "Zur Startseite zurückkehren",
     "back": "Dem Meeting erneut beitreten"
@@ -68,6 +70,7 @@
     "usernameHint": "Wird anderen Teilnehmenden angezeigt",
     "usernameLabel": "Dein Name",
     "errors": {
+      "joinFailed": "Beitritt zum Meeting nicht möglich. Bitte versuche es erneut.",
       "usernameEmpty": "Dein Name darf nicht leer sein"
     },
     "cameraDisabled": "Kamera ist deaktiviert.",
@@ -319,7 +322,8 @@
     "placeholder": {
       "title": "Ihr Videoanruf befindet sich in einem anderen Fenster.",
       "description": "Im Bild-im-Bild-Modus bleiben Sie mit dem Anruf verbunden, während Sie andere Aufgaben erledigen.",
-      "bringBack": "Anruf hierher zurückholen"
+      "bringBack": "Anruf hierher zurückholen",
+      "disableAuto": "Bild-in-Bild nicht automatisch öffnen"
     },
     "stage": "Teilnehmer",
     "controlBar": "Besprechungssteuerung",
@@ -492,13 +496,14 @@
   },
   "transcript": {
     "heading": "Transkribiere dein Meeting mithilfe von KI",
-    "body": "Transkribiere bis zu {{max_duration}} Meetingdauer.",
-    "bodyWithoutMaxDuration": "Transkribieren dein Meeting ohne Zeitbegrenzung.",
+    "body": "Transkribiere bis zu {{max_duration}} Meetingdauer, inklusive Audioaufnahme.",
+    "bodyWithoutMaxDuration": "Transkribiere dein Meeting ohne Zeitbegrenzung, inklusive Audioaufnahme.",
     "details": {
       "receiver": "Das Transkript wird an den Host und die Co-Hosts gesendet.",
       "destination": "Ein neues Dokument wird erstellt auf",
       "destinationUnknown": "Ein neues Dokument wird erstellt",
       "language": "Meeting-Sprache:",
+      "languageAriaLabel": "{{language}}, Meeting-Sprache ändern",
       "recording": "Auch eine Videoaufzeichnung starten"
     },
     "button": {
@@ -508,8 +513,8 @@
       "starting": "Wird gestartet…",
       "anotherModeStarted": "Eine Aufnahme läuft. <br/> Wechsele das Menü und stoppe sie."
     },
-    "linkMore": "Dokumentation öffnen",
-    "linkAriaLabel": "Dokumentation zur Transkription öffnen – öffnet in neuem Tab",
+    "linkMore": "Dokumentation lesen",
+    "linkAriaLabel": "Dokumentation lesen: Transkription – öffnet in neuem Tab",
     "notAdminOrOwner": {
       "heading": "Zugriff eingeschränkt",
       "body": "Aus Sicherheitsgründen kann nur die*der Ersteller:in bzw. Admin des Meetings eine Transkription (Beta) starten.",
@@ -684,6 +689,7 @@
   "rating": {
     "submit": "Absenden",
     "question": "Wie bewertest du die Qualität dieses Meetings?",
+    "option": "Bewertung {{value}} von {{max}}",
     "levels": {
       "min": "sehr schlecht",
       "max": "hervorragend"
@@ -692,6 +698,7 @@
   "openFeedback": {
     "question": "Was können wir tun, um uns zu verbessern?",
     "placeholder": "Beschreibe deine Fehler oder teile deine Vorschläge…",
+    "optional": "Optional. Du kannst diesen Schritt überspringen.",
     "submit": "Absenden",
     "skip": "Überspringen"
   },
@@ -712,6 +719,7 @@
     "host": "Host",
     "cohost": "Co-host",
     "member": "Mitglied",
+    "speaker": "Sprecher",
     "contributors": "Teilnehmende",
     "collapsable": {
       "open": "{{name}}-Liste öffnen",
@@ -767,6 +775,14 @@
     "demote": {
       "label": "Co-Host-Rolle entfernen",
       "ariaLabel": "Die Co-Host-Rolle von {{name}} entfernen"
+    },
+    "makeSpeaker": {
+      "label": "Zum Sprecher machen",
+      "ariaLabel": "{{name}} zum Sprecher machen"
+    },
+    "removeSpeaker": {
+      "label": "Sprecherrolle entfernen",
+      "ariaLabel": "Sprecherrolle von {{name}} entfernen"
     }
   },
   "pinAnnouncements": {

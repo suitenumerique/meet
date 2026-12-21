@@ -68,6 +68,17 @@ class VideoCodecValue(values.Value):
         return codec
 
 
+class StrictlyPositiveIntegerValue(values.PositiveIntegerValue):
+    """An integer greater than 0"""
+
+    def to_python(self, value):
+        """Ensure the integer is greater than 0."""
+        int_value = super().to_python(value)
+        if int_value == 0:
+            raise ValueError(f"Expected an integer greater than 0, got {value!r}.")
+        return int_value
+
+
 class ResolutionSpec(BaseModel):
     """An value of RECORDING_ENCODING_AVAILABLE_RESOLUTIONS."""
 
@@ -291,6 +302,7 @@ class Base(Configuration):
             ("nl-nl", _("Dutch")),
             ("de-de", _("German")),
             ("es-es", _("Spanish")),
+            ("pt-br", _("Portuguese")),
         )
     )
 
@@ -605,6 +617,14 @@ class Base(Configuration):
         environ_name="OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION",
         environ_prefix=None,
     )
+    # WARNING: Enabling this setting allows multiple user accounts to share the same email
+    # address. This may cause security issues and is not recommended for production use when
+    # email is activated as fallback for identification
+    OIDC_ALLOW_DUPLICATE_EMAILS = values.BooleanValue(
+        default=False,
+        environ_name="OIDC_ALLOW_DUPLICATE_EMAILS",
+        environ_prefix=None,
+    )
     OIDC_USER_SUB_FIELD_IMMUTABLE = values.BooleanValue(
         default=True, environ_name="OIDC_USER_SUB_FIELD_IMMUTABLE", environ_prefix=None
     )
@@ -757,6 +777,9 @@ class Base(Configuration):
     MENSHEN_CLIENT_SECRET = SecretFileValue(
         None, environ_name="MENSHEN_CLIENT_SECRET", environ_prefix=None
     )
+    MENSHEN_TIMEOUT = values.FloatValue(
+        3.0, environ_name="MENSHEN_TIMEOUT", environ_prefix=None
+    )
 
     # Video conference configuration
     LIVEKIT_CONFIGURATION = {
@@ -786,6 +809,28 @@ class Base(Configuration):
     )
     LIVEKIT_DEFAULT_VIDEO_CODEC = VideoCodecValue(
         "vp9", environ_name="LIVEKIT_DEFAULT_VIDEO_CODEC", environ_prefix=None
+    )
+    # Livekit websocket reconnection exponential backoff config sent to the frontend.
+    # Before its first reconnection attempt, a client waits a random delay up to the base
+    # delay. That ceiling doubles after every failed attempt, capped at the max delay, and
+    # later delays fall between half the ceiling and the ceiling.
+    # It gives up after the give-up delay unless the media still flows.
+    # After a successful reconnection, a new disconnection starting sooner than the reset
+    # delay after the last one resumes the backoff one step above where that one stopped.
+    LIVEKIT_RECONNECT_BACKOFF_ENABLED = values.BooleanValue(
+        True, environ_name="LIVEKIT_RECONNECT_BACKOFF_ENABLED", environ_prefix=None
+    )
+    LIVEKIT_RECONNECT_BASE_DELAY_MS = StrictlyPositiveIntegerValue(
+        1000, environ_name="LIVEKIT_RECONNECT_BASE_DELAY_MS", environ_prefix=None
+    )
+    LIVEKIT_RECONNECT_MAX_DELAY_MS = StrictlyPositiveIntegerValue(
+        10000, environ_name="LIVEKIT_RECONNECT_MAX_DELAY_MS", environ_prefix=None
+    )
+    LIVEKIT_RECONNECT_GIVE_UP_AFTER_MS = StrictlyPositiveIntegerValue(
+        180000, environ_name="LIVEKIT_RECONNECT_GIVE_UP_AFTER_MS", environ_prefix=None
+    )
+    LIVEKIT_RECONNECT_BACKOFF_RESET_MS = values.PositiveIntegerValue(
+        120000, environ_name="LIVEKIT_RECONNECT_BACKOFF_RESET_MS", environ_prefix=None
     )
     CONNECTION_TEST_ENABLED = values.BooleanValue(
         environ_name="CONNECTION_TEST_ENABLED",
@@ -1130,6 +1175,11 @@ class Base(Configuration):
         environ_prefix=None,
     )
 
+    # End-to-end encryption
+    ENCRYPTION_ENABLED = values.BooleanValue(
+        False, environ_name="ENCRYPTION_ENABLED", environ_prefix=None
+    )
+
     # External Applications
     APPLICATION_ENABLED = values.BooleanValue(
         False, environ_name="APPLICATION_ENABLED", environ_prefix=None
@@ -1175,6 +1225,11 @@ class Base(Configuration):
     APPLICATION_BASE_URL = values.Value(
         None,
         environ_name="APPLICATION_BASE_URL",
+        environ_prefix=None,
+    )
+    APPLICATION_DOMAIN_REQUIRED = values.BooleanValue(
+        False,
+        environ_name="APPLICATION_DOMAIN_REQUIRED",
         environ_prefix=None,
     )
 
@@ -1349,6 +1404,9 @@ class Base(Configuration):
     AUDIT_LOG_SERVICE_NAME = values.Value(
         "meet", environ_name="AUDIT_LOG_SERVICE_NAME", environ_prefix=None
     )
+    AUDIT_LOG_PERSONAL_DATA = values.BooleanValue(
+        False, environ_name="AUDIT_LOG_PERSONAL_DATA", environ_prefix=None
+    )
     AUDIT_LOG_DATA_STREAM_NAMESPACE = values.Value(
         "default", environ_name="AUDIT_LOG_DATA_STREAM_NAMESPACE", environ_prefix=None
     )
@@ -1438,6 +1496,11 @@ class Base(Configuration):
                 "handlers": ["audit_console"],
                 "level": AUDIT_LOG_LEVEL,
                 "propagate": False,
+            },
+            # menshen_client logs its requests and responses, tokens included, at
+            # DEBUG: keep it at INFO whatever the root level.
+            "menshen_client": {
+                "level": "INFO",
             },
         },
     }
@@ -1629,6 +1692,15 @@ class Base(Configuration):
             raise ValueError("LIVEKIT_API_TIMEOUT_SECONDS must be at least 1")
 
         if (
+            cls.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION
+            and cls.OIDC_ALLOW_DUPLICATE_EMAILS
+        ):
+            raise ValueError(
+                "Both OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION and "
+                "OIDC_ALLOW_DUPLICATE_EMAILS cannot be set to True simultaneously."
+            )
+
+        if (
             cls.SUMMARY_SERVICE_VERSION == 1
             and cls.SUMMARY_SERVICE_ENDPOINT is not None
         ):
@@ -1786,6 +1858,15 @@ class Test(Base):
     ]
     USE_SWAGGER = True
     EXTERNAL_API_ENABLED = True
+
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
 
     LIVEKIT_CONFIGURATION = {
         "api_key": "devkey-padded-for-minimum-len!-livekit",

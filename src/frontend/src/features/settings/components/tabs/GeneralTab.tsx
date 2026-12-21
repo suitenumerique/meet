@@ -4,6 +4,7 @@ import { useLanguageLabels } from '@/i18n/useLanguageLabels'
 import { TabPanel, type TabPanelProps } from '@/primitives/Tabs'
 import { userPreferencesStore } from '@/stores/userPreferences'
 import { useSnapshot } from 'valtio'
+import { AppVersion } from '../AppVersion'
 
 export type GeneralTabProps = Pick<TabPanelProps, 'id'>
 
@@ -52,6 +53,20 @@ export const GeneralTab = ({ id }: GeneralTabProps) => {
           fullWidth: true,
         }}
       />
+      <Field
+        type="switch"
+        label={t('preferences.autoPictureInPicture.label')}
+        description={t('preferences.autoPictureInPicture.description')}
+        isSelected={userPreferencesSnap.is_auto_picture_in_picture_enabled}
+        onChange={(value) =>
+          (userPreferencesStore.is_auto_picture_in_picture_enabled = value)
+        }
+        wrapperProps={{
+          noMargin: true,
+          fullWidth: true,
+        }}
+      />
+      <AppVersion />
     </TabPanel>
   )
 }

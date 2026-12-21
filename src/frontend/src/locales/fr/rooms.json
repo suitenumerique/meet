@@ -4,7 +4,9 @@
       "normal": "Vous avez quitté la réunion",
       "duplicateIdentity": "Vous avez rejoint la réunion depuis un autre appareil",
       "participantRemoved": "Vous avez été exclu de l'appel par un administrateur",
-      "roomDeleted": "Cette réunion a été supprimée"
+      "roomDeleted": "Cette réunion a été supprimée",
+      "connectionLost": "La connexion à la réunion a été perdue",
+      "connectionFailed": "Impossible de rejoindre la réunion"
     },
     "home": "Retourner à l'accueil",
     "back": "Réintégrer la réunion"
@@ -68,6 +70,7 @@
     "usernameHint": "Affiché aux autres participants",
     "usernameLabel": "Votre nom",
     "errors": {
+      "joinFailed": "Impossible de rejoindre la réunion. Veuillez réessayer.",
       "usernameEmpty": "Votre nom ne peut pas être vide"
     },
     "cameraDisabled": "La caméra est désactivée.",
@@ -319,7 +322,8 @@
     "placeholder": {
       "title": "Votre appel vidéo est dans une autre fenêtre.",
       "description": "Le mode image dans l'image vous permet de rester connecté à l'appel tout en effectuant d'autres tâches.",
-      "bringBack": "Ramener l'appel ici"
+      "bringBack": "Ramener l'appel ici",
+      "disableAuto": "Ne pas ouvrir l’image dans l’image automatiquement"
     },
     "stage": "Participants",
     "controlBar": "Commandes de la réunion",
@@ -492,13 +496,14 @@
   },
   "transcript": {
     "heading": "Transcrivez votre réunion avec l'Assistant IA",
-    "body": "Transcrivez jusqu'à {{max_duration}} de réunion.",
-    "bodyWithoutMaxDuration": "Transcrivez votre réunion sans limite.",
+    "body": "Transcrivez jusqu’à {{max_duration}} de réunion, avec enregistrement audio inclus.",
+    "bodyWithoutMaxDuration": "Transcrivez votre réunion sans limite de durée, avec enregistrement audio inclus.",
     "details": {
       "receiver": "La transcription sera envoyée à l'organisateur et aux coorganisateurs.",
       "destination": "Un nouveau document sera créé sur",
       "destinationUnknown": "Un nouveau document sera créé",
       "language": "Langue de la réunion :",
+      "languageAriaLabel": "{{language}}, modifier la langue de la réunion",
       "recording": "Démarrer aussi un enregistrement vidéo"
     },
     "button": {
@@ -508,8 +513,8 @@
       "starting": "Démarrage…",
       "anotherModeStarted": "Un enregistrement est en cours. <br/> Changez de menu et arrêtez le."
     },
-    "linkMore": "Ouvrir la documentation",
-    "linkAriaLabel": "Ouvrir la documentation sur la transcription - ouvre dans une nouvelle fenêtre",
+    "linkMore": "Lire la documentation",
+    "linkAriaLabel": "Lire la documentation sur la transcription - ouvre dans une nouvelle fenêtre",
     "notAdminOrOwner": {
       "heading": "Accès restreint",
       "body": "Pour des raisons de sécurité, seul le créateur ou un administrateur de la réunion peut lancer une transcription (beta).",
@@ -684,6 +689,7 @@
   "rating": {
     "submit": "Envoyer",
     "question": "Que pensez-vous de la qualité de votre appel ?",
+    "option": "Note {{value}} sur {{max}}",
     "levels": {
       "min": "très mauvaise",
       "max": "excellente"
@@ -692,6 +698,7 @@
   "openFeedback": {
     "question": "Que pouvons-nous faire pour nous améliorer ?",
     "placeholder": "Décrivez vos bugs ou partagez vos suggestions …",
+    "optional": "Facultatif. Vous pouvez passer cette étape.",
     "submit": "Envoyer",
     "skip": "Passer"
   },
@@ -713,6 +720,7 @@
     "host": "Organisateur de la réunion",
     "cohost": "Co-organisateur",
     "member": "Membre",
+    "speaker": "Intervenant",
     "collapsable": {
       "open": "Ouvrir la liste {{name}}",
       "close": "Fermer la liste {{name}}"
@@ -767,6 +775,14 @@
     "demote": {
       "label": "Retirer le rôle de co-organisateur",
       "ariaLabel": "Retirer le rôle de co-organisateur à {{name}}"
+    },
+    "makeSpeaker": {
+      "label": "Désigner comme intervenant",
+      "ariaLabel": "Désigner {{name}} comme intervenant"
+    },
+    "removeSpeaker": {
+      "label": "Retirer le rôle d'intervenant",
+      "ariaLabel": "Retirer le rôle d'intervenant de {{name}}"
     }
   },
   "pinAnnouncements": {

@@ -20,14 +20,113 @@ the following command inside your docker container:
 
 This release adds breakout rooms, off by default behind `BREAKOUT_ROOMS_ENABLED`. See [the breakout rooms documentation](docs/features/breakout_rooms.md).
 
-- **Rolling back.** Migration `0030_breakout_rooms` adds tables whose foreign keys point at rooms and users. The previous release does not know them, so it cannot delete a room or a user that a breakout session references, and `purge_inactive_rooms` fails on such a room. Before deploying the previous image, run `python manage.py migrate core 0029`, which drops the breakout tables and every session in them.
+- **Rolling back.** Migration `0034_breakout_rooms` adds tables whose foreign keys point at rooms and users. The previous release does not know them, so it cannot delete a room or a user that a breakout session references, and `purge_inactive_rooms` fails on such a room. Before deploying the previous image, run `python manage.py migrate core 0033`, which drops the breakout tables and every session in them.
 - **Tabs loaded before the release.** A browser tab opened before this release knows nothing of a split: it shows every participant and lets anyone receive its audio and video. Turn `BREAKOUT_ROOMS_ENABLED` on once the meetings started before the release have ended.
+
+### Summary image: dependencies move to a virtualenv
+
+The summary image now installs its locked dependencies (`src/summary/uv.lock`)
+with uv into `/app/.venv`, like the backend and agents images, instead of
+running `pip install` into the system site-packages. `/app/.venv/bin` comes
+first on `PATH`, so the image's commands (`uvicorn`, `celery`) and custom
+`command`/`args` calling them keep working.
+
+If you point `SSL_CERT_FILE` at certifi's bundle or mount a CA bundle over it,
+use `/app/.venv/lib/python3.13/site-packages/certifi/cacert.pem` instead of
+the `/usr/local/lib/` path, as in
+[the Helm values](src/helm/env.d/common.yaml.gotmpl).
+
+### Django 6.1
+
+The backend moves from Django 5.2 LTS to Django 6.1.
+
+**Required for every deployment:** PostgreSQL 15 or later since Django 6.1
+drops support for PostgreSQL 14.
+
+## v1.38.0 - 2026-11-24
+
+### Illustrations served as WebP with a PNG fallback
+
+The illustrations in `assets/intro-slider/` are now served as WebP, the PNG files being kept as a fallback for browsers
+that do not support WebP.
+
+> [!WARNING]
+> If you override these illustrations, as described in
+> [the theming guide](docs/self-hosting/configuration/theming.md), you should now provide a `.webp` file next to each
+> `.png` one. If you override only a `.png` file while the default `.webp` one remains, your users see the default
+> illustration instead of yours. If the `.webp` file is missing from your mount altogether, the frontend falls back to
+> your `.png` file, at the cost of a failed request and without the benefit of WebP.
+
+Generate the WebP files from your PNG ones with [cwebp](https://developers.google.com/speed/webp/docs/cwebp), using the
+same settings as the default illustrations:
+
+```bash
+for file in assets/intro-slider/*.png; do
+  cwebp -q 90 -m 6 "$file" -o "${file%.png}.webp"
+done
+```
+
+If you maintain your own nginx configuration, add `webp` to the extensions of the `location ~* ^/assets/` block, as in
+`src/frontend/default.conf`, so that the new files are served with the cache headers.
+
+### Compose env files: `KEYCLOAK_HOST` renamed, internal hosts removed
+
+`env.d/production.dist/hosts` and the OIDC endpoints of
+`env.d/production.dist/common` now read `IDP_HOST`. If you refresh `common`
+from the new templates, rename `KEYCLOAK_HOST` to `IDP_HOST` in your `.env`
+too, or the OIDC endpoints get an empty host and login fails.
+
+`hosts` also no longer carries `BACKEND_INTERNAL_HOST`,
+`FRONTEND_INTERNAL_HOST` and `LIVEKIT_INTERNAL_HOST`. A deployment that still
+mounts `docker/files/production/default.conf.template` needs them in its
+`.env`, or the frontend nginx fails to start. The compose examples now use
+`docs/examples/meet/nginx-routing.conf` in its place.
+
+### Room access tokens moved to POST /join/
+
+LiveKit access tokens are no longer returned when reading a room. They are henceforth issued by a dedicated `POST
+/api/v1.0/rooms/{id}/join/` endpoint, which receives the display name in its JSON body. Display names therefore no
+longer appear in URLs and token retrieval by logged-in users is now protected against CSRF.
+
+- `GET /api/v1.0/rooms/{id}/` no longer returns the `livekit` block, and neither do the list, create and update
+responses
+- The `username` field of `POST /api/v1.0/rooms/{id}/request-entry/` is now limited to 255 characters
+- When the caller may enter the room directly, the response contains the room data plus a `livekit` block
+- When the caller must go through the lobby, the response has no `livekit` block
+- Session-authenticated callers must send the CSRF token (`X-CSRFToken` header and `csrftoken` cookie)
+- Every join returning a `livekit` block mints a new token, valid for 6 hours, and anonymous callers get a new
+participant identity each time.
+- Joining again returns no `livekit` block to callers admitted through the lobby.
+- Unregistered rooms are always entered directly: joining one always returns a `livekit` block.
+- Unregistered rooms are no longer described with an `is_administrable` field,
+
+### Unregistered rooms can no longer be named after a UUID
+
+When `ALLOW_UNREGISTERED_ROOMS` is enabled, reading or joining a room whose identifier normalizes to an empty slug or to
+a UUID now returns a 404 instead of describing or letting callers join the unregistered room.
+
+This closes a lobby bypass since a registered LiveKit room is named after its room id. An identifier crafted to not
+parse as a UUID, yet to normalize to an existing room's id, matched no registered room and was treated as an
+unregistered one. The token minted for that unregistered room was valid for the registered room: anyone could join a
+trusted or restricted room without being admitted through the lobby.
+
+### User emails matched in a single normalized form
+
+User emails are now stored stripped, with their ASCII letters lowercased, and compared exactly. A migration normalizes
+the stored emails and stores blank ones as NULL. Other letters keep their case.
+
+- Users now see their email in this form rather than as the identity provider sent it, and the API returns it the same
+way. An application comparing an email Meet returns with the one it sent, such as the `scope` of its application token request,
+must not compare them case-sensitively: it should strip both and lowercase their ASCII letters first.
+- With `OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION` disabled (the default), a new `sub` whose email is already used by
+another user is now refused, by the OIDC login and by external API calls made with a Menshen token, instead of getting
+a second account. To keep creating users with a duplicate email, set the new `OIDC_ALLOW_DUPLICATE_EMAILS=True`.
 
 ## v1.37.0
 
-### Crisp support chat replaced by the La Suite support form
+### Crisp support chat replaced by the LaSuite support form
 
-The Crisp chat is gone, the support button, now open the La Suite support form. They are hidden unless these `FRONTEND_SUPPORT` keys are all set.
+The Crisp chat is gone, the support button, now open the LaSuite support form. They are hidden unless these `FRONTEND_SUPPORT` keys are all set.
 The former help links for recording/transcription are now redirecting to the adhoc page in the official documentation
 
 ### Pages hidden from search engines
@@ -35,11 +134,21 @@ The former help links for recording/transcription are now redirecting to the adh
 Every page except `/` now carries a `noindex` tag and, with the provided nginx configurations, an `X-Robots-Tag` header to stay out of search indexes.
 A new `robots.txt` also blocks the main AI crawlers. If you maintain your own nginx configuration, copy the `location = /` and `location = /home.html` blocks from `src/frontend/default.conf`, and the `X-Robots-Tag` header from its `location /`.
 
+### LiveKit server v1.13.11 and egress v1.15.0
+
+The development stack now runs LiveKit server v1.13.11 and LiveKit Egress v1.15.0. When upgrading your own deployment:
+
+- Deploy this release of Meet first, then upgrade egress, then the server. Older Meet releases discard the partial recordings described below.
+- Transcripts no longer go through Chrome. Since egress v1.13, audio-only recordings always use the egress SDK pipeline.
+- A transcript now waits for actual audio: it stays "starting", and participants are asked to turn on their microphone, while every microphone is muted.
+- Recordings cut short are now kept. Since egress v1.14, a transcript that lost the room, or any recording drained because its egress host ran out of CPU, still uploads what it recorded, even though egress may report it as failed. Meet saves and processes it as usual, and tells participants the recording was interrupted. A screen recording that loses the room is still reported as complete, and saved without a warning.
+- Telephony: since server v1.13.8, a call that matches no dispatch rule, for example while no room is active, is rejected with a SIP 404 instead of being silently dropped.
+
 ## [v1.35.0]
 
 ### Purging deleted rooms
 
-Deleting a room now only soft deletes it: it is hidden but keeps its slug and PIN code. The `purge_inactive_rooms` command also permanently deletes soft-deleted rooms. See [the room purge documentation](docs/features/room-purge.md).
+Deleting a room now only soft deletes it: it is hidden but keeps its slug and PIN code. The `purge_inactive_rooms` command also permanently deletes soft-deleted rooms. See [the room purge documentation](docs/self-hosting/configuration/room-purge.md).
 
 - Inactive soft-deleted rooms are purged along with the other inactive rooms: if `ROOM_INACTIVITY_DELETION_DAYS` is already set, nothing else is needed.
 - The new `ROOM_DELETED_RETENTION_DAYS` setting purges soft-deleted rooms that many days after their deletion, whether they are inactive or not. It is unset by default.
@@ -58,7 +167,7 @@ The in-house marketing service (`core.services.marketing`) has been removed and
 replaced by the shared implementation from `django-lasuite`
 (`lasuite.marketing`). This fixes a bug where updating a user's contact on
 Brevo overwrote their list memberships, removing lists set by other
-La Suite products. Existing lists are now preserved and merged.
+LaSuite products. Existing lists are now preserved and merged.
 
 **Celery worker required.** Newsletter signup on login
 (`SIGNUP_NEW_USER_TO_MARKETING_EMAIL=True`) is now dispatched as an
@@ -207,7 +316,7 @@ start-recording API accepts an `encoding` object
 falls back to `RECORDING_ENCODING_DEFAULT_PROFILE`) that overrides the default for
 a single recording. It does not enable or disable the
 default encoding, which is built from the two `RECORDING_ENCODING_DEFAULT_*`
-settings either way. Leaving it at `False` preserves the previous behaviour, where
+settings either way. Leaving it at `False` preserves the previous behavior, where
 every recording uses the server-side encoding: requests carrying
 `options.encoding` are rejected with a `400` before the recording is created, so
 nothing is persisted and no egress is started.
@@ -219,14 +328,14 @@ Before enabling it:
 - `encoding` is accepted but ignored for `transcript` recordings, whose audio-only
   egress has no video encoding to configure.
 
-See [docs/features/recording.md](docs/features/recording.md#tuning-recording-encoding)
+See [docs/self-hosting/configuration/recording.md](docs/self-hosting/configuration/recording.md#configuring-recording-encoding)
 for the full setting reference, the shipped profile table and the tuning caveats.
 
 ## v1.33.0
 
 ### Purging inactive rooms
 
-Rooms now keep track of the last time they were started (`last_started_at`), fed by LiveKit's `room_started` webhook. A new `purge_inactive_rooms` management command permanently deletes the rooms that have not been started for `ROOM_INACTIVITY_DELETION_DAYS` days. See [the room purge documentation](docs/features/room-purge.md).
+Rooms now keep track of the last time they were started (`last_started_at`), fed by LiveKit's `room_started` webhook. A new `purge_inactive_rooms` management command permanently deletes the rooms that have not been started for `ROOM_INACTIVITY_DELETION_DAYS` days. See [the room purge documentation](docs/self-hosting/configuration/room-purge.md).
 
 - The feature is **disabled by default**: nothing is deleted unless you set `ROOM_INACTIVITY_DELETION_DAYS`.
 - The migration marks every existing room as started at the time of the upgrade, so no existing room can be purged before a full inactivity period has elapsed after upgrading.

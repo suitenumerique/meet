@@ -16,7 +16,7 @@ import string
 from datetime import timedelta
 from functools import lru_cache
 from typing import List, Optional
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.core.files.storage import default_storage
@@ -31,10 +31,12 @@ from livekit.api import (  # pylint: disable=E0611
     AccessToken,
     ListRoomsRequest,
     LiveKitAPI,
+    RoomConfiguration,
     SendDataRequest,
     TwirpError,
     VideoGrants,
 )
+from menshen_client import Configuration, TokenExchangeClient
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +63,19 @@ def generate_color(identity: str) -> str:
     return f"hsl({hue}, {saturation}%, {lightness}%)"
 
 
+def get_publish_sources(
+    role: Optional[str], room_sources: Optional[List[str]] = None
+) -> List[str]:
+    """Return the media sources a participant can publish in a room.
+
+    Owners and administrators are not bound by the room restrictions.
+    """
+    if room_sources is None or role in ("owner", "administrator"):
+        return settings.LIVEKIT_DEFAULT_SOURCES
+
+    return room_sources
+
+
 def generate_token(  # noqa: PLR0917
     room: str,
     user,
@@ -70,6 +85,7 @@ def generate_token(  # noqa: PLR0917
     role: Optional[str] = None,
     participant_id: Optional[str] = None,
     ttl: Optional[timedelta] = None,
+    encryption_mode: Optional[str] = None,
 ) -> str:
     """Generate a LiveKit access token for a user in a specific room.
 
@@ -86,17 +102,15 @@ def generate_token(  # noqa: PLR0917
         participant_id (Optional[str]): Stable identifier for anonymous users;
                          used as identity when user.is_anonymous.
         ttl (Optional[timedelta]): Token validity duration. Defaults to LiveKit SDK default.
+        encryption_mode (Optional[str]): Encryption mode of the room, advertised in
+                         the room's metadata when this token creates the LiveKit room.
 
     Returns:
         str: The LiveKit JWT access token.
     """
 
     is_admin_or_owner = role in ("owner", "administrator")
-    if is_admin_or_owner:
-        sources = settings.LIVEKIT_DEFAULT_SOURCES
-
-    if sources is None:
-        sources = settings.LIVEKIT_DEFAULT_SOURCES
+    sources = get_publish_sources(role, sources)
 
     video_grants = VideoGrants(
         room=room,
@@ -142,6 +156,11 @@ def generate_token(  # noqa: PLR0917
     if ttl is not None:
         token = token.with_ttl(ttl)
 
+    if encryption_mode is not None:
+        token = token.with_room_config(
+            RoomConfiguration(metadata=json.dumps({"encryption_mode": encryption_mode}))
+        )
+
     return token.to_jwt()
 
 
@@ -153,6 +172,7 @@ def generate_livekit_config(  # noqa: PLR0917
     color: Optional[str] = None,
     configuration: Optional[dict] = None,
     participant_id: Optional[str] = None,
+    encryption_mode: Optional[str] = None,
 ) -> dict:
     """Generate LiveKit configuration for room access.
 
@@ -165,6 +185,7 @@ def generate_livekit_config(  # noqa: PLR0917
         configuration (Optional[dict]): Room configuration dict that can override default settings.
         participant_id (Optional[str]): Stable identifier for anonymous users;
                          used as identity when user.is_anonymous.
+        encryption_mode (Optional[str]): Encryption mode of the room.
 
     Returns:
         dict: LiveKit configuration with URL, room and access token
@@ -185,6 +206,7 @@ def generate_livekit_config(  # noqa: PLR0917
             sources=sources,
             role=role,
             participant_id=participant_id,
+            encryption_mode=encryption_mode,
         ),
     }
 
@@ -336,6 +358,26 @@ def generate_room_slug():
     return "-".join(parts)
 
 
+def is_uuid(value: str) -> bool:
+    """Tell whether a value parses as a UUID."""
+    try:
+        UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
+_ASCII_LOWERCASE_TABLE = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def normalize_email(email):
+    """Strip an email and lowercase its ASCII letters only.
+
+    Emails are stored in this form and compared exactly.
+    """
+    return (email or "").strip().translate(_ASCII_LOWERCASE_TABLE)
+
+
 def detect_mimetype(file_buffer: bytes, filename: str | None = None) -> str:
     """
     Detect MIME type using multiple methods for better accuracy.
@@ -446,6 +488,24 @@ def generate_upload_policy(file):
     )
 
     return policy
+
+
+@lru_cache(maxsize=1)
+def get_menshen_client() -> TokenExchangeClient:
+    """Return the client for Menshen, authenticated as Meet.
+
+    Shared by all Menshen calls, token introspection and exchange, to reuse its
+    connections: never close it.
+    """
+
+    return TokenExchangeClient(
+        config=Configuration(
+            settings.MENSHEN_CLIENT_ID,
+            settings.MENSHEN_CLIENT_SECRET,
+            settings.MENSHEN_SERVER_URL,
+            requests_timeout=settings.MENSHEN_TIMEOUT,
+        )
+    )
 
 
 def generate_download_s3_url(

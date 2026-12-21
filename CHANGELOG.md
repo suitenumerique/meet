@@ -6,12 +6,168 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+<!-- towncrier release notes start -->
+
+## [1.41.0] - 2026-12-11
 
 ### Added
 
-- ✨(fullstack) split a meeting into breakout rooms and bring everyone back
-- ✨(frontend) move someone to another breakout room while rooms are open
+- 📝(docs) document how to serve the Outlook add-in #2030
+
+### Changed
+
+- ⬆️(ci) upgrade the shared ci workflows to v0.0.2
+
+### Fixed
+
+- 🐛(frontend) publish screen shares on a single layer
+- 🐛(summary) retry recording downloads and improve failure logs
+
+## [1.40.0] - 2026-12-09
+
+### Added
+
+- ✨(backend) Require application domain
+- ✨(backend) add room end-to-end encryption mode, behind ENCRYPTION_ENABLED
+- ✨(frontend) auto-open picture-in-picture on tab switch and screen share
+- 👷(ci) check that migration numbers are unique
+
+### Changed
+
+- ⚡️(docker) load DINUM styles and Marianne font from the HTML head
+- ⚡️(frontend) load hidden intro slides on hover of the next button
+- ⚡️(frontend) optimize the government brand SVGs of the DINUM image
+- ⚡️(frontend) request relevant translations with the global ones
+- ⚡️(frontend) request the config and the user ahead of the bundle
+- ⚡️(frontend) shorten the homepage fade-in from 500ms to 300ms
+- ⚡️(frontend) show the page without waiting for settings translations
+- ⬆️(summary) upgrade base image to python 3.13.18-alpine3.24
+- 🔨(release) build the changelog from towncrier news fragments
+- 🔨(release) date the upgrade notes when preparing a release
+
+### Fixed
+
+- ♿️(frontend) announce the full screen share warning #2006
+- ♿️(frontend) announce the recording waiting-for-tracks message #2008
+- ♿️(frontend) keep focus on the speaker test button while it plays
+- ♿️(frontend) turn the speaker test button into a toggle that stops the test
+- ⬆️(frontend) bump livekit-client to 2.26.0
+- ⬆️(summary) update ffmpeg to 8.1.4-r0
+- 🐛(frontend) clarify that transcription includes audio recording
+- 🐛(frontend) collect metadata for transcribed screen recordings
+- 🐛(frontend) ignore notifications from people not allowed to send them
+- 🐛(frontend) show recording settings tabs to participants allowed to
+- 🐛(summary) clean up interrupted recording downloads
+- 👷(ci) renew the trivy ignore list of the agents image
+- 🔒️(agents) upgrade glibc to fix CVE-2026-136270
+- 🔒️(agents) upgrade shadow to fix CVE-2026-135901
+- 🔒️(backend) upgrade django to 5.2.20 to fix security issues
+- 🔒️(backend) upgrade joserfc to 1.7.7 to fix CVE-2026-119284
+- 🔒️(frontend) bump nginx to 1.31.10 to fix CVE-2026-132779
+- 🔒️(frontend) upgrade busybox to 1.37.0-r32 to fix CVE-2026-140044
+- 🔒️(summary) upgrade busybox and zlib to fix CVE-2026-140044 and CVE-2026-85091
+- 🔒️(summary) upgrade sqlite-libs to 3.54.1-r0 to fix CVEs
+- 🔥(summary) remove apk floors shipped by the base image
+
+## [1.39.0] - 2026-11-29
+
+### Added
+
+- ✨(summary) make the STT request timeout configurable
+- ✨(summary) make ASR response format configurable #1946
+- ✨(sdk) show and send the dial-in number and pin code
+- ✨(backend) add AUDIT_LOG_PERSONAL_DATA to audit emails and full names
+- ✨(backend) log the OIDC sub of the account an audit event is about
+- ✨(backend) audit room creation, update and deletion in the web app's API
+- ✨(backend) audit roomkit joins by PIN code
+- ✨(backend) audit why a recording ended and the slug of its room
+- ✨(backend) audit the start of recording downloads and playbacks
+
+### Fixed
+
+- 🔒️(agents) upgrade libzstd1 to fix CVE-2026-124851
+- 🩹(summary) name unsupported parameters in the STT 400 error log #1946
+- ♿️(frontend) name the header settings tabs on small screens
+- ♿️(frontend) announce the copy of the connection details
+- ♿️(frontend) name the in-meeting settings dialog on small screens
+- ♿️(frontend) stop exposing the header actions as a navigation
+- ♿️(frontend) size video elements in CSS, not with HTML attributes
+- 🐛(backend) return RFC 6749 errors from the application token endpoint
+- ♿️(frontend) stop exposing the meeting controls as a navigation #1883
+
+## [1.38.0] - 2026-11-24
+
+### Added
+
+- 📝(doc) create complete documentation website for Meet
+- 🌐(i18n) add Portuguese language support
+- ✨(frontend) add jittered exponential backoff to LiveKit reconnections
+- ✨(backend) add OIDC_ALLOW_DUPLICATE_EMAILS to let users share an email
+- ✨(frontend) tell participants when a recording is interrupted
+- ✨(backend) show the last login of users in the admin
+- ✨(backend) filter users sharing an email in the admin
+
+### Changed
+
+- ⬆️(frontend) upgrade livekit-client to 2.23.0
+- ✨(backend) expose LiveKit reconnection settings in the config
+- ✨(backend) keep recordings cut short by LiveKit egress
+- ⬆️(dev) upgrade LiveKit server to v1.13.11 and egress to v1.15.0
+- ⬆️(backend) update python dependencies
+- ⬆️(agents) update python dependencies
+- ⬆️(summary) update python dependencies
+- 🔒️(backend) issue room access tokens via POST rooms/{id}/join/ only
+- 🔒️(frontend) send the display name in the join request body
+- 🔥(backend) drop is_administrable from unregistered room payloads
+- 🍱(frontend) add Portuguese glyphs to Marianne subsetted fonts
+- 🚸(frontend) bring new speakers to the top of the carousel
+- 🚸(frontend) bring raised hands into view in the carousel
+- ⚡️(frontend) serve illustrations as WebP with a PNG fallback
+- 💥(backend) refuse new users whose email is already used
+- ♻️(backend) match emails in a single normalized form
+- ⚡️(backend) index user emails for exact lookups
+- ⚡️(frontend) preload notification sound on the pre-join screen when idle
+- ⚡️(frontend) cache mediapipe models served by nginx
+- ⚡️(frontend) preload background effects assets on hover
+- ⚡️(frontend) lazy load the settings dialog
+- ⚡️(frontend) serve preset virtual backgrounds as WebP
+- ⚡️(frontend) load posthog-js only when analytics is configured
+- ⚡️(frontend) stop loading posthog surveys
+
+### Fixed
+
+- 🐛(summary) keep speaker assignments for partial transcriptions
+- 📌(summary) pin kombu to keep celery workers compatible with redis 5
+- 🐛(frontend) show a page when the connection ends unexpectedly
+- 🐛(frontend) show the transcript mic hint when every mic is muted
+- 🐛(frontend) show join errors instead of silently waiting in the lobby
+- 🐛(frontend) send users who cannot enter directly back to the lobby
+- 🔒️(backend) refuse unregistered rooms whose slug is a UUID
+- 🔒️(agents) upgrade python to 3.14.10 to fix CVE-2026-109518
+- 🔒️(docker) upgrade musl-utils to 1.2.6-r3 to fix CVE-2026-107891
+- ♿️(frontend) close the invite dialog with the Escape key #1916
+- 🔒️(docker) move frontend to nginx/nginx-unprivileged image
+- 🐛(frontend) accept meeting links with query params in join dialog
+- 🐛(backend) allow muting when everyone_can_mute is stored as null #1942
+- 🐛(frontend) apply the sans font token on every page
+- 🐛(frontend) promote the active speaker in the carousel layout
+- ♿️(frontend) show the focus ring on connection test detail cards
+- ♿️(frontend) use a heading for every connection test card title
+- ♿️(frontend) announce the full connection test results #1899
+- ♿️(frontend) put the ProConnect link label inside the link
+- 🔒️(frontend) bump nginx to 1.31.9 (CERT-EU 2026-022)
+- 🔒️(frontend) upgrade libxml2 to fix CVE-2026-86144
+- ⚡️(frontend) animate floating reactions without rendering each frame
+- 🐛(frontend) subscribe useRoomData to the query cache
+- ♿️(frontend) keep floating reactions in place under reduced motion
+- 🔒️(backend) refuse delegated tokens for inactive users
+- ⚡️(frontend) serve sounds as content-hashed, long-term cached assets
+- ♿️(frontend) improve the feedback page accessibility #1918
+- 🐛(frontend) strip text direction overrides from chat messages #1807
+- ♿️(frontend) structure the transcript details as a list
+- ♿️(frontend) structure the more tools panel as a list
+- 🐛(backend) restore publish permissions when promoting to co-host #1980
+- 👷(ci) ignore openssl CVE-2026-107494 in trivy
 
 ## [1.37.0] - 2026-11-01
 
@@ -22,6 +178,13 @@ and this project adheres to
 - 🔒️(frontend) keep rooms out of search engine and AI indexes
 - ⬆️(backend) upgrade django-lasuite to v1.0.0
 - ⚡️(docker) build frontend assets natively for arm64 images
+
+### Fixed
+
+- 🔒️(summary) protect signed URLs in models, source logs and analytics metadata
+- 🔒️(summary) mask secret validation inputs and sanitize upstream and task errors
+- 🔒️(summary) scrub sensitive Sentry event and breadcrumb content while retaining
+  redacted frame locals and application DEBUG diagnostics
 
 ## [1.36.3] - 2026-10-23
 

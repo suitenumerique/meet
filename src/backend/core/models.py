@@ -24,11 +24,12 @@ from django.utils.text import capfirst, slugify
 from django.utils.translation import gettext_lazy as _
 
 from lasuite.tools.email import get_domain_from_email
+from lasuite.user.managers import UserManager
+from lasuite.user.validators import sub_validator
 from timezone_field import TimeZoneField
 
 from . import fields, hashers, utils
 from .recording.enums import FileExtension
-from .validators import sub_validator
 
 logger = getLogger(__name__)
 
@@ -113,6 +114,13 @@ class RoomAccessLevel(models.TextChoices):
     PUBLIC = "public", _("Public Access")
     TRUSTED = "trusted", _("Trusted Access")
     RESTRICTED = "restricted", _("Restricted Access")
+
+
+class EncryptionMode(models.TextChoices):
+    """Room end-to-end encryption mode choices."""
+
+    NONE = "none", _("No encryption")
+    BASIC = "basic", _("Passphrase-in-URL encryption")
 
 
 class BaseModel(models.Model):
@@ -210,6 +218,15 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
             "Configurations applied by default to new rooms created by this user."
         ),
     )
+    default_room_encryption_mode = models.CharField(
+        max_length=20,
+        choices=EncryptionMode.choices,
+        default=EncryptionMode.NONE,
+        verbose_name=_("default room encryption mode"),
+        help_text=_(
+            "Encryption mode applied by default to new rooms created by this user."
+        ),
+    )
     is_device = models.BooleanField(
         _("device"),
         default=False,
@@ -229,7 +246,7 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
         ),
     )
 
-    objects = auth_models.UserManager()
+    objects = UserManager()
 
     USERNAME_FIELD = "admin_email"
     REQUIRED_FIELDS = []
@@ -247,11 +264,20 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
             )
         ]
         indexes = [
-            models.Index(models.functions.Upper("email"), name="user_email_upper_idx"),
+            models.Index(fields=["email"], name="user_email_idx"),
         ]
 
     def __str__(self):
         return self.email or self.admin_email or str(self.id)
+
+    def save(self, *args, **kwargs):
+        """Store the email normalized, and a blank one as NULL, even on a partial save."""
+        email = utils.normalize_email(self.email) or None
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and email != self.email:
+            kwargs["update_fields"] = {*update_fields, "email"}
+        self.email = email
+        super().save(*args, **kwargs)
 
     def email_user(self, subject, message, from_email=None, **kwargs):
         """Email this user."""
@@ -453,6 +479,13 @@ class Room(Resource):
         choices=RoomAccessLevel.choices,
         default=settings.RESOURCE_DEFAULT_ACCESS_LEVEL,
     )
+    encryption_mode = models.CharField(
+        max_length=20,
+        choices=EncryptionMode.choices,
+        default=EncryptionMode.NONE,
+        verbose_name=_("Encryption mode"),
+        help_text=_("End-to-end encryption mode of the room."),
+    )
     # Public configuration exposed to any room participant via the API
     configuration = models.JSONField(
         blank=True,
@@ -549,6 +582,36 @@ class Room(Resource):
     def is_public(self):
         """Check if a room is public"""
         return self.access_level == RoomAccessLevel.PUBLIC
+
+    @property
+    def is_encrypted(self):
+        """Check if a room is end-to-end encrypted"""
+        return self.encryption_mode != EncryptionMode.NONE
+
+    # The features below need the server to read the media of the room, which
+    # it cannot do once the room is encrypted.
+
+    @property
+    def is_recording_available(self):
+        """Check if a room can be recorded"""
+        return settings.RECORDING_ENABLE and not self.is_encrypted
+
+    @property
+    def is_subtitle_available(self):
+        """Check if a room can be subtitled"""
+        return settings.ROOM_SUBTITLE_ENABLED and not self.is_encrypted
+
+    @property
+    def is_sip_available(self):
+        """Check if a room can be joined from a SIP device, a phone or a Roomkit"""
+        return (
+            settings.ROOM_TELEPHONY_ENABLED or settings.ROOMKIT_ENABLED
+        ) and not self.is_encrypted
+
+    @property
+    def is_telephony_available(self):
+        """Check if a room can be joined by phone"""
+        return settings.ROOM_TELEPHONY_ENABLED and not self.is_encrypted
 
     @staticmethod
     def generate_unique_pin_code(length):
@@ -796,6 +859,11 @@ class Recording(BaseModel):
         recording, which keeps the transcript as its original mode.
         """
         return (self.options or {}).get("original_mode") or self.mode
+
+    @property
+    def room_slug(self) -> str:
+        """Return the slug of the room the recording was made in."""
+        return self.room.slug
 
     @property
     def is_transcribed(self) -> bool:

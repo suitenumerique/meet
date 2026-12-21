@@ -1,0 +1,44 @@
+name: Migrations Workflow
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  check-migration-numbers:
+    runs-on: ubuntu-slim
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that no two migrations share a number
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          MIGRATIONS_DIR: src/backend/core/migrations
+        run: |
+          # On a pull request, also look at the base branch as it is now,
+          # so a migration merged since the branch was created is seen.
+          refs="HEAD"
+          if [ -n "$BASE_REF" ]; then
+            git fetch --quiet --depth=1 origin "$BASE_REF"
+            refs="HEAD FETCH_HEAD"
+          fi
+
+          for ref in $refs; do
+            git ls-tree --name-only "$ref:$MIGRATIONS_DIR"
+          done | grep -E '^[0-9]{4}_' | sort -u | awk '
+            { number = substr($0, 1, 4) }
+            number == previous_number {
+              print "::error::Migration number " number " is used twice: " previous_name " and " $0
+              failed = 1
+            }
+            { previous_number = number; previous_name = $0 }
+            END { exit failed }
+          '

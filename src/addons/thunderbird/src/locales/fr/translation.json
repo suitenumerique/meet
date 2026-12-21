@@ -1,0 +1,29 @@
+{
+  "extension": {
+    "description": "Ajoutez un lien de réunion {{app_name}} à vos événements d'agenda Thunderbird."
+  },
+  "app": {
+    "loading": "Chargement..."
+  },
+  "success": {
+    "close_window": "Si cette fenêtre ne se ferme pas automatiquement, veuillez la fermer manuellement.",
+    "failed": "La connexion n'a pas pu aboutir. Vous pouvez fermer cette fenêtre et réessayer."
+  },
+  "meeting": {
+    "add_link": "Ajouter un lien {{app_name}}",
+    "generating": "Ajout en cours…",
+    "link_inserted": "Lien de réunion inséré avec succès",
+    "join": "Rejoindre",
+    "error": {
+      "cancelled": "La connexion a été annulée.",
+      "expired": "La connexion a pris trop de temps. Veuillez réessayer.",
+      "failed": "La connexion n'a pas pu aboutir. Veuillez réessayer.",
+      "retry": "Une erreur est survenue. Veuillez réessayer."
+    }
+  },
+  "meeting_message": {
+    "join": "Rejoindre la réunion {{app_name}}",
+    "phone_only": "Ou appelez (audio uniquement)",
+    "pin_code": "Code {{pin}}"
+  }
+}

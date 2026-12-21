@@ -127,6 +127,8 @@ def started(service, room, creation_time=None):
     """Deliver the meeting's room_started event, by default for a room created now."""
     data = mock.MagicMock()
     data.room.name = str(room.id)
+    # Up to date, so the event syncs no encryption mode.
+    data.room.metadata = json.dumps({"encryption_mode": room.encryption_mode})
     data.room.creation_time = (
         int(time.time()) + 1 if creation_time is None else creation_time
     )

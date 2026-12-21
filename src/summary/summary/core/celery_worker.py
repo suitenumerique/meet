@@ -3,20 +3,27 @@
 # ruff: noqa: PLR0913
 
 import json
+import logging
 import time
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urljoin
 
 import requests
-from celery import Celery, signals
+from celery import Celery, Task, signals
 from celery.utils.log import get_task_logger
 from openai.types.audio import Transcription
-from requests import exceptions
+from pydantic import SecretStr, ValidationError
 
 from summary.core.analytics import MetadataManager, get_analytics
 from summary.core.config import get_settings
 from summary.core.docs_service import create_document_in_lasuite_docs
+from summary.core.exceptions import (
+    CleanedValidationError,
+    DefinitiveHTTPError,
+    RetryableHTTPError,
+    request_error_class,
+)
 from summary.core.file_service import (
     CorruptedAudioFile,
     FileService,
@@ -31,6 +38,7 @@ from summary.core.models import (
     SummarizeTaskJob,
     TranscribeTaskJob,
 )
+from summary.core.privacy import dump_for_transport, redact_url
 from summary.core.prompt import (
     FORMAT_NEXT_STEPS,
     FORMAT_PLAN,
@@ -41,7 +49,7 @@ from summary.core.prompt import (
     PROMPT_SYSTEM_TLDR,
     PROMPT_USER_PART,
 )
-from summary.core.sentry import init_sentry
+from summary.core.sentry import init_sentry, set_sentry_context
 from summary.core.shared_models import (
     SummarizeWebhookFailurePayload,
     SummarizeWebhookSuccessPayload,
@@ -63,8 +71,24 @@ metadata_manager = MetadataManager()
 
 logger = get_task_logger(__name__)
 
+
+def _reveal(secret: SecretStr | None) -> str | None:
+    """Return the underlying value of an optional secret."""
+    return secret.get_secret_value() if secret is not None else None
+
+
+class PrivateTask(Task):
+    """Hide task arguments in Celery logs and monitoring events."""
+
+    def apply_async(self, args=None, kwargs=None, **options):
+        """Publish with redacted display representations."""
+        options.update(argsrepr="[Filtered]", kwargsrepr="[Filtered]")
+        return super().apply_async(args=args, kwargs=kwargs, **options)
+
+
 celery = Celery(
     __name__,
+    task_cls=PrivateTask,
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
     broker_connection_retry_on_startup=True,
@@ -76,10 +100,28 @@ celery = Celery(
 celery.config_from_object("summary.core.celery_config")
 
 
+class CeleryLogPrivacyFilter(logging.Filter):
+    """Prevent Celery trace logs from serializing task results or exceptions."""
+
+    def filter(self, record):
+        """Keep task identity and state without upstream values."""
+        if record.levelno < logging.INFO:
+            return True
+        data = getattr(record, "data", None)
+        if isinstance(data, dict):
+            record.msg = "Task %s[%s] finished or retried (details omitted)"
+            record.args = (data.get("name", "unknown"), data.get("id", "unknown"))
+            record.data = {}
+            record.exc_info = None
+            record.exc_text = None
+        return True
+
+
 @signals.celeryd_init.connect
 def init_celery_sentry(**_kwargs):
     """Initialize Sentry in the Celery worker."""
     init_sentry()
+    logging.getLogger("celery.app.trace").addFilter(CeleryLogPrivacyFilter())
 
 
 file_service = FileService()
@@ -135,53 +177,65 @@ def transcribe_audio(
             # This is in particular true for word_segments and words.
             # WhisperX response is slightly different from OpenAI STT endpoints
             # response.
-            # At the same time "diarized_json" should be the value
-            # provided to STT endpoints in our context.
+            # At the same time "diarized_json" is the default value
+            # provided to STT endpoints in our context. It can be overridden
+            # for endpoints that do not support it (e.g. "verbose_json").
             url = urljoin(base_url.rstrip("/") + "/", "audio/transcriptions")
-            res = requests.post(
-                url,
-                data={
-                    "model": settings.whisperx_asr_model,
-                    "language": language,
-                    "timestamp_granularities": ["word", "segment"],
-                    "response_format": "diarized_json",
-                },
-                files={"file": audio_file},
-                headers={"Authorization": f"Bearer {api_key}"},
-                # Mimic OpenAI's timeout settings
-                timeout=(60, 10 * 60),
-            )
-            if res.status_code == 400:
-                logger.info(
-                    "WhisperX transcription failed, "
-                    "likely due to a corrupted audio file: %s",
-                    res.text,
-                )
-                raise CorruptedAudioFile("WhisperX coudln't decode the audio file.")
-
+            res = None
             try:
+                res = requests.post(
+                    url,
+                    data={
+                        "model": settings.whisperx_asr_model,
+                        "language": language,
+                        "timestamp_granularities": ["word", "segment"],
+                        "response_format": settings.whisperx_response_format,
+                    },
+                    files={"file": audio_file},
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    timeout=(
+                        settings.whisperx_connect_timeout,
+                        settings.whisperx_read_timeout,
+                    ),
+                )
                 res.raise_for_status()
-            except requests.exceptions.HTTPError:
-                logger.exception("WhisperX transcription failed")
-                # We reraise the error so that it can be retried by celery
-                raise
+                transcription_json: dict[str, Any] = res.json()
+            except requests.RequestException as exc:
+                status_code = res.status_code if res is not None else None
+                if status_code == 400:
+                    error_class = CorruptedAudioFile
+                    message = "WhisperX couldn't decode the audio file"
+                else:
+                    error_class = request_error_class(exc)
+                    message = "WhisperX request failed"
+                error = error_class(message, url, type(exc).__name__, status_code)
+                logger.error(
+                    "%s response_format=%s",
+                    error,
+                    settings.whisperx_response_format,
+                    extra={"upstream_url": error.upstream_url},
+                )
+                raise error from None
 
-            transcription_json: dict[str, Any] = res.json()
             # We remove the "usage" key from the transcription_json dictionary
             # as it may cause issues with parsing inside the Transcription model
             # Some API don't share the exact same structure for the "usage" key
             transcription_json.pop("usage", None)
 
-            # We force the use of the Transcription model here
-            # to avoid changing too much code for now.
-            # Note that it should be WhisperXResponse instead.
-            transcription = Transcription.model_validate(
-                # We add a dummy "text" to make the model validate,
-                # Some API responses lack the "text" key.
-                {"text": "", **transcription_json},
-                extra="allow",
-                strict=False,
-            )
+            # Validate the task's response model before tracking transcription metadata.
+            try:
+                transcription = Transcription.model_validate(
+                    # We add a dummy "text" to make the model validate,
+                    # Some API responses lack the "text" key.
+                    {"text": "", **transcription_json},
+                    extra="allow",
+                    strict=False,
+                )
+                transcription_res = WhisperXResponse.model_validate(
+                    transcription.model_dump()
+                )
+            except ValidationError as exc:
+                raise CleanedValidationError(exc, secret_input=True) from None
 
             # Logging
             transcription_duration = round(time.time() - transcription_start_time, 2)
@@ -199,16 +253,16 @@ def transcribe_audio(
         if raises:
             raise e
         redacted_cloud_storage_url = (
-            cloud_storage_url.split("?", 1)[0] if cloud_storage_url else None
+            redact_url(cloud_storage_url) if cloud_storage_url else None
         )
-        logger.exception(
+        logger.error(
             ("Unexpected error while preparing file %s "),
             redacted_cloud_storage_url,
         )
         return None
 
     metadata_manager.track_transcription_metadata(task_id, transcription)
-    return transcription
+    return transcription_res
 
 
 def resolve_speaker_identities_and_apply_to(
@@ -230,7 +284,7 @@ def resolve_speaker_identities_and_apply_to(
     logger.debug("Running resolve_speaker_identities")
     try:
         metadata = file_service.read_cloud_storage_json(
-            recording_metadata.cloud_storage_url
+            recording_metadata.cloud_storage_url.get_secret_value()
         )
         speaker_mapping = resolve_speaker_identities(
             metadata,
@@ -241,21 +295,18 @@ def resolve_speaker_identities_and_apply_to(
         new_transcription = speaker_mapping.apply_to(transcription.model_dump())
         return WhisperXResponse.model_validate(new_transcription)
 
-    except FileServiceException as exc:
+    except FileServiceException:
         logger.error(
-            "Error reading metadata for task %s; skipping speaker assignment."
-            " Error: %s",
+            "Error reading metadata for task %s; skipping speaker assignment.",
             task_id,
-            exc,
         )
         return transcription
 
     except Exception as exc:
-        logger.exception(
-            "resolve_speaker_identities failed for task %s; skipping"
-            " speaker assignment. Error: %s",
+        logger.error(
+            "Speaker assignment failed | task_id=%s error_type=%s",
             task_id,
-            exc,
+            type(exc).__name__,
         )
         return transcription
 
@@ -302,6 +353,17 @@ def format_actions(llm_output: dict) -> str:
     return ""
 
 
+def parse_llm_json(value: str) -> dict:
+    """Parse an LLM response without exposing it in decoding errors."""
+    try:
+        result = json.loads(value)
+        if not isinstance(result, dict):
+            raise ValueError
+        return result
+    except (TypeError, ValueError):
+        raise LLMException("Invalid LLM response") from None
+
+
 def summarize_transcription_internals(
     *, distinct_id: str, transcript: str, session_id: str
 ) -> str:
@@ -342,13 +404,13 @@ def summarize_transcription_internals(
     )
     logger.info("Plan generated")
 
-    res = json.loads(parts)
+    res = parse_llm_json(parts)
     parts = res.get("titles", [])
-    logger.info("Parts to summarize: %s", parts)
+    logger.info("Parts to summarize: %s", len(parts))
     parts_summarized = []
-    for part in parts:
+    for i, part in enumerate(parts):
         prompt_user_part = PROMPT_USER_PART.format(part=part, transcript=transcript)
-        logger.info("Summarizing part: %s", part)
+        logger.info("Summarizing part %s", i + 1)
         parts_summarized.append(
             llm_service.call(PROMPT_SYSTEM_PART, prompt_user_part, name="part")
         )
@@ -364,7 +426,7 @@ def summarize_transcription_internals(
         response_format=FORMAT_NEXT_STEPS,
     )
 
-    next_steps = format_actions(json.loads(next_steps))
+    next_steps = format_actions(parse_llm_json(next_steps))
 
     logger.info("Next steps generated")
 
@@ -430,23 +492,23 @@ def _should_auto_create_summary(payload: TranscribeTaskJob) -> bool:
 @celery.task(
     max_retries=3,
     queue=settings.call_webhook_queue_v2,
-    autoretry_for=[exceptions.RequestException],
+    autoretry_for=[RetryableHTTPError],
 )
 def call_webhook_v2_task(
     payload: dict,
     tenant_id: str,
 ):
     """Calls a webhook asynchrously (retry handled by celery)."""
-    call_webhook_v2(
-        payload=webhook_payload_adapter.validate_python(payload), tenant_id=tenant_id
-    )
+    try:
+        validated_payload = webhook_payload_adapter.validate_python(payload)
+    except ValidationError as exc:
+        raise CleanedValidationError(exc, secret_input=True) from None
+    call_webhook_v2(payload=validated_payload, tenant_id=tenant_id)
 
 
 @celery.task(
     bind=True,
-    autoretry_for=[
-        exceptions.RequestException,
-    ],
+    autoretry_for=[RetryableHTTPError],
     max_retries=settings.celery_max_retries,
     queue=settings.transcribe_queue_v2,
 )
@@ -465,7 +527,10 @@ def process_audio_transcribe_v2_task(
         self: Celery task instance (passed on with bind=True)
         payload: Serialized dictionary of TranscribeSummarizeTaskCreationV2
     """
-    payload = TranscribeTaskJob.model_validate(payload)
+    try:
+        payload = TranscribeTaskJob.model_validate(payload)
+    except ValidationError as exc:
+        raise CleanedValidationError(exc, secret_input=True) from None
     logger.info(
         "Transcribing for object received | Owner: %s",
         payload.user_sub,
@@ -474,13 +539,11 @@ def process_audio_transcribe_v2_task(
     job_id = self.request.id
 
     try:
-        transcription_res = WhisperXResponse(
-            **transcribe_audio(  # type: ignore
-                task_id=job_id,
-                cloud_storage_url=payload.cloud_storage_url,
-                language=payload.language,
-                raises=True,
-            ).model_dump()
+        transcription_res = transcribe_audio(
+            task_id=job_id,
+            cloud_storage_url=payload.cloud_storage_url.get_secret_value(),
+            language=payload.language,
+            raises=True,
         )
     except TranscribeError as e:
         failure_payload = TranscribeWebhookFailurePayload(
@@ -500,8 +563,12 @@ def process_audio_transcribe_v2_task(
                 recording_metadata=payload.metadata,
                 task_id=job_id,
             )
-        except Exception as e:
-            logger.error(f"Failed to resolve speaker identities, skipping: {e}")
+        except Exception as exc:
+            logger.error(
+                "Speaker assignment failed | task_id=%s error_type=%s",
+                job_id,
+                type(exc).__name__,
+            )
 
     should_push_to_docs = _should_push_to_docs(payload)
     # We do it synchronously for now
@@ -514,8 +581,8 @@ def process_audio_transcribe_v2_task(
             transcription_res.model_dump(),
             payload.context_language,
             payload.language,
-            payload.push_to_docs_config.download_link,
-            payload.push_to_docs_config.form_link,
+            _reveal(payload.push_to_docs_config.download_link),
+            _reveal(payload.push_to_docs_config.form_link),
         )
 
         create_document_in_lasuite_docs(
@@ -556,18 +623,23 @@ def process_audio_transcribe_v2_task(
         transcription_data_url=file_service.get_transcript_signed_url(job_id),
     )
     call_webhook_v2_task.apply_async(
-        args=[success_payload.model_dump(), payload.tenant_id]
+        args=[dump_for_transport(success_payload), payload.tenant_id]
     )
     metadata_manager.capture(job_id, settings.posthog_transcript_success)
 
-    return success_payload.model_dump()
+    return dump_for_transport(success_payload)
 
 
 @signals.task_prerun.connect(sender=process_audio_transcribe_v2_task)
 def task_started_transcript(task_id=None, task=None, args=None, **kwargs):
     """Signal handler called before task execution begins."""
     if args:
-        metadata_manager.create(task_id, TranscribeTaskJob.model_validate(args[0]))
+        try:
+            payload = TranscribeTaskJob.model_validate(args[0])
+        except ValidationError as exc:
+            raise CleanedValidationError(exc, secret_input=True) from None
+        metadata_manager.create(task_id, payload)
+        set_sentry_context(payload)
 
 
 @signals.task_retry.connect(sender=process_audio_transcribe_v2_task)
@@ -614,6 +686,7 @@ def handle_transcribe_v2_failed(  # noqa: PLR0917
 @celery.task(
     bind=True,
     autoretry_for=[LLMException, Exception],
+    dont_autoretry_for=[DefinitiveHTTPError],
     max_retries=settings.celery_max_retries,
     queue=settings.summarize_queue_v2,
 )
@@ -627,7 +700,10 @@ def summarize_v2_task(
     1. Run summary internals
     2. Sends the final summary via webhook.
     """
-    payload = SummarizeTaskJob.model_validate(payload)
+    try:
+        payload = SummarizeTaskJob.model_validate(payload)
+    except ValidationError as exc:
+        raise CleanedValidationError(exc, secret_input=True) from None
     summary = summarize_transcription_internals(
         distinct_id=payload.user_sub,
         transcript=payload.content,
@@ -652,18 +728,23 @@ def summarize_v2_task(
         summary_data_url=file_service.get_summary_signed_url(job_id),
     )
     call_webhook_v2_task.apply_async(
-        args=[success_payload.model_dump(), payload.tenant_id]
+        args=[dump_for_transport(success_payload), payload.tenant_id]
     )
     metadata_manager.capture(job_id, settings.posthog_summary_success)
 
-    return success_payload.model_dump()
+    return dump_for_transport(success_payload)
 
 
 @signals.task_prerun.connect(sender=summarize_v2_task)
 def task_started_summary(task_id=None, task=None, args=None, **kwargs):
     """Signal handler called before task execution begins."""
     if args:
-        metadata_manager.create(task_id, SummarizeTaskJob.model_validate(args[0]))
+        try:
+            payload = SummarizeTaskJob.model_validate(args[0])
+        except ValidationError as exc:
+            raise CleanedValidationError(exc, secret_input=True) from None
+        metadata_manager.create(task_id, payload)
+        set_sentry_context(payload)
 
 
 @signals.task_retry.connect(sender=summarize_v2_task)
@@ -687,7 +768,7 @@ def handle_summarize_v2_failed(  # noqa: PLR0917
 
     Tracks the failure event in analytics and sends a failure webhook to the client.
     """
-    logger.warn(
+    logger.error(
         "Summary task %s failed, no more retries left, sending failure webhook.",
         task_id,
     )

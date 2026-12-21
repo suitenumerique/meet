@@ -8,6 +8,9 @@ on:
       - 'main'
     tags:
       - 'v*'
+  # Only builds on pull requests from integration/* branches, which publish
+  # every image under the same pr-<number> tag to be tested on staging. Other
+  # pull requests build the images they change with the docker-*.yml workflows.
   pull_request:
     branches:
       - 'main'
@@ -15,49 +18,51 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  build-and-push:
-    name: ${{ matrix.service }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - service: backend
-            image_name: lasuite/meet-backend
-            context: .
-            file: ./Dockerfile
-            target: backend-production
-          - service: frontend
-            image_name: lasuite/meet-frontend
-            context: .
-            file: ./src/frontend/Dockerfile
-            target: frontend-production
-          - service: frontend-dinum
-            image_name: lasuite/meet-frontend-dinum
-            context: .
-            file: ./docker/dinum-frontend/Dockerfile
-            target: frontend-production
-          - service: summary
-            image_name: lasuite/meet-summary
-            context: ./src/summary
-            file: ./src/summary/Dockerfile
-            target: production
-          - service: agents
-            image_name: lasuite/meet-agents
-            context: ./src/agents
-            file: ./src/agents/Dockerfile
-            target: production
-    uses: suitenumerique/ci/.github/workflows/_docker-publish.yml@ca6401ac83e981e5b0a94f06f68baaa6e6d0a436 # v0.0.1
+  build-and-push-backend:
+    if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/docker-backend.yml
     with:
-      image_name: ${{ matrix.image_name }}
-      context: ${{ matrix.context }}
-      file: ${{ matrix.file }}
-      target: ${{ matrix.target }}
-      docker_user: "1001:127"
-      is_multi_platform: ${{ startsWith(github.ref, 'refs/tags/v') }}
-      should_push: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') }}
-      trivy_scan: true
-      trivy_ignore_files: ./.github/.trivyignore
+      publish: true
+    secrets:
+      DOCKER_HUB_USER: ${{ secrets.DOCKER_HUB_USER }}
+      DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
+
+  build-and-push-frontend:
+    if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/docker-frontend.yml
+    with:
+      publish: true
+    secrets:
+      DOCKER_HUB_USER: ${{ secrets.DOCKER_HUB_USER }}
+      DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
+
+  build-and-push-summary:
+    if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/docker-summary.yml
+    with:
+      publish: true
+    secrets:
+      DOCKER_HUB_USER: ${{ secrets.DOCKER_HUB_USER }}
+      DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
+
+  build-and-push-agents:
+    if: ${{ github.event_name != 'pull_request' || startsWith(github.head_ref, 'integration/') }}
+    permissions:
+      contents: read
+    uses: $/.github/workflows/docker-agents.yml
+    with:
+      publish: true
     secrets:
       DOCKER_HUB_USER: ${{ secrets.DOCKER_HUB_USER }}
       DOCKER_HUB_PASSWORD: ${{ secrets.DOCKER_HUB_PASSWORD }}
@@ -66,11 +71,14 @@ jobs:
     permissions:
       contents: read
     needs:
-      - build-and-push
+      - build-and-push-backend
+      - build-and-push-frontend
+      - build-and-push-summary
+      - build-and-push-agents
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
     steps:
-      - uses: suitenumerique/ci/actions/argocd-webhook-notification@ca6401ac83e981e5b0a94f06f68baaa6e6d0a436 # v0.0.1
+      - uses: suitenumerique/ci/actions/argocd-webhook-notification@79b104fde52a766e4538789e987f5374e2ca7ef8 # v0.0.2
         id: notify
         with:
           deployment_repo_path: "${{ secrets.DEPLOYMENT_REPO_URL }}"

@@ -4,7 +4,9 @@
       "normal": "Je hebt de vergadering verlaten",
       "duplicateIdentity": "U heeft de vergadering via een ander apparaat geopend",
       "participantRemoved": "U bent door een beheerder uit het gesprek verwijderd",
-      "roomDeleted": "Deze vergadering is verwijderd"
+      "roomDeleted": "Deze vergadering is verwijderd",
+      "connectionLost": "De verbinding met de vergadering is verbroken",
+      "connectionFailed": "Deelnemen aan de vergadering is niet gelukt"
     },
     "home": "Keer terug naar het hoofdscherm",
     "back": "Sluit weer bij de vergadering aan"
@@ -68,6 +70,7 @@
     "usernameHint": "Getoond aan andere deelnemers",
     "usernameLabel": "Uw naam",
     "errors": {
+      "joinFailed": "Deelnemen aan de vergadering is niet gelukt. Probeer het opnieuw.",
       "usernameEmpty": "Uw naam kan niet leeg zijn"
     },
     "cameraDisabled": "Camera is uitgeschakeld.",
@@ -319,7 +322,8 @@
     "placeholder": {
       "title": "Uw videogesprek bevindt zich in een ander venster.",
       "description": "Met de beeld-in-beeld-modus kunt u verbonden blijven met het gesprek terwijl u andere taken uitvoert.",
-      "bringBack": "Gesprek hier terughalen"
+      "bringBack": "Gesprek hier terughalen",
+      "disableAuto": "Picture-in-picture niet automatisch openen"
     },
     "stage": "Deelnemers",
     "controlBar": "Vergaderbesturing",
@@ -492,13 +496,14 @@
   },
   "transcript": {
     "heading": "Transcribeer uw vergadering met de AI-assistent",
-    "body": "Transcribeer tot {{max_duration}} aan vergadertijd.",
-    "bodyWithoutMaxDuration": "Transcribeer uw vergadering zonder limiet.",
+    "body": "Transcribeer tot {{max_duration}} van je vergadering, inclusief audio-opname.",
+    "bodyWithoutMaxDuration": "Transcribeer je vergadering zonder tijdslimiet, inclusief audio-opname.",
     "details": {
       "receiver": "Het transcript wordt verzonden naar de host en de co-host.",
       "destination": "Er wordt een nieuw document aangemaakt op",
       "destinationUnknown": "Een nieuw document wordt aangemaakt",
       "language": "Vergadertalen:",
+      "languageAriaLabel": "{{language}}, vergadertaal wijzigen",
       "recording": "Start ook een video-opname"
     },
     "button": {
@@ -508,8 +513,8 @@
       "starting": "Wordt gestart…",
       "anotherModeStarted": "Er loopt een opname. <br/> Ga naar het menu en stop deze."
     },
-    "linkMore": "Documentatie openen",
-    "linkAriaLabel": "Documentatie over transcriptie openen - opent in nieuw venster",
+    "linkMore": "Lees de documentatie",
+    "linkAriaLabel": "Lees de documentatie over transcriptie - opent in nieuw venster",
     "notAdminOrOwner": {
       "heading": "Toegang beperkt",
       "body": "Om veiligheidsredenen kan alleen de maker of een beheerder van de vergadering een transcriptie starten (beta).",
@@ -684,6 +689,7 @@
   "rating": {
     "submit": "Indienen",
     "question": "Wat vindt u van de kwaliteit van het gesprek?",
+    "option": "Beoordeling {{value}} van {{max}}",
     "levels": {
       "min": "erg slecht",
       "max": "uitstekend"
@@ -692,6 +698,7 @@
   "openFeedback": {
     "question": "Wat kunnen we doen om ons te verbeteren?",
     "placeholder": "Beschrijf uw problemen of deel uw suggesties ...",
+    "optional": "Optioneel. U kunt deze stap overslaan.",
     "submit": "Indienen",
     "skip": "Overslaan"
   },
@@ -712,6 +719,7 @@
     "host": "Host",
     "cohost": "Co-host",
     "member": "Lid",
+    "speaker": "Spreker",
     "contributors": "Deelnemers",
     "collapsable": {
       "open": "Open {{name}} lijst",
@@ -767,6 +775,14 @@
     "demote": {
       "label": "Co-hostrol verwijderen",
       "ariaLabel": "De co-hostrol van {{name}} verwijderen"
+    },
+    "makeSpeaker": {
+      "label": "Spreker maken",
+      "ariaLabel": "{{name}} spreker maken"
+    },
+    "removeSpeaker": {
+      "label": "Sprekersrol verwijderen",
+      "ariaLabel": "Sprekersrol van {{name}} verwijderen"
     }
   },
   "pinAnnouncements": {

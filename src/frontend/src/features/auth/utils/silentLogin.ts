@@ -27,8 +27,9 @@ export const canAttemptSilentLogin = () => {
 
 export const attemptSilentLogin = (retryIntervalInSeconds: number) => {
   if (!isRetryAllowed()) {
-    return
+    return false
   }
   setNextRetryTime(retryIntervalInSeconds)
   initiateSilentLogin()
+  return true
 }

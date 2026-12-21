@@ -7,7 +7,11 @@ import {
 } from 'react-aria-components'
 import { RiArrowDownSFill } from '@remixicon/react'
 import { css, cx } from '@/styled-system/css'
-import type { ConnectionTestStepResult } from '../types'
+import {
+  DIAGNOSTIC_OUTPUT_LANG,
+  getSummaryLang,
+  type ConnectionTestStepResult,
+} from '../types'
 import { StepStatusIndicator } from './StepStatusIndicator'
 
 /** Each step is its own bounded card, collapsed or not. */
@@ -46,7 +50,7 @@ const triggerClass = css({
   _hover: { backgroundColor: 'greyscale.50' },
   '&[data-focus-visible]': {
     outline: '2px solid {colors.focusRing}',
-    outlineOffset: '-2px',
+    outlineOffset: '-2px!',
   },
 })
 
@@ -65,7 +69,7 @@ const labelClass = css({
 const valueClass = css({
   fontFamily: 'mono',
   textStyle: 'xs',
-  color: 'greyscale.500',
+  color: 'greyscale.600',
   overflowWrap: 'anywhere',
 })
 
@@ -110,7 +114,11 @@ const StepRowContent = ({ step }: { step: ConnectionTestStepResult }) => {
     <>
       <span className={identityClass}>
         <span className={labelClass}>{t(`steps.${step.id}`)}</span>
-        {step.summary && <span className={valueClass}>{step.summary}</span>}
+        {step.summary && (
+          <span className={valueClass} lang={getSummaryLang(step)}>
+            {step.summary}
+          </span>
+        )}
       </span>
       <StepStatusIndicator
         status={step.status}
@@ -131,10 +139,12 @@ export const ConnectionTestStepRow = ({
 
   if (!hasLogs) {
     return (
-      <div className={cx(cardClass, rowClass)}>
-        <StepRowContent step={step} />
-        {/* Empty chevron column keeps non-expandable rows aligned. */}
-        <span />
+      <div className={cardClass}>
+        <Heading level={3} className={cx(headingResetClass, rowClass)}>
+          <StepRowContent step={step} />
+          {/* Empty chevron column keeps non-expandable rows aligned. */}
+          <span />
+        </Heading>
       </div>
     )
   }
@@ -170,7 +180,7 @@ export const ConnectionTestStepRow = ({
             {/* Collapsed panels stay in the DOM for aria-controls, but the log
                 lines themselves are only mounted when actually visible. */}
             {isExpanded && (
-              <ul className={logListClass}>
+              <ul className={logListClass} lang={DIAGNOSTIC_OUTPUT_LANG}>
                 {step.logs?.map((log, index) => (
                   <li key={`${log.level}-${index}`} className={logItemClass}>
                     {log.message}

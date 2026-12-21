@@ -1,20 +1,48 @@
-# Debian 13 base image (python:3.14-slim): no fixed version available yet.
-# Review regularly and remove entries once Debian ships a fix.
+# Debian 13 base image of the agents (python:3.14-slim): no fixed version
+# shipped in the image yet.
+# Review regularly and remove entries once the image ships a fix.
 
 # util-linux
-CVE-2026-76642
-CVE-2026-78408
-CVE-2026-78409
-CVE-2026-78410
+CVE-2026-76642 exp:2027-01-09
+CVE-2026-78408 exp:2027-01-09
+CVE-2026-78409 exp:2027-01-09
+CVE-2026-78410 exp:2027-01-09
 
 # acl
-CVE-2026-54369
+CVE-2026-54369 exp:2027-01-09
 
 # ncurses
-CVE-2025-69720
+CVE-2025-69720 exp:2027-01-09
 
 # systemd
-CVE-2026-16742
+CVE-2026-16742 exp:2027-01-09
 
 # perl-base (fix deferred by Debian)
-CVE-2026-9538
+CVE-2026-9538 exp:2027-01-09
+
+# libsqlite3-0 (fixed in sid 3.54.1-1; trixie marked no-dsa / minor)
+CVE-2026-119373 exp:2027-01-09
+CVE-2026-119374 exp:2027-01-09
+CVE-2026-119379 exp:2027-01-09
+
+# libsqlite3-0 (sqlite3 CLI .recover only; the CLI is not in the image)
+CVE-2026-119586 exp:2027-01-09
+
+# libsqlite3-0 (FTS5; needs attacker-controlled SQL or database files, which
+# the agents never handle; unfixed in trixie)
+CVE-2026-154739 exp:2027-01-09
+CVE-2026-154740 exp:2027-01-09
+
+# dpkg (dpkg-source unpacking 3.0 (quilt) source packages only; dpkg-dev is
+# not in the image)
+CVE-2026-91094 exp:2027-01-09
+
+# zlib (fixed in trixie 1:1.3.dfsg+really1.3.1-1+deb13u1; not yet in the image)
+CVE-2026-85091 exp:2027-01-09
+
+# openssl (QUIC server only; upstream fix due 2026-12-01)
+CVE-2026-124709 exp:2027-01-09
+
+# openssl (QUIC only; patched upstream on the 3.5 branch, unfixed in every
+# Debian release, so no python:3.14-slim variant ships a fix)
+CVE-2026-107494 exp:2027-01-09

@@ -2,7 +2,7 @@
 
 import logging
 from functools import cached_property, lru_cache
-from typing import Annotated, List, Mapping, Optional, Set
+from typing import Annotated, List, Literal, Mapping, Optional, Set
 
 from fastapi import Depends
 from pydantic import (
@@ -56,6 +56,9 @@ class Settings(BaseSettings):
 
     # Audio recordings
     recording_max_duration: Optional[int] = None
+    recording_id_pattern: str = (
+        r"([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\.\w+$"
+    )
     codec_to_extension: dict[str, str] = Field(
         default_factory=lambda: {
             "aac": ".m4a",
@@ -65,6 +68,11 @@ class Settings(BaseSettings):
             "vorbis": ".ogg",
             "flac": ".flac",
         }
+    )
+
+    # HTTP status codes eligible for task retries.
+    http_retryable_status_list: frozenset[int] = frozenset(
+        {408, 429, 500, 502, 503, 504}
     )
 
     # Celery settings
@@ -93,9 +101,12 @@ class Settings(BaseSettings):
     whisperx_api_key: SecretStr
     whisperx_base_url: Url = "https://api.openai.com/v1"
     whisperx_asr_model: str = "whisper-1"
+    whisperx_response_format: Literal["diarized_json", "verbose_json"] = "diarized_json"
     # ISO 639-1 language code (e.g., "en", "fr", "es")
     whisperx_default_language: Optional[str] = None
     whisperx_allowed_languages: Set[str] = {"en", "fr", "de", "nl"}
+    whisperx_connect_timeout: int = 60
+    whisperx_read_timeout: int = 10 * 60
     llm_base_url: str
     llm_api_key: SecretStr
     llm_model: str

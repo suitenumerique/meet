@@ -8,7 +8,11 @@ from pydantic import ValidationError
 from rest_framework import serializers
 
 from core import models, utils
-from core.api.serializers import BaseValidationOnlySerializer, RoomConfiguration
+from core.api.serializers import (
+    BaseValidationOnlySerializer,
+    RoomConfiguration,
+    validate_room_encryption_mode,
+)
 
 OAUTH2_GRANT_TYPE_CLIENT_CREDENTIALS = "client_credentials"
 
@@ -39,7 +43,15 @@ class RoomSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = models.Room
-        fields = ["id", "name", "slug", "pin_code", "access_level", "configuration"]
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "pin_code",
+            "access_level",
+            "configuration",
+            "encryption_mode",
+        ]
         read_only_fields = ["id", "name", "slug", "pin_code"]
 
     def validate_configuration(self, value):
@@ -67,6 +79,10 @@ class RoomSerializer(serializers.ModelSerializer):
             )
         return access_level
 
+    def validate_encryption_mode(self, value):
+        """Check that the room can take this encryption mode."""
+        return validate_room_encryption_mode(self.instance, value)
+
     def to_representation(self, instance):
         """Enrich response with application-specific computed fields."""
         output = super().to_representation(instance)
@@ -80,8 +96,7 @@ class RoomSerializer(serializers.ModelSerializer):
         if settings.APPLICATION_BASE_URL:
             output["url"] = f"{settings.APPLICATION_BASE_URL}/{instance.slug}"
 
-        # Add telephony information if enabled
-        if settings.ROOM_TELEPHONY_ENABLED:
+        if instance.is_telephony_available:
             output["telephony"] = {
                 "enabled": True,
                 "phone_number": settings.ROOM_TELEPHONY_PHONE_NUMBER,

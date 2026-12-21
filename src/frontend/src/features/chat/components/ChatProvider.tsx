@@ -1,7 +1,7 @@
 // features/rooms/chat/ChatProvider.tsx — renders no DOM, mounted once at room level
 import { ref } from 'valtio'
 import { useSidePanel } from '@/features/rooms/livekit/hooks/useSidePanel'
-import React, { useEffect } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { useChat, useRoomContext } from '@livekit/components-react'
 import { appendRow, chatStore, resetChatStore } from '@/stores/chat'
 import {
@@ -9,6 +9,7 @@ import {
   type ChatMessage,
   type ReceivedChatMessage,
 } from '@livekit/components-core'
+import { withoutBidiControls } from '../stripBidiControls'
 import { useMyBreakoutRoom } from '@/features/breakout/hooks/useMyBreakoutRoom'
 import {
   breakoutRecipients,
@@ -28,7 +29,11 @@ import {
 
 export const ChatProvider = () => {
   const lastReadMsgAt = React.useRef<ChatMessage['timestamp']>(0)
-  const { send, chatMessages, isSending } = useChat()
+  const { send, chatMessages: receivedMessages, isSending } = useChat()
+  const chatMessages = useMemo(
+    () => receivedMessages.map(withoutBidiControls),
+    [receivedMessages]
+  )
   const { isChatOpen } = useSidePanel()
   const { isInMyBreakoutRoom, isSplit } = useMyBreakoutRoom()
   // How many of chatMessages have been looked at, shown or not.
@@ -111,7 +116,7 @@ export const ChatProvider = () => {
           from: room.localParticipant,
           attributes,
         }
-        appendRow(sent, toEveryRoom)
+        appendRow(withoutBidiControls(sent), toEveryRoom)
         return sent
       } finally {
         chatStore.isSending = false

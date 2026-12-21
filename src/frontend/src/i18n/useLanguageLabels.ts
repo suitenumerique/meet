@@ -6,6 +6,7 @@ const languageLabels: Record<string, string> = {
   de: 'Deutsch',
   nl: 'Nederlands',
   es: 'Español',
+  pt: 'Português',
 }
 
 export const useLanguageLabels = () => {
@@ -18,6 +19,7 @@ export const useLanguageLabels = () => {
     key: lang,
     value: lang,
     label: languageLabels[lang],
+    lang,
   }))
   return {
     languagesList,

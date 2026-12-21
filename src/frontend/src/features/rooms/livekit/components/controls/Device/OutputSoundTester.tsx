@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RiVolumeUpLine } from '@remixicon/react'
 import { styled } from '@/styled-system/jsx'
-import { Button } from '@/primitives'
+import { ToggleButton } from '@/primitives'
 import { canTestAudioOutput } from '@/features/rooms/utils/canTestAudioOutput'
 import { resolveAudioOutputDeviceId } from '@/features/rooms/utils/resolveAudioOutputDeviceId'
+import upriseSoundSrc from '@/assets/sounds/uprise.mp3'
 
 // Speaker test in the audiooutput menu footer (Meet-style UX). Outputs have
 // no track: the test plays a bundled file through the selected sink, and
@@ -99,12 +100,16 @@ export const OutputSoundTester = ({
 
   return (
     <StyledContainer theme={variant}>
-      <Button
+      <ToggleButton
         variant={BUTTON_VARIANT[variant]}
         size="sm"
         fullWidth
-        isDisabled={isPlaying}
-        onPress={async () => {
+        isSelected={isPlaying}
+        onChange={async (shouldPlay) => {
+          if (!shouldPlay) {
+            stopPlayback()
+            return
+          }
           const audio = audioRef.current
           if (!audio) return
           try {
@@ -125,11 +130,11 @@ export const OutputSoundTester = ({
           <RiVolumeUpLine size={18} aria-hidden />
           {isPlaying ? t('audiooutput.testing') : t('audiooutput.test')}
         </StyledButtonContent>
-      </Button>
+      </ToggleButton>
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio
         ref={audioRef}
-        src="/sounds/uprise.mp3"
+        src={upriseSoundSrc}
         onEnded={() => setIsPlaying(false)}
       />
     </StyledContainer>

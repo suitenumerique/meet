@@ -16,6 +16,7 @@ import { ToastRecordingRequest } from './ToastRecordingRequest'
 import { ToastAutoMuteLargeRoom } from './ToastAutoMuteLargeRoom'
 import { ToastRoleChanged } from '@/features/notifications/components/ToastRoleChanged'
 import { ToastBreakoutRoomChanged } from './ToastBreakoutRoomChanged'
+import { ToastSpeakerChanged } from './ToastSpeakerChanged'
 
 interface ToastRegionProps extends AriaToastRegionProps {
   state: ToastState<ToastData>
@@ -59,6 +60,8 @@ const renderToast = (
     case NotificationType.ScreenRecordingStarted:
     case NotificationType.ScreenRecordingStopped:
     case NotificationType.ScreenRecordingLimitReached:
+    case NotificationType.TranscriptionInterrupted:
+    case NotificationType.ScreenRecordingInterrupted:
     case NotificationType.TranscriptionFailed:
     case NotificationType.ScreenRecordingFailed:
     case NotificationType.TranscriptionAborted:
@@ -83,6 +86,9 @@ const renderToast = (
       return (
         <ToastBreakoutRoomChanged key={toast.key} toast={toast} state={state} />
       )
+
+    case NotificationType.SpeakerChanged:
+      return <ToastSpeakerChanged key={toast.key} toast={toast} state={state} />
 
     default:
       return <Toast key={toast.key} toast={toast} state={state} />

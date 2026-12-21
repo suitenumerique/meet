@@ -1,9 +1,11 @@
 """Admin classes and registrations for core app."""
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.auth import admin as auth_admin
 from django.db import transaction
+from django.db.models import Exists, OuterRef
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
@@ -44,6 +46,26 @@ class FileInline(admin.TabularInline):
     def get_queryset(self, request):
         """Hide hard deleted files in the inline."""
         return super().get_queryset(request).filter(hard_deleted_at__isnull=True)
+
+
+class DuplicateEmailFilter(admin.SimpleListFilter):
+    """Filter the users whose stored email is shared with another user."""
+
+    title = _("duplicate email")
+    parameter_name = "duplicate_email"
+
+    def lookups(self, request, model_admin):
+        """Return the filter options."""
+        return [("yes", _("Yes"))]
+
+    def queryset(self, request, queryset):
+        """Keep the users sharing their email with another user."""
+        if self.value() != "yes":
+            return queryset
+        others = models.User.objects.filter(email=OuterRef("email")).exclude(
+            pk=OuterRef("pk")
+        )
+        return queryset.filter(Exists(others))
 
 
 @admin.register(models.User)
@@ -89,7 +111,10 @@ class UserAdmin(auth_admin.UserAdmin):
                 ),
             },
         ),
-        (_("Important dates"), {"fields": ("created_at", "updated_at")}),
+        (
+            _("Important dates"),
+            {"fields": ("created_at", "updated_at", "last_login")},
+        ),
     )
     add_fieldsets = (
         (
@@ -112,9 +137,16 @@ class UserAdmin(auth_admin.UserAdmin):
         "is_superuser",
         "is_device",
         "created_at",
+        "last_login",
         "updated_at",
     )
-    list_filter = ("is_staff", "is_superuser", "is_device", "is_active")
+    list_filter = (
+        "is_staff",
+        "is_superuser",
+        "is_device",
+        "is_active",
+        DuplicateEmailFilter,
+    )
     ordering = (
         "is_active",
         "-is_superuser",
@@ -131,8 +163,15 @@ class UserAdmin(auth_admin.UserAdmin):
         "short_name",
         "created_at",
         "updated_at",
+        "last_login",
     )
     search_fields = ("id", "sub", "admin_email", "email", "full_name")
+
+    def get_ordering(self, request):
+        """Group the users sharing an email when filtering on duplicates."""
+        if DuplicateEmailFilter.parameter_name in request.GET:
+            return ("email", "created_at")
+        return super().get_ordering(request)
 
 
 @admin.register(models.File)
@@ -295,6 +334,7 @@ class RoomAdmin(admin.ModelAdmin):
         "updated_at",
         "last_started_at",
         "deleted_at",
+        "encryption_mode",
     ]
 
     def get_queryset(self, request):
@@ -469,10 +509,33 @@ class RecordingAdmin(admin.ModelAdmin):
         return str(owners[0].user)
 
 
+class ApplicationDomainInlineFormSet(forms.BaseInlineFormSet):
+    """Inline row validation for domains"""
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        if not settings.APPLICATION_DOMAIN_REQUIRED:
+            return
+        has_domains = any(
+            form.cleaned_data
+            and not form.cleaned_data.get("DELETE")
+            and form.cleaned_data.get("domain")
+            for form in self.forms
+        )
+
+        if not has_domains:
+            raise forms.ValidationError(
+                _("At least one email domain is required for an application.")
+            )
+
+
 class ApplicationDomainInline(admin.TabularInline):
     """Inline admin for managing allowed domains per application."""
 
     model = models.ApplicationDomain
+    formset = ApplicationDomainInlineFormSet
     extra = 0
 
 

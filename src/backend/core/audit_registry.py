@@ -61,12 +61,19 @@ audit.register(
 )
 audit.register(
     models.Room,
-    fields=("slug", "name", "access_level"),
+    fields=("slug", "name", "access_level", "encryption_mode"),
     admin_values=("name", "slug", "access_level", "configuration"),
 )
 audit.register(
     models.Recording,
-    fields=("room_id", "status", "mode", "requested_mode", "is_transcribed"),
+    fields=(
+        "room_id",
+        "room_slug",
+        "status",
+        "mode",
+        "requested_mode",
+        "is_transcribed",
+    ),
     admin_values=("status", "mode"),
 )
 audit.register(models.File, admin_values=("title", "upload_state"))

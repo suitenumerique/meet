@@ -1,0 +1,29 @@
+name: Meet agents Workflow
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - "*"
+    paths:
+      - "src/agents/**"
+      - ".github/workflows/meet-agents.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  lint-agents:
+    permissions:
+      contents: read
+    uses: suitenumerique/ci/.github/workflows/_python-lint.yml@79b104fde52a766e4538789e987f5374e2ca7ef8 # v0.0.2
+    with:
+      working_directory: src/agents
+      python_version: "3.14"
+      pylint_targets: ""

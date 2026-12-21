@@ -36,3 +36,6 @@ db.sqlite3
 
 # Frontend
 **/node_modules
+
+# Add-ons, built again inside their image stage
+src/addons/*/dist

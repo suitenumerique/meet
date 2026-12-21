@@ -4,6 +4,7 @@ import { cleanup, render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { RoomEvent } from 'livekit-client'
+import { keys } from '@/api/queryKeys'
 import { Conference } from './Conference'
 import type { ApiRoom } from '../api/ApiRoom'
 
@@ -88,21 +89,19 @@ vi.mock('@/components/QueryAware', () => ({
 }))
 vi.mock('@/utils/useIsMobile', () => ({ useIsMobile: () => false }))
 
-const mount = () =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <Conference
-        roomId="abc-defg-hij"
-        initialRoomData={
-          {
-            id: 'main-id',
-            slug: 'abc-defg-hij',
-            livekit: { url: 'https://lk.test', room: 'main-id', token: 't' },
-          } as ApiRoom
-        }
-      />
+const mount = () => {
+  const queryClient = new QueryClient()
+  queryClient.setQueryData([keys.room, 'abc-defg-hij'], {
+    id: 'main-id',
+    slug: 'abc-defg-hij',
+    livekit: { url: 'https://lk.test', room: 'main-id', token: 't' },
+  } as ApiRoom)
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <Conference roomId="abc-defg-hij" onLobbyRequired={vi.fn()} />
     </QueryClientProvider>
   )
+}
 
 afterEach(() => {
   cleanup()
