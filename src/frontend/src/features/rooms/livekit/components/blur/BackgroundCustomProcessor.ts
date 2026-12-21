@@ -123,6 +123,9 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     const stream = this.outputCanvas!.captureStream()
     const tracks = stream.getVideoTracks()
     if (tracks.length == 0) {
+      // livekit drops an effect whose init rejects, so destroy never runs.
+      this.imageSegmenter?.close()
+      this.imageSegmenter = undefined
       throw new Error('No tracks found for processing')
     }
     this.outputTrack = tracks[0]
