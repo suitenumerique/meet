@@ -123,6 +123,11 @@ class EncryptionMode(models.TextChoices):
     BASIC = "basic", _("Passphrase-in-URL encryption")
 
 
+def is_public_level_forbidden(access_level):
+    """Whether this instance forbids the public level."""
+    return not settings.ALLOW_PUBLIC_ROOMS and access_level == RoomAccessLevel.PUBLIC
+
+
 class BaseModel(models.Model):
     """
     Serves as an abstract base model for other models, ensuring that records are validated
@@ -278,6 +283,21 @@ class User(AbstractBaseUser, BaseModel, auth_models.PermissionsMixin):
             kwargs["update_fields"] = {*update_fields, "email"}
         self.email = email
         super().save(*args, **kwargs)
+
+    @property
+    def effective_default_room_access_level(self):
+        """The level a new room of this user starts at, or None for the instance default.
+
+        A default saved public does not survive a restart with
+        ALLOW_PUBLIC_ROOMS off: new rooms fall back to the instance default,
+        and the forbid_public_rooms command is what makes the move permanent.
+        """
+        if not self.default_room_access_level or is_public_level_forbidden(
+            self.default_room_access_level
+        ):
+            return None
+
+        return self.default_room_access_level
 
     def email_user(self, subject, message, from_email=None, **kwargs):
         """Email this user."""
@@ -579,9 +599,36 @@ class Room(Resource):
         super().clean_fields(exclude=exclude)
 
     @property
+    def effective_access_level(self):
+        """The level this room is entered at.
+
+        A room stored public runs as trusted while the instance forbids public
+        rooms; the forbid_public_rooms command is what makes that permanent.
+        """
+        if is_public_level_forbidden(self.access_level):
+            return RoomAccessLevel.TRUSTED
+
+        return self.access_level
+
+    def is_joinable_by(self, user, role=None):
+        """Whether this user enters the meeting rather than waiting in its lobby."""
+        return (
+            self.effective_access_level == RoomAccessLevel.PUBLIC
+            or (
+                self.effective_access_level == RoomAccessLevel.TRUSTED
+                and user.is_authenticated
+            )
+            or (
+                self.effective_access_level == RoomAccessLevel.RESTRICTED
+                and user.is_authenticated
+                and role is not None
+            )
+        )
+
+    @property
     def is_public(self):
         """Check if a room is public"""
-        return self.access_level == RoomAccessLevel.PUBLIC
+        return self.effective_access_level == RoomAccessLevel.PUBLIC
 
     @property
     def is_encrypted(self):

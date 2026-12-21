@@ -171,6 +171,27 @@ class RoomManagement:
             logger.exception("Could not restore dispatch rule for room %s", room.id)
 
     @classmethod
+    @async_to_sync
+    async def list_live_room_names(cls):
+        """Name every room LiveKit holds right now, in one request.
+
+        Raises:
+            RoomManagementException: the listing fails.
+        """
+
+        lkapi = utils.create_livekit_client()
+
+        try:
+            response = await lkapi.room.list_rooms(ListRoomsRequest())
+        except (TwirpError, TimeoutError) as e:
+            logger.exception("Unexpected error listing LiveKit rooms")
+            raise RoomManagementException("Could not list rooms") from e
+        finally:
+            await lkapi.aclose()
+
+        return {room.name for room in response.rooms}
+
+    @classmethod
     def sync_room_metadata(cls, room):
         """Push a room's configuration, access level and encryption mode to its
         LiveKit room metadata.
@@ -183,7 +204,7 @@ class RoomManagement:
 
         metadata = {
             "configuration": room.configuration,
-            "access_level": room.access_level,
+            "access_level": room.effective_access_level,
             "encryption_mode": room.encryption_mode,
         }
 

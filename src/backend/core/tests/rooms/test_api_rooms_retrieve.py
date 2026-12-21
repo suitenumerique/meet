@@ -156,6 +156,19 @@ def test_api_rooms_retrieve_anonymous_unregistered_allowed_not_normalized(mock_t
     mock_token.assert_not_called()
 
 
+@override_settings(ALLOW_UNREGISTERED_ROOMS=True, ALLOW_PUBLIC_ROOMS=False)
+def test_api_rooms_retrieve_unregistered_gone_when_public_is_forbidden():
+    """
+    An unregistered room is a public room, so an instance forbidding public
+    rooms should answer 404 rather than mint one.
+    """
+    client = APIClient()
+    response = client.get("/api/v1.0/rooms/unregistered-room/")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "No Room matches the given query."}
+
+
 @override_settings(ALLOW_UNREGISTERED_ROOMS=False)
 def test_api_rooms_retrieve_anonymous_unregistered_not_allowed():
     """
@@ -244,6 +257,45 @@ def test_api_rooms_retrieve_anonymous_public(mock_token, audit_events):
 
     mock_token.assert_not_called()
     assert find_events(audit_events, "room.retrieve") == []
+
+
+@override_settings(ALLOW_PUBLIC_ROOMS=False)
+def test_api_rooms_retrieve_public_forbidden_answers_trusted_to_anonymous():
+    """A room stored public runs as trusted while the instance forbids public rooms.
+
+    The level in force is what is answered, and an anonymous visitor gets no
+    token; the stored level stays public.
+    """
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC)
+    client = APIClient()
+    response = client.get(f"/api/v1.0/rooms/{room.id!s}/")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "configuration": {},
+        "access_level": "trusted",
+        "id": str(room.id),
+        "name": room.name,
+        "slug": room.slug,
+    }
+    room.refresh_from_db()
+    assert room.access_level == RoomAccessLevel.PUBLIC
+
+
+@override_settings(ALLOW_PUBLIC_ROOMS=False)
+def test_api_rooms_retrieve_public_forbidden_tells_the_host():
+    """The host learns their stored level is no longer one the instance allows."""
+    user = UserFactory()
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC, users=[(user, "owner")])
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.get(f"/api/v1.0/rooms/{room.id!s}/")
+
+    assert response.status_code == 200
+    content = response.json()
+    assert content["access_level"] == "trusted"
+    assert content["stored_access_level"] == "public"
 
 
 @mock.patch("core.utils.generate_token", return_value="foo")

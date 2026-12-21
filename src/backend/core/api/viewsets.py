@@ -323,7 +323,14 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
             return self.get_object(), None
         except Http404:
             slug = slugify(self.kwargs["pk"])
-            if not settings.ALLOW_UNREGISTERED_ROOMS or not slug or utils.is_uuid(slug):
+            # An unregistered room has no row to hold a level and no lobby in
+            # front of it, so it is a public room or it is nothing.
+            if (
+                not settings.ALLOW_UNREGISTERED_ROOMS
+                or models.is_public_level_forbidden(RoomAccessLevel.PUBLIC)
+                or not slug
+                or utils.is_uuid(slug)
+            ):
                 raise
             return None, slug
 
@@ -398,11 +405,9 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         user = self.request.user
         save_kwargs = {}
 
-        if (
-            "access_level" not in serializer.validated_data
-            and user.default_room_access_level not in (None, "")
-        ):
-            save_kwargs["access_level"] = user.default_room_access_level
+        default_access_level = user.effective_default_room_access_level
+        if "access_level" not in serializer.validated_data and default_access_level:
+            save_kwargs["access_level"] = default_access_level
 
         user_default_configuration = user.default_room_configuration
         if not serializer.validated_data.get(
