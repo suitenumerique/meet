@@ -40,7 +40,9 @@ export const useScreenSharePopout = ({
 }: UseScreenSharePopoutOptions) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'screenShareZoom' })
   const announce = useScreenReaderAnnounce()
-  const { entry: popout } = useSnapshot(screenSharePopoutStore)
+  // Sync, so the flushSync in closeScreenSharePopout remounts the tile before
+  // the popup closes.
+  const { entry: popout } = useSnapshot(screenSharePopoutStore, { sync: true })
   const isOpen = popout?.trackSid === trackSid
 
   // Brings the video back into the meeting, from the toolbar button as well as

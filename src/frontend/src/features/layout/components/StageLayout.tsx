@@ -65,7 +65,11 @@ export const StageLayout = () => {
     .filter((track) => track.publication.source === Track.Source.ScreenShare)
 
   const { pinnedTrackRef } = useSnapshot(layoutStore)
-  const { entry: popoutEntry } = useSnapshot(screenSharePopoutStore)
+  // Sync, so the flushSync in closeScreenSharePopout remounts the tile before
+  // the popup closes.
+  const { entry: popoutEntry } = useSnapshot(screenSharePopoutStore, {
+    sync: true,
+  })
   const detachedSid = popoutEntry?.trackSid
 
   // The popped-out share stays mounted below, but out of the grid and the
@@ -141,13 +145,15 @@ export const StageLayout = () => {
   // the share stops. Close the window here instead.
   // The snapshot above is for the layout. Here we read the store itself,
   // to get the window that's open at this moment.
+  // Deferred: flushSync cannot flush from inside an effect.
   useEffect(() => {
-    const entry = screenSharePopoutStore.entry
-    if (!entry) return
-    const alive = screenShareTracks.some(
-      (track) => track.publication.trackSid === entry.trackSid
-    )
-    if (!alive) closeScreenSharePopout({ restorePin: false })
+    const sids = screenShareTracks.map((track) => track.publication.trackSid)
+    queueMicrotask(() => {
+      const entry = screenSharePopoutStore.entry
+      if (entry && !sids.includes(entry.trackSid)) {
+        closeScreenSharePopout({ restorePin: false })
+      }
+    })
     // screenShareKey is the sid list; the array itself is new every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenShareKey])

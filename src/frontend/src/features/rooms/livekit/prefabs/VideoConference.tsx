@@ -82,9 +82,11 @@ export function VideoConference({ ...props }: VideoConferenceProps) {
   const { isOpen: isPictureInPictureOpen } = usePictureInPicture()
 
   // Picture-in-picture replaces the stage, which is what renders a popped-out
-  // share. Bring it back rather than leave an empty window behind.
+  // share. Bring it back rather than leave an empty window behind. Deferred:
+  // flushSync cannot flush from inside an effect.
   useEffect(() => {
-    if (isPictureInPictureOpen) closeScreenSharePopout({ restorePin: true })
+    if (!isPictureInPictureOpen) return
+    queueMicrotask(() => closeScreenSharePopout({ restorePin: true }))
   }, [isPictureInPictureOpen])
 
   const [isShareErrorVisible, setIsShareErrorVisible] = useState(false)
