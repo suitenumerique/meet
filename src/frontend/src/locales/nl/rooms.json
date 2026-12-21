@@ -354,6 +354,7 @@
   "effects": {
     "activateCamera": "Uw camera is uitgeschakeld. Kies een optie om deze in te schakelen.",
     "cameraDisabled": "Uw camera is uitgeschakeld.",
+    "unavailableHere": "Achtergrondeffecten werken niet in deze browser op dit apparaat. Uw camera werkt zonder.",
     "notAvailable": "Video-effecten zijn binnenkort beschikbaar in uw browser. We werken eraan! In de tussentijd kunt u Google Chrome gebruiken voor de beste prestaties of Firefox :(",
     "heading": "Vervaging",
     "clear": "Effect uitschakelen",
@@ -389,6 +390,10 @@
         "deleteLabel": "Aangepaste achtergrond verwijderen.",
         "errors": {
           "close": "Sluiten",
+          "apply_failed": {
+            "title": "Effect kon niet worden toegepast",
+            "description": "Er ging iets mis bij het toepassen van dit effect. Probeer het opnieuw."
+          },
           "file_too_large": {
             "title": "Bestand te groot",
             "description": "Het bestand is te groot. Kies een bestand kleiner dan {{maxSize, number}} MB."

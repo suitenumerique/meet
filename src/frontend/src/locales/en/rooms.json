@@ -354,6 +354,7 @@
   "effects": {
     "activateCamera": "Your camera is disabled. Choose an option to enable it.",
     "cameraDisabled": "Your camera is disabled.",
+    "unavailableHere": "Background effects can't run on this browser and device. Your camera works without them.",
     "notAvailable": "Video effects will be available soon on your browser. We're working on it! In the meantime, you can use Google Chrome for best performance or Firefox :(",
     "heading": "Blur",
     "clear": "Disable effect",
@@ -389,6 +390,10 @@
         "deleteLabel": "Delete background.",
         "errors": {
           "close": "Close",
+          "apply_failed": {
+            "title": "Couldn't apply the effect",
+            "description": "Something went wrong while applying this effect. Please try again."
+          },
           "file_too_large": {
             "title": "File too large",
             "description": "The file is too large. Please choose a file smaller than {{maxSize, number}} MB."

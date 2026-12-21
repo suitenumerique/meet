@@ -354,6 +354,7 @@
   "effects": {
     "activateCamera": "Tu cámara está desactivada. Elige una opción para activarla.",
     "cameraDisabled": "Tu cámara está desactivada.",
+    "unavailableHere": "Los efectos de fondo no pueden funcionar en este navegador y dispositivo. Tu cámara funciona sin ellos.",
     "notAvailable": "Los efectos de vídeo estarán disponibles pronto en tu navegador. ¡Estamos trabajando en ello! Mientras tanto, puedes usar Google Chrome para un mejor rendimiento, o Firefox :(",
     "heading": "Desenfoque",
     "clear": "Desactivar el efecto",
@@ -389,6 +390,10 @@
         "deleteLabel": "Eliminar el fondo.",
         "errors": {
           "close": "Cerrar",
+          "apply_failed": {
+            "title": "No se pudo aplicar el efecto",
+            "description": "Se produjo un error al aplicar este efecto. Inténtalo de nuevo."
+          },
           "file_too_large": {
             "title": "Archivo demasiado grande",
             "description": "El archivo es demasiado grande. Elige un archivo de menos de {{maxSize, number}} MB."

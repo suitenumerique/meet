@@ -13,7 +13,7 @@ export const isSegmentationUnavailable = () => unavailable
  * Records that this browser cannot run background effects and tells each
  * listener; the settings store's listener drops the saved effect.
  */
-export const markSegmentationUnavailable = (cannotSegment = true) => {
+export const markSegmentationUnavailable = (cannotSegment: boolean) => {
   if (unavailable) return
   unavailable = true
   listeners.forEach((listener) => listener(cannotSegment))
@@ -28,17 +28,30 @@ export const dropUnavailableEffect = (
   effect: TrackProcessor<Track.Kind>,
   localTrack: LocalTrack | undefined,
   error: unknown,
-  cannotSegment = true
+  cannotSegment: boolean
 ) => {
   reportError('effects_processor_failure', error, {
     context: 'Background segmentation unavailable, effect dropped',
   })
   markSegmentationUnavailable(cannotSegment)
-  // setProcessor holds the track until init returns, so this runs after it,
-  // and leaves alone an effect chosen in the meantime.
-  setTimeout(() => {
-    if (localTrack?.getProcessor() === effect) void localTrack.stopProcessor()
-  })
+  // setProcessor assigns the effect only after init returns, and its swap of
+  // the previous effect spans real time, so keep looking while the track has
+  // no processor; an effect chosen in the meantime is left alone.
+  const stopOnceAttached = (attempts: number) => {
+    const current = localTrack?.getProcessor()
+    if (current === effect) {
+      void localTrack?.stopProcessor()
+    } else if (current === undefined && attempts > 0) {
+      setTimeout(() => stopOnceAttached(attempts - 1), 50)
+    } else if (current === undefined) {
+      // The track never took the failed effect within the window: report
+      // rather than leave the give-up silent.
+      reportError('effects_processor_failure', error, {
+        context: 'Failed effect never attached; could not stop it',
+      })
+    }
+  }
+  setTimeout(() => stopOnceAttached(40))
 }
 
 export const onSegmentationUnavailable = (

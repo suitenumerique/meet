@@ -354,6 +354,7 @@
   "effects": {
     "activateCamera": "Deine Kamera ist deaktiviert. Wähle eine Option, um sie zu aktivieren.",
     "cameraDisabled": "Deine Kamera ist deaktiviert.",
+    "unavailableHere": "Hintergrundeffekte können in diesem Browser auf diesem Gerät nicht ausgeführt werden. Deine Kamera funktioniert ohne sie.",
     "notAvailable": "Videoeffekte werden bald in deinem Browser verfügbar sein. Wir arbeiten daran! In der Zwischenzeit kannst du Google Chrome für die beste Leistung oder Firefox verwenden :(",
     "heading": "Unschärfe",
     "clear": "Effekt deaktivieren",
@@ -389,6 +390,10 @@
         "deleteLabel": "Benutzerdefinierten Hintergrund löschen.",
         "errors": {
           "close": "Schließen",
+          "apply_failed": {
+            "title": "Effekt konnte nicht angewendet werden",
+            "description": "Beim Anwenden dieses Effekts ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut."
+          },
           "file_too_large": {
             "title": "Datei zu groß",
             "description": "Die Datei ist zu groß. Bitte wähle eine Datei mit weniger als {{maxSize, number}} MB."

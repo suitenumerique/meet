@@ -1,4 +1,4 @@
-import type { ProcessorOptions, Track } from 'livekit-client'
+import type { LocalTrack, ProcessorOptions, Track } from 'livekit-client'
 import { resolveMediaUrlOrFallback } from '@/features/files/utils/resolveMediaUrl'
 import {
   FilesetResolver,
@@ -43,6 +43,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
   source?: MediaStreamTrack
   sourceSettings?: MediaTrackSettings
+  localTrack?: LocalTrack
   videoElement?: HTMLVideoElement
   videoElementLoaded?: boolean
 
@@ -85,6 +86,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
     this.source = opts.track as MediaStreamTrack
     this.sourceSettings = this.source!.getSettings()
+    this.localTrack = opts.localTrack
     this.videoElement = opts.element as HTMLVideoElement
 
     await this._initVirtualBackgroundImage()
@@ -100,17 +102,20 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
     this.segmentationMask = new ImageData(PROCESSING_WIDTH, PROCESSING_HEIGHT)
     // Only a failure past the download proves the browser cannot segment.
+    // The wasm loader script and the model are both fetched inside
+    // initSegmenter, so a download failure still lands here with
+    // downloaded=false and keeps the saved effect.
     let downloaded = false
     try {
       const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_PATH_WASM)
-      downloaded = true
       await this.initSegmenter(vision)
+      downloaded = true
       // MediaPipe sets up its graph on the first frame and throws there when
       // the browser cannot run it.
       this.imageSegmenter!.segmentForVideo(
         this.segmentationMask,
         performance.now(),
-        () => {}
+        (result) => result.close()
       )
     } catch (error) {
       dropUnavailableEffect(this, opts.localTrack, error, downloaded)
@@ -171,7 +176,11 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
   onTimerMessage(response: { data: { id: number } }) {
     if (response.data.id === TIMEOUT_TICK) {
-      this.process()
+      // A failure past the probe must drop the effect like one at init,
+      // or the frozen processed track stays attached.
+      this.process().catch((error) => {
+        dropUnavailableEffect(this, this.localTrack, error, true)
+      })
     }
   }
 

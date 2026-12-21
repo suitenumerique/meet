@@ -5,6 +5,7 @@ import {
   MEDIAPIPE_PATH_WASM,
   SELFIE_SEGMENTER_MODEL_PATH,
 } from '.'
+import { isSegmentationUnavailable } from './segmentationCheck'
 
 /**
  * Warm the browser caches with what a background effect needs, ahead of
@@ -117,7 +118,8 @@ const preloadWasm = once(async () => {
  * LiveKit connection quality): only the light assets are then preloaded.
  */
 export const preloadEffectsAssets = ({ isConstrained = false } = {}) => {
-  if (!BackgroundProcessorFactory.isSupported()) return
+  if (!BackgroundProcessorFactory.isSupported() || isSegmentationUnavailable())
+    return
 
   for (let index = 0; index < PRESET_BACKGROUNDS_COUNT; index++) {
     preloadImage(getPresetBackgroundPaths(index).thumbnailPath)

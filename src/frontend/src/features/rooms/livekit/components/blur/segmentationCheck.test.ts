@@ -57,8 +57,8 @@ describe('markSegmentationUnavailable', () => {
     const { check } = await load()
     const listener = vi.fn()
     check.onSegmentationUnavailable(listener)
-    check.markSegmentationUnavailable()
-    check.markSegmentationUnavailable()
+    check.markSegmentationUnavailable(true)
+    check.markSegmentationUnavailable(true)
     expect(check.isSegmentationUnavailable()).toBe(true)
     expect(listener).toHaveBeenCalledOnce()
   })
@@ -80,6 +80,24 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
       },
     }
   }
+
+  // Switching effects, setProcessor stops the previous one before it assigns
+  // the new one, so the track briefly holds no effect.
+  it('removes itself once the track takes it after a swap', async () => {
+    segmentForVideo.mockImplementation(() => {
+      throw new Error('unsupported shader version')
+    })
+    const { effect } = await load()
+    const { opts, stopProcessor, track } = options()
+    const failing = new effect.UnifiedBackgroundTrackProcessor(blur)
+    // @ts-expect-error the test passes only what init reads
+    await failing.init(opts)
+    await flush()
+    expect(stopProcessor).not.toHaveBeenCalled()
+    track.current = failing
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(stopProcessor).toHaveBeenCalledOnce()
+  })
 
   it('leaves alone an effect chosen while the failing one started', async () => {
     segmentForVideo.mockImplementation(() => {

@@ -32,15 +32,13 @@ beforeEach(() => {
 })
 
 describe('BackgroundProcessorFactory', () => {
-  it('offers and builds effects until segmentation fails, then neither', async () => {
+  it('builds effects until segmentation fails, then none', async () => {
     const { check, blur } = await load()
     const config = { type: 'blur', blurRadius: 10 } as Parameters<
       typeof blur.BackgroundProcessorFactory.getProcessor
     >[0]
-    expect(blur.BackgroundProcessorFactory.isSupported()).toBe(true)
     expect(blur.BackgroundProcessorFactory.getProcessor(config)).toBeDefined()
-    check.markSegmentationUnavailable()
-    expect(blur.BackgroundProcessorFactory.isSupported()).toBe(false)
+    check.markSegmentationUnavailable(true)
     expect(blur.BackgroundProcessorFactory.getProcessor(config)).toBeUndefined()
   })
 })

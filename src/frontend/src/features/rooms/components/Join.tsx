@@ -15,7 +15,6 @@ import {
 import { SelectDevice } from '../livekit/components/controls/Device/SelectDevice'
 import { ToggleDevice } from '../livekit/components/controls/Device/ToggleDevice'
 import { BackgroundProcessorFactory } from '../livekit/components/blur'
-import { isSegmentationUnavailable } from '../livekit/components/blur/segmentationCheck'
 import { useEffectsPreload } from '../livekit/hooks/useEffectsPreload'
 import { Lobby } from './Lobby'
 import { openPermissionsDialog } from '@/stores/permissions'
@@ -278,13 +277,7 @@ const Effects = ({
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const { hoverProps, focusProps } = useEffectsPreload()
 
-  // A browser whose effect failed keeps the entry, so the dialog explains
-  // why effects are not available rather than vanishing.
-  if (
-    (!BackgroundProcessorFactory.isSupported() &&
-      !isSegmentationUnavailable()) ||
-    isMobileBrowser()
-  ) {
+  if (!BackgroundProcessorFactory.isSupported() || isMobileBrowser()) {
     return null
   }
 

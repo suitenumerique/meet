@@ -42,8 +42,7 @@ export class BackgroundProcessorFactory {
 
   static isSupported() {
     return (
-      !isSegmentationUnavailable() &&
-      (supportsBackgroundProcessors() || BackgroundCustomProcessor.isSupported)
+      supportsBackgroundProcessors() || BackgroundCustomProcessor.isSupported
     )
   }
 

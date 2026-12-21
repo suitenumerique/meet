@@ -49,16 +49,13 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   }
 
   async init(opts: ProcessorOptions<Track.Kind>) {
-    // Only a failure on the frame proves the browser cannot segment.
-    let started = false
-    try {
-      await this.processor.init(opts)
-      started = true
-      this.segmentOneFrame()
-    } catch (error) {
-      dropUnavailableEffect(this, opts.localTrack, error, started)
+    if (
+      !(await this.startAndSegmentOneFrame(
+        () => this.processor.init(opts),
+        opts
+      ))
+    )
       return
-    }
     // Embedded (token) mode: the constructor passed the raw imagePath,
     // whose native load cannot carry the Authorization header. Swap it
     // for a resolved blob object URL. No-op in regular mode.
@@ -73,13 +70,25 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   // A camera unmuted or switched restarts the effect, which builds a new
   // segmenter, so it is checked again.
   async restart(opts: ProcessorOptions<Track.Kind>) {
+    await this.startAndSegmentOneFrame(() => this.processor.restart(opts), opts)
+  }
+
+  // Runs the library's start, then segments one frame. On a failure it drops
+  // the effect and returns false; only a failure on the frame proves the
+  // browser cannot segment.
+  private async startAndSegmentOneFrame(
+    start: () => Promise<void>,
+    opts: ProcessorOptions<Track.Kind>
+  ) {
     let started = false
     try {
-      await this.processor.restart(opts)
+      await start()
       started = true
       this.segmentOneFrame()
+      return true
     } catch (error) {
       dropUnavailableEffect(this, opts.localTrack, error, started)
+      return false
     }
   }
 
@@ -89,7 +98,7 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
     this.processor.transformer.imageSegmenter?.segmentForVideo(
       new ImageData(16, 16),
       performance.now(),
-      () => {}
+      (result) => result.close()
     )
   }
 

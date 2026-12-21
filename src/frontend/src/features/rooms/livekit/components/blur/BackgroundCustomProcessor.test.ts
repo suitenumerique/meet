@@ -1,0 +1,208 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const reportError = vi.fn()
+const captureEvent = vi.fn()
+const forVisionTasks = vi.fn()
+const createFromOptions = vi.fn()
+const segmentForVideo = vi.fn()
+
+vi.mock('@mediapipe/tasks-vision', () => ({
+  FilesetResolver: {
+    forVisionTasks: (...args: unknown[]) => forVisionTasks(...args),
+  },
+  ImageSegmenter: {
+    createFromOptions: (...args: unknown[]) => createFromOptions(...args),
+  },
+}))
+
+vi.mock('@/features/analytics/telemetry', () => ({
+  reportError: (...args: unknown[]) => reportError(...args),
+  captureEvent: (...args: unknown[]) => captureEvent(...args),
+}))
+
+vi.mock('@/features/files/utils/resolveMediaUrl', () => ({
+  resolveMediaUrlOrFallback: async (url: string) => url,
+}))
+
+vi.mock('.', () => ({
+  SELFIE_SEGMENTER_MODEL_PATH: '/model.tflite',
+  MEDIAPIPE_PATH_WASM: '/wasm',
+}))
+
+vi.mock('./TimerWorker', () => ({
+  CLEAR_TIMEOUT: 2,
+  SET_TIMEOUT: 1,
+  TIMEOUT_TICK: 3,
+  timerWorkerScript: 'timer-worker.js',
+}))
+
+class FakeImageData {
+  data: Uint8ClampedArray
+  constructor(
+    public width: number,
+    public height: number
+  ) {
+    this.data = new Uint8ClampedArray(width * height * 4)
+  }
+}
+
+const makeCtx = () => ({
+  drawImage: vi.fn(),
+  getImageData: () => new FakeImageData(256, 144),
+  putImageData: vi.fn(),
+})
+
+const makeCanvas = () => ({
+  width: 0,
+  height: 0,
+  setAttribute: vi.fn(),
+  getContext: () => makeCtx(),
+  captureStream: () => ({ getVideoTracks: () => [{}] }),
+})
+
+class FakeWorker {
+  onmessage: unknown = null
+  postMessage = vi.fn()
+  terminate = vi.fn()
+}
+
+// Let the timers the effect schedules run.
+const flush = () => new Promise((resolve) => setTimeout(resolve))
+
+const load = async () => ({
+  check: await import('./segmentationCheck'),
+  blur: await import('./BackgroundCustomProcessor'),
+})
+
+beforeEach(() => {
+  vi.resetModules()
+  reportError.mockReset()
+  captureEvent.mockReset()
+  forVisionTasks.mockReset()
+  forVisionTasks.mockResolvedValue({})
+  createFromOptions.mockReset()
+  createFromOptions.mockResolvedValue({ segmentForVideo })
+  segmentForVideo.mockReset()
+  segmentForVideo.mockImplementation((_frame, _ts, callback) => {
+    callback({})
+  })
+  vi.stubGlobal('ImageData', FakeImageData)
+  vi.stubGlobal('Worker', FakeWorker)
+  vi.stubGlobal('document', {
+    querySelector: () => null,
+    createElement: () => makeCanvas(),
+  })
+})
+
+describe('BackgroundCustomProcessor', () => {
+  const config = { type: 'blur', blurRadius: 10 } as never
+
+  const options = () => {
+    const stopProcessor = vi.fn(async () => {})
+    const track = { current: undefined as unknown }
+    const localTrack = {
+      stopProcessor,
+      getProcessor: () => track.current,
+    }
+    return {
+      stopProcessor,
+      localTrack,
+      track,
+      opts: {
+        kind: 'video',
+        track: { getSettings: () => ({ width: 320, height: 240 }) },
+        element: { videoWidth: 320, videoHeight: 240 },
+        localTrack,
+      },
+    }
+  }
+
+  // The wasm loader and the model are fetched by createFromOptions, after
+  // forVisionTasks has resolved.
+  it('drops the effect and keeps it saved when the download fails', async () => {
+    createFromOptions.mockRejectedValue(new Error('Failed to fetch'))
+    const { check, blur } = await load()
+    const cannotSegment = vi.fn()
+    check.onSegmentationUnavailable(cannotSegment)
+    const { opts, stopProcessor, track } = options()
+    const processor = new blur.BackgroundCustomProcessor(config)
+    track.current = processor
+    await processor.init(opts as never)
+    expect(check.isSegmentationUnavailable()).toBe(true)
+    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(false)
+    await flush()
+    expect(stopProcessor).toHaveBeenCalledOnce()
+    expect(processor.timerWorker).toBeUndefined()
+  })
+
+  it('drops the effect when the probe frame throws', async () => {
+    segmentForVideo.mockImplementation(() => {
+      throw new Error('unsupported shader version')
+    })
+    const { check, blur } = await load()
+    const cannotSegment = vi.fn()
+    check.onSegmentationUnavailable(cannotSegment)
+    const { opts, stopProcessor, track } = options()
+    const processor = new blur.BackgroundCustomProcessor(config)
+    track.current = processor
+    await processor.init(opts as never)
+    expect(check.isSegmentationUnavailable()).toBe(true)
+    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(true)
+    await flush()
+    expect(stopProcessor).toHaveBeenCalledOnce()
+    expect(reportError).toHaveBeenCalledOnce()
+    expect(processor.timerWorker).toBeUndefined()
+  })
+
+  it('keeps the effect and arms the worker when the probe frame segments', async () => {
+    const probeResult = { close: vi.fn() }
+    segmentForVideo.mockImplementationOnce((_frame, _ts, callback) =>
+      callback(probeResult)
+    )
+    const { check, blur } = await load()
+    const { opts, localTrack } = options()
+    const processor = new blur.BackgroundCustomProcessor(config)
+    await processor.init(opts as never)
+    expect(check.isSegmentationUnavailable()).toBe(false)
+    expect(probeResult.close).toHaveBeenCalledOnce()
+    expect(localTrack.stopProcessor).not.toHaveBeenCalled()
+    expect(processor.timerWorker).toBeDefined()
+    // @ts-expect-error the stub element takes the callback the code assigns
+    processor.videoElement.onloadeddata()
+    expect(processor.timerWorker!.postMessage).toHaveBeenCalledOnce()
+  })
+
+  it('drops the effect when segmentation fails past the probe', async () => {
+    segmentForVideo.mockImplementation((_frame, _ts, callback) => {
+      if (segmentForVideo.mock.calls.length === 1) {
+        callback({ close: () => {} })
+        return
+      }
+      throw new Error('shader failed on a real frame')
+    })
+    const { check, blur } = await load()
+    const cannotSegment = vi.fn()
+    check.onSegmentationUnavailable(cannotSegment)
+    const { opts, stopProcessor, track } = options()
+    const processor = new blur.BackgroundCustomProcessor(config)
+    track.current = processor
+    await processor.init(opts as never)
+    expect(check.isSegmentationUnavailable()).toBe(false)
+    // @ts-expect-error the stub element takes the callback the code assigns
+    processor.videoElement.onloadeddata()
+    const armedCalls = (
+      processor.timerWorker!.postMessage as ReturnType<typeof vi.fn>
+    ).mock.calls.length
+    processor.onTimerMessage({ data: { id: 3 } })
+    await flush()
+    await flush()
+    expect(check.isSegmentationUnavailable()).toBe(true)
+    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(true)
+    expect(stopProcessor).toHaveBeenCalledOnce()
+    expect(reportError).toHaveBeenCalledOnce()
+    expect(
+      (processor.timerWorker!.postMessage as ReturnType<typeof vi.fn>).mock
+        .calls.length
+    ).toBe(armedCalls)
+  })
+})

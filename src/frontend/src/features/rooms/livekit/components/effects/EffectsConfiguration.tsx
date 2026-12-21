@@ -1,5 +1,12 @@
 import { type LocalVideoTrack, Track } from 'livekit-client'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   BackgroundProcessorFactory,
@@ -117,7 +124,8 @@ export const EffectsConfiguration = ({
   const { t } = useTranslation('rooms', { keyPrefix: 'effects' })
   const { toggle, enabled } = useTrackToggle({ source: Track.Source.Camera })
   const [processorPending, setProcessorPending] = useState(false)
-  const [segmentationUnavailable, setSegmentationUnavailable] = useState(
+  const segmentationUnavailable = useSyncExternalStore(
+    onSegmentationUnavailable,
     isSegmentationUnavailable
   )
   const notAvailableRef = useRef<HTMLDivElement>(null)
@@ -205,14 +213,10 @@ export const EffectsConfiguration = ({
   const effectClickInFlight = useRef(false)
   const focusNotAvailable = useRef(false)
   useEffect(() => {
-    const unsubscribe = onSegmentationUnavailable(() => {
+    return onSegmentationUnavailable(() => {
       focusNotAvailable.current = effectClickInFlight.current
-      setSegmentationUnavailable(true)
-      announceEffectStatusMessage(t('notAvailable'))
+      announceEffectStatusMessage(t('unavailableHere'))
     })
-    // A failure between the first render and this subscription.
-    if (isSegmentationUnavailable()) setSegmentationUnavailable(true)
-    return unsubscribe
   }, [announceEffectStatusMessage, t])
   // Runs once the message has rendered in place of the options.
   useEffect(() => {
@@ -221,6 +225,13 @@ export const EffectsConfiguration = ({
       notAvailableRef.current?.focus()
     }
   }, [segmentationUnavailable])
+
+  // We split the error state in 2 parts so that there are no visual glitches when closing the alert
+  const [personalBackgroundHasError, setPersonalBackgroundHasError] =
+    useState<boolean>(false)
+  const [personalBackgroundError, setPersonalBackgroundError] = useState<
+    'file_too_large' | 'invalid_file_type' | 'apply_failed' | null
+  >(null)
 
   const toggleEffect = useCallback(
     async (config: ProcessorConfig) => {
@@ -238,35 +249,39 @@ export const EffectsConfiguration = ({
       // A camera the click turned on goes back off when the effect it was
       // turned on for cannot run.
       const cameraWasOff = !videoTrack || !enabled
-      const restoreCameraIfEffectDropped = async () => {
-        if (cameraWasOff && isSegmentationUnavailable()) await toggle(false)
-      }
 
-      if (!videoTrack) {
-        /**
-         * Special case: if no video track is available, then we must pass directly the processor into the
-         * toggle call. Otherwise, the rest of the function below would not have a videoTrack to call
-         * setProcessor on.
-         *
-         * We arrive in this condition when we enter the room with the camera already off.
-         */
-        const newProcessorTmp = BackgroundProcessorFactory.getProcessor(config)!
-        await toggle(true, {
-          processor: newProcessorTmp,
-        })
-        await restoreCameraIfEffectDropped()
-        effectClickInFlight.current = false
-        setTimeout(() => setProcessorPending(false))
-        return
-      }
-
-      if (!enabled) {
-        await toggle(true)
-      }
-
-      const processor =
-        videoTrack?.getProcessor() as BackgroundProcessorInterface
       try {
+        if (!videoTrack) {
+          /**
+           * Special case: if no video track is available, then we must pass directly the processor into the
+           * toggle call. Otherwise, the rest of the function below would not have a videoTrack to call
+           * setProcessor on.
+           *
+           * We arrive in this condition when we enter the room with the camera already off.
+           */
+          const newProcessorTmp =
+            BackgroundProcessorFactory.getProcessor(config)!
+          await toggle(true, {
+            processor: newProcessorTmp,
+          })
+          if (isSegmentationUnavailable()) await toggle(false)
+          return
+        }
+
+        if (!enabled) {
+          await toggle(true)
+        }
+
+        // The camera enable restarts the running processor, which can latch
+        // the unavailability flag mid-flight and make getProcessor return
+        // undefined below.
+        if (!wasSelectedBeforeToggle && isSegmentationUnavailable()) {
+          if (cameraWasOff) await toggle(false)
+          return
+        }
+
+        const processor =
+          videoTrack.getProcessor() as BackgroundProcessorInterface
         if (wasSelectedBeforeToggle) {
           // Stop processor.
           await videoTrack.stopProcessor()
@@ -287,7 +302,7 @@ export const EffectsConfiguration = ({
           }
           await videoTrack.setProcessor(newProcessor)
           if (isSegmentationUnavailable()) {
-            await restoreCameraIfEffectDropped()
+            if (cameraWasOff) await toggle(false)
             return
           }
           saveProcessorConfig(config)
@@ -302,6 +317,9 @@ export const EffectsConfiguration = ({
         reportError('effects_processor_failure', error, {
           context: 'Error applying effect:',
         })
+        // Shown in the panel's one error dialog, shared with background uploads.
+        setPersonalBackgroundError('apply_failed')
+        setPersonalBackgroundHasError(true)
       } finally {
         effectClickInFlight.current = false
         // Without setTimeout the DOM is not refreshing when updating the options.
@@ -316,12 +334,6 @@ export const EffectsConfiguration = ({
   const canUploadBackground =
     isLoggedIn === true &&
     appConfig?.background_image?.upload_is_enabled === true
-  // We split the error state in 2 parts so that there are no visual glitches when closing the alert
-  const [personalBackgroundHasError, setPersonalBackgroundHasError] =
-    useState<boolean>(false)
-  const [personalBackgroundError, setPersonalBackgroundError] = useState<
-    'file_too_large' | 'invalid_file_type' | null
-  >(null)
   const createFileMutation = useCreateFile()
   const fileBeingUploadedObjectUrlRef = useRef<string | null>(null)
   useEffect(() => {
@@ -1010,7 +1022,9 @@ export const EffectsConfiguration = ({
           </div>
         ) : (
           <Information ref={notAvailableRef} tabIndex={-1}>
-            <Text variant="sm">{t('notAvailable')}</Text>
+            <Text variant="sm">
+              {t(segmentationUnavailable ? 'unavailableHere' : 'notAvailable')}
+            </Text>
           </Information>
         )}
       </div>
