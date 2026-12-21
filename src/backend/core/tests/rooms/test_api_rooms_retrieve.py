@@ -277,6 +277,7 @@ def test_api_rooms_retrieve_public_forbidden_answers_trusted_to_anonymous():
         "id": str(room.id),
         "name": room.name,
         "slug": room.slug,
+        "encryption_mode": "none",
     }
     room.refresh_from_db()
     assert room.access_level == RoomAccessLevel.PUBLIC

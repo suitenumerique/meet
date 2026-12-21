@@ -97,6 +97,7 @@ def test_forbid_public_rooms_pushes_the_level_to_live_rooms(
         metadata={
             "configuration": live_room.configuration,
             "access_level": RoomAccessLevel.TRUSTED,
+            "encryption_mode": live_room.encryption_mode,
         },
     )
     assert "Pushed the new level to 1 live meeting(s)." in capsys.readouterr().out
