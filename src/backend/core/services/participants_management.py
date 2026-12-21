@@ -125,7 +125,15 @@ class ParticipantsManagement:
         permission: Optional[Dict] = None,
         name: Optional[str] = None,
     ):
-        """Update participant properties such as metadata, attributes, permissions, or name."""
+        """Update participant properties such as metadata, attributes, permissions, or name.
+
+        Fields left to `None` are not updated. When `metadata` is `None`, the field
+        is left unset rather than set to `json.dumps(None)`, which would overwrite
+        the metadata with "null": LiveKit treats an empty metadata value as a no-op.
+        Pass an empty dict to reset the metadata of a participant.
+
+        See https://docs.livekit.io/reference/other/roomservice-api/#updateparticipant
+        """
 
         lkapi = utils.create_livekit_client()
 
@@ -134,7 +142,7 @@ class ParticipantsManagement:
                 UpdateParticipantRequest(
                     room=room_name,
                     identity=identity,
-                    metadata=json.dumps(metadata),
+                    metadata=json.dumps(metadata) if metadata is not None else None,
                     permission=permission,
                     attributes=attributes,
                     name=name,
