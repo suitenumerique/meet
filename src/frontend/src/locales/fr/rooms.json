@@ -911,6 +911,7 @@
       "assign": "Salle de {{name}}",
       "open": "Ouvrir les salles",
       "recording": "Ouvrir les salles arrête l'enregistrement.",
+      "recordingSaving": "L'enregistrement est en cours de sauvegarde. Vous pourrez ouvrir les salles une fois terminé.",
       "notInBrowser": "Les participants qui n'ont pas rejoint depuis un navigateur, par téléphone par exemple, ne peuvent pas être placés dans une salle."
     },
     "active": {

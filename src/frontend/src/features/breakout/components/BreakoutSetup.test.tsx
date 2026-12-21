@@ -129,6 +129,16 @@ describe('BreakoutSetup', () => {
     )
   })
 
+  it('keeps Open disabled while a recording is saving, and says why', () => {
+    h.metadata = JSON.stringify({ recording_status: 'saving' })
+    h.participants = [guest]
+    breakoutSetupStore.assignments = { 'guest-1': 0 }
+    renderSetup()
+    expect(screen.getByText('setup.recordingSaving')).toBeTruthy()
+    const open = screen.getByRole('button', { name: 'setup.open' })
+    expect(open.hasAttribute('disabled')).toBe(true)
+  })
+
   it('sends the host by identity alone, "(you)" being shown and never sent', async () => {
     breakoutSetupStore.assignments = { me: 0 }
     renderSetup()

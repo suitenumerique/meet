@@ -46,10 +46,14 @@ export const BreakoutSetup = ({ roomId }: { roomId: string }) => {
     t('roomName', { number: i + 1 })
   )
   // A recording would hear every room, so Open stops it, and says so first.
+  const recordingStatus = useRoomMetadata()?.recording_status
   const isRecording = [
     RecordingStatus.Starting,
     RecordingStatus.Started,
-  ].includes(useRoomMetadata()?.recording_status)
+  ].includes(recordingStatus)
+  // A saving recording keeps its row active until the file is written, and
+  // nothing can stop it sooner, so Open waits for the save.
+  const isSaving = recordingStatus === RecordingStatus.Saving
   const roomItems = [
     { value: UNASSIGNED, label: t('setup.unassignedOption') },
     ...roomNames.map((label, value) => ({ value, label })),
@@ -81,7 +85,7 @@ export const BreakoutSetup = ({ roomId }: { roomId: string }) => {
     opening.current = true
     open.mutate()
   }
-  const canOpen = !open.isPending && placed
+  const canOpen = !open.isPending && placed && !isSaving
   useOpenShortcut(openRooms, canOpen)
 
   // Deals the guests across the rooms at random. Hosts keep whatever room
@@ -146,6 +150,7 @@ export const BreakoutSetup = ({ roomId }: { roomId: string }) => {
         <Text variant="warning">{t('setup.notInBrowser')}</Text>
       )}
       {isRecording && <Text variant="warning">{t('setup.recording')}</Text>}
+      {isSaving && <Text variant="warning">{t('setup.recordingSaving')}</Text>}
       {open.isError && <ErrorNote error={open.error} />}
       <Button
         variant="primary"
