@@ -38,7 +38,7 @@ describe('BackgroundProcessorFactory', () => {
       typeof blur.BackgroundProcessorFactory.getProcessor
     >[0]
     expect(blur.BackgroundProcessorFactory.getProcessor(config)).toBeDefined()
-    check.markSegmentationUnavailable(true)
+    check.markSegmentationUnavailable()
     expect(blur.BackgroundProcessorFactory.getProcessor(config)).toBeUndefined()
   })
 })

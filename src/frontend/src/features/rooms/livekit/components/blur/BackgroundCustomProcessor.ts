@@ -19,7 +19,7 @@ import {
   MEDIAPIPE_PATH_WASM,
 } from '.'
 import { captureEvent } from '@/features/analytics/telemetry.ts'
-import { dropUnavailableEffect } from './segmentationCheck'
+import { clearDropReason, dropUnavailableEffect } from './segmentationCheck'
 
 const PROCESSING_WIDTH = 256
 const PROCESSING_HEIGHT = 144
@@ -118,9 +118,14 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
         (result) => result.close()
       )
     } catch (error) {
+      // No output, so livekit keeps the camera itself on every sender.
+      this.processedTrack?.stop()
+      this.processedTrack = undefined
       dropUnavailableEffect(this, opts.localTrack, error, downloaded)
       return
     }
+    // A start or restart that succeeded gives the effect its output back.
+    clearDropReason(this)
     this._initWorker()
 
     captureEvent('firefox-blurring-init', {})
@@ -386,6 +391,12 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     })
 
     this.timerWorker?.terminate()
+    this.timerWorker = undefined
+    // A restart whose download fails keeps no new segmenter, and the stop
+    // that follows destroys again: close each one once.
     this.imageSegmenter?.close()
+    this.imageSegmenter = undefined
+    this.processedTrack?.stop()
+    this.processedTrack = undefined
   }
 }

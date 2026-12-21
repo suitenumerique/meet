@@ -5,6 +5,7 @@ const captureEvent = vi.fn()
 const forVisionTasks = vi.fn()
 const createFromOptions = vi.fn()
 const segmentForVideo = vi.fn()
+const outputStop = vi.fn()
 
 vi.mock('@mediapipe/tasks-vision', () => ({
   FilesetResolver: {
@@ -57,7 +58,7 @@ const makeCanvas = () => ({
   height: 0,
   setAttribute: vi.fn(),
   getContext: () => makeCtx(),
-  captureStream: () => ({ getVideoTracks: () => [{}] }),
+  captureStream: () => ({ getVideoTracks: () => [{ stop: outputStop }] }),
 })
 
 class FakeWorker {
@@ -76,15 +77,16 @@ const load = async () => ({
 
 beforeEach(() => {
   vi.resetModules()
+  outputStop.mockReset()
   reportError.mockReset()
   captureEvent.mockReset()
   forVisionTasks.mockReset()
   forVisionTasks.mockResolvedValue({})
   createFromOptions.mockReset()
-  createFromOptions.mockResolvedValue({ segmentForVideo })
+  createFromOptions.mockResolvedValue({ segmentForVideo, close: () => {} })
   segmentForVideo.mockReset()
   segmentForVideo.mockImplementation((_frame, _ts, callback) => {
-    callback({})
+    callback({ close: () => {} })
   })
   vi.stubGlobal('ImageData', FakeImageData)
   vi.stubGlobal('Worker', FakeWorker)
@@ -119,18 +121,18 @@ describe('BackgroundCustomProcessor', () => {
 
   // The wasm loader and the model are fetched by createFromOptions, after
   // forVisionTasks has resolved.
-  it('drops the effect and keeps it saved when the download fails', async () => {
+  it('drops the effect and leaves effects on when the download fails', async () => {
     createFromOptions.mockRejectedValue(new Error('Failed to fetch'))
     const { check, blur } = await load()
-    const cannotSegment = vi.fn()
-    check.onSegmentationUnavailable(cannotSegment)
+    const unavailable = vi.fn()
+    check.onSegmentationUnavailable(unavailable)
     const { opts, stopProcessor, track } = options()
     const processor = new blur.BackgroundCustomProcessor(config)
     track.current = processor
     await processor.init(opts as never)
-    expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(false)
-    await flush()
+    expect(check.isSegmentationUnavailable()).toBe(false)
+    expect(check.dropReason(processor)).toBe('start-failed')
+    expect(unavailable).not.toHaveBeenCalled()
     expect(stopProcessor).toHaveBeenCalledOnce()
     expect(processor.timerWorker).toBeUndefined()
   })
@@ -140,18 +142,21 @@ describe('BackgroundCustomProcessor', () => {
       throw new Error('unsupported shader version')
     })
     const { check, blur } = await load()
-    const cannotSegment = vi.fn()
-    check.onSegmentationUnavailable(cannotSegment)
+    const unavailable = vi.fn()
+    check.onSegmentationUnavailable(unavailable)
     const { opts, stopProcessor, track } = options()
     const processor = new blur.BackgroundCustomProcessor(config)
     track.current = processor
     await processor.init(opts as never)
     expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(true)
-    await flush()
+    expect(check.dropReason(processor)).toBe('cannot-segment')
+    expect(unavailable).toHaveBeenCalledOnce()
     expect(stopProcessor).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledOnce()
     expect(processor.timerWorker).toBeUndefined()
+    // No output, so livekit leaves the camera itself on the senders.
+    expect(processor.processedTrack).toBeUndefined()
+    expect(outputStop).toHaveBeenCalledOnce()
   })
 
   it('keeps the effect and arms the worker when the probe frame segments', async () => {
@@ -170,6 +175,31 @@ describe('BackgroundCustomProcessor', () => {
     // @ts-expect-error the stub element takes the callback the code assigns
     processor.videoElement.onloadeddata()
     expect(processor.timerWorker!.postMessage).toHaveBeenCalledOnce()
+    // A restart destroys and starts again; the old canvas capture must end.
+    await processor.destroy()
+    expect(outputStop).toHaveBeenCalledOnce()
+    expect(processor.processedTrack).toBeUndefined()
+  })
+
+  // A camera switch restarts the effect: destroy, then init again.
+  it('closes each segmenter once across a failed restart, and clears the drop on a good one', async () => {
+    const close = vi.fn()
+    createFromOptions.mockResolvedValue({ segmentForVideo, close })
+    const { check, blur } = await load()
+    const { opts, stopProcessor, track } = options()
+    const processor = new blur.BackgroundCustomProcessor(config)
+    track.current = processor
+    await processor.init(opts as never)
+    createFromOptions.mockRejectedValueOnce(new Error('Failed to fetch'))
+    await processor.restart(opts as never)
+    expect(check.dropReason(processor)).toBe('start-failed')
+    expect(stopProcessor).toHaveBeenCalledOnce()
+    // The stop that follows destroys the effect again.
+    await processor.destroy()
+    expect(close).toHaveBeenCalledOnce()
+    await processor.restart(opts as never)
+    expect(check.dropReason(processor)).toBeUndefined()
+    expect(processor.processedTrack).toBeDefined()
   })
 
   it('drops the effect when segmentation fails past the probe', async () => {
@@ -181,8 +211,8 @@ describe('BackgroundCustomProcessor', () => {
       throw new Error('shader failed on a real frame')
     })
     const { check, blur } = await load()
-    const cannotSegment = vi.fn()
-    check.onSegmentationUnavailable(cannotSegment)
+    const unavailable = vi.fn()
+    check.onSegmentationUnavailable(unavailable)
     const { opts, stopProcessor, track } = options()
     const processor = new blur.BackgroundCustomProcessor(config)
     track.current = processor
@@ -197,7 +227,7 @@ describe('BackgroundCustomProcessor', () => {
     await flush()
     await flush()
     expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(cannotSegment).toHaveBeenCalledExactlyOnceWith(true)
+    expect(unavailable).toHaveBeenCalledOnce()
     expect(stopProcessor).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledOnce()
     expect(

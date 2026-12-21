@@ -11,7 +11,11 @@ import {
   MEDIAPIPE_PATH_WASM,
   SELFIE_SEGMENTER_MODEL_PATH,
 } from '.'
-import { dropUnavailableEffect } from './segmentationCheck'
+import {
+  clearDropReason,
+  dropReason,
+  dropUnavailableEffect,
+} from './segmentationCheck'
 
 export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInterface {
   processor: BackgroundProcessorWrapper
@@ -85,6 +89,7 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
       await start()
       started = true
       this.segmentOneFrame()
+      clearDropReason(this)
       return true
     } catch (error) {
       dropUnavailableEffect(this, opts.localTrack, error, started)
@@ -135,8 +140,10 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
     return this.processor.name
   }
 
-  get processedTrack() {
-    return this.processor.processedTrack
+  // A dropped effect has no output, so livekit keeps the camera itself on
+  // every sender, whether it assigns the effect or restarts it.
+  get processedTrack(): MediaStreamTrack | undefined {
+    return dropReason(this) ? undefined : this.processor.processedTrack
   }
 
   get options() {

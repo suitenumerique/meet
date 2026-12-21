@@ -138,6 +138,4 @@ export const saveProcessorConfig = (
 
 // An effect this browser cannot segment for is not saved for the next camera;
 // one whose start failed otherwise, a download for one, stays saved.
-onSegmentationUnavailable((cannotSegment) => {
-  if (cannotSegment) saveProcessorConfig(undefined)
-})
+onSegmentationUnavailable(() => saveProcessorConfig(undefined))

@@ -1,4 +1,8 @@
-import { type LocalVideoTrack, Track } from 'livekit-client'
+import {
+  type LocalVideoTrack,
+  Track,
+  type TrackProcessor,
+} from 'livekit-client'
 import {
   useCallback,
   useEffect,
@@ -15,6 +19,7 @@ import {
   ProcessorType,
 } from '../blur'
 import {
+  dropReason,
   isSegmentationUnavailable,
   onSegmentationUnavailable,
 } from '../blur/segmentationCheck'
@@ -233,6 +238,12 @@ export const EffectsConfiguration = ({
     'file_too_large' | 'invalid_file_type' | 'apply_failed' | null
   >(null)
 
+  // Shown in the panel's one error dialog, shared with background uploads.
+  const showApplyFailed = useCallback(() => {
+    setPersonalBackgroundError('apply_failed')
+    setPersonalBackgroundHasError(true)
+  }, [])
+
   const toggleEffect = useCallback(
     async (config: ProcessorConfig) => {
       setProcessorPending(true)
@@ -249,6 +260,16 @@ export const EffectsConfiguration = ({
       // A camera the click turned on goes back off when the effect it was
       // turned on for cannot run.
       const cameraWasOff = !videoTrack || !enabled
+      // The effect resolves even when it dropped itself, so the click reads
+      // what became of it: effects off for this browser show the panel's
+      // message, a start that failed opens the error dialog and saves nothing.
+      const droppedBy = async (effect: TrackProcessor<Track.Kind>) => {
+        const reason = dropReason(effect)
+        if (!reason) return false
+        if (cameraWasOff) await toggle(false)
+        if (reason === 'start-failed') showApplyFailed()
+        return true
+      }
 
       try {
         if (!videoTrack) {
@@ -264,7 +285,7 @@ export const EffectsConfiguration = ({
           await toggle(true, {
             processor: newProcessorTmp,
           })
-          if (isSegmentationUnavailable()) await toggle(false)
+          await droppedBy(newProcessorTmp)
           return
         }
 
@@ -301,14 +322,11 @@ export const EffectsConfiguration = ({
             await videoTrack.stopProcessor()
           }
           await videoTrack.setProcessor(newProcessor)
-          if (isSegmentationUnavailable()) {
-            if (cameraWasOff) await toggle(false)
-            return
-          }
+          if (await droppedBy(newProcessor)) return
           saveProcessorConfig(config)
         } else {
           await processor?.update(config)
-          if (isSegmentationUnavailable()) return
+          if (await droppedBy(processor)) return
           saveProcessorConfig(config)
         }
 
@@ -317,16 +335,21 @@ export const EffectsConfiguration = ({
         reportError('effects_processor_failure', error, {
           context: 'Error applying effect:',
         })
-        // Shown in the panel's one error dialog, shared with background uploads.
-        setPersonalBackgroundError('apply_failed')
-        setPersonalBackgroundHasError(true)
+        showApplyFailed()
       } finally {
         effectClickInFlight.current = false
         // Without setTimeout the DOM is not refreshing when updating the options.
         setTimeout(() => setProcessorPending(false))
       }
     },
-    [enabled, selectedId, toggle, updateEffectStatusMessage, videoTrack]
+    [
+      enabled,
+      selectedId,
+      showApplyFailed,
+      toggle,
+      updateEffectStatusMessage,
+      videoTrack,
+    ]
   )
 
   const { data: appConfig } = useConfig()

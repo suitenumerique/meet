@@ -9,6 +9,7 @@
   },
   "muted": "{{name}} silenciou seu microfone. Nenhum participante pode ouvi-lo.",
   "openChat": "Abrir chat",
+  "effectsUnavailable": "Os efeitos de fundo foram desativados: não funcionam neste navegador e dispositivo. Sua câmera funciona sem eles.",
   "chatMessageReceived": "{{name}} diz: {{message}}",
   "lowerHand": {
     "auto": "Parece que você começou a falar, então sua mão será abaixada.",

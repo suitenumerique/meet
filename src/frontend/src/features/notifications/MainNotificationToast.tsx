@@ -20,6 +20,9 @@ import { useParams } from 'wouter'
 import { getRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
 import { SPEAKER_ATTRIBUTE } from '@/features/participants/api/updateParticipantSpeaker'
 import { useHasLockedSource } from '@/features/rooms/livekit/hooks/useRoomPublishSources'
+import { onSegmentationUnavailable } from '@/features/rooms/livekit/components/blur/segmentationCheck'
+
+let effectsToastShown = false
 
 export const MainNotificationToast = () => {
   const room = useRoomContext()
@@ -62,6 +65,23 @@ export const MainNotificationToast = () => {
       room.off(RoomEvent.ChatMessage, handleChatMessage)
     }
   }, [room, triggerNotificationSound, announce, t])
+
+  // Effects turned off for this browser: the effects panel says so itself
+  // when open, so the room tells the user only while it is closed. The
+  // latch may have fired on the Join page, before this component existed,
+  // so the listener asks to hear the current state on mount. A remount
+  // replays it too, so the toast shows once per page.
+  useEffect(() => {
+    return onSegmentationUnavailable(() => {
+      if (effectsToastShown || layoutStore.activePanelId === PanelId.EFFECTS)
+        return
+      effectsToastShown = true
+      toastQueue.add(
+        { type: NotificationType.EffectsUnavailable },
+        { timeout: NotificationDuration.EFFECTS_UNAVAILABLE }
+      )
+    }, true)
+  }, [])
 
   const handleEmoji = useCallback(
     (emoji: string, participant: Participant) => {
