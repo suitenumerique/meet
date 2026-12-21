@@ -18,6 +18,7 @@
     "auto": "Você entrou em uma reunião grande. Seu microfone foi silenciado automaticamente.",
     "dismiss": "Ativar microfone"
   },
+  "connectionRecovered": "Você voltou para a reunião. Seu microfone e sua câmera estão desligados.",
   "reaction": {
     "description": "{{name}} reagiu com {{emoji}}"
   },

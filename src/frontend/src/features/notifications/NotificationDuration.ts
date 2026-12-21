@@ -7,6 +7,7 @@ export enum ToastDuration {
 
 export const NotificationDuration = {
   ALERT: ToastDuration.SHORT,
+  CONNECTION_RECOVERED: ToastDuration.LONG,
   MESSAGE: ToastDuration.LONG,
   PARTICIPANT_JOINED: ToastDuration.LONG,
   HAND_RAISED: ToastDuration.LONG,

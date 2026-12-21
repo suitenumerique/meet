@@ -163,6 +163,7 @@ const setup = ({ isEnabled = true } = {}) => {
     connect: vi.fn<RecoveryHost['connect']>(async () => undefined),
     disconnect: vi.fn<RecoveryHost['disconnect']>(async () => undefined),
     setRecovering: vi.fn<RecoveryHost['setRecovering']>(),
+    announceRecovery: vi.fn<RecoveryHost['announceRecovery']>(),
     end: vi.fn<RecoveryHost['end']>(),
     requireLobby: vi.fn<RecoveryHost['requireLobby']>(),
     reportUnexpected: vi.fn<RecoveryHost['reportUnexpected']>(),
@@ -211,6 +212,24 @@ describe('ConnectionRecovery', () => {
     recovery.handleConnected()
     expect(host.setRecovering).toHaveBeenLastCalledWith(false)
     expect(host.end).not.toHaveBeenCalled()
+  })
+
+  it('announces a recovered connection only once an earlier one came up', async () => {
+    const { host, recovery, answerWith } = setup()
+    const AGAIN = credentials('wss://c.example.com', 'RM_again')
+    answerWith(MOVED, AGAIN)
+
+    recovery.handleDisconnected(DisconnectReason.USER_REJECTED)
+    await wait(ROOM_WINDOW_MS)
+    expect(host.connect).toHaveBeenLastCalledWith(MOVED, ANY_SIGNAL)
+    recovery.handleConnected()
+    expect(host.announceRecovery).not.toHaveBeenCalled()
+
+    recovery.handleDisconnected(DisconnectReason.ROOM_DELETED, 'RM_moved')
+    await wait(2 * ROOM_WINDOW_MS)
+    expect(host.connect).toHaveBeenLastCalledWith(AGAIN, ANY_SIGNAL)
+    recovery.handleConnected()
+    expect(host.announceRecovery).toHaveBeenCalledOnce()
   })
 
   it.each([

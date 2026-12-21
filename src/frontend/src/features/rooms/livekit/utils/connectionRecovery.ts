@@ -159,6 +159,7 @@ export interface RecoveryHost {
   connect(credentials: ApiLiveKit, signal: AbortSignal): Promise<void>
   disconnect(): Promise<void>
   setRecovering(isRecovering: boolean): void
+  announceRecovery(): void
   end(reason: RecoveryEndReason): void
   requireLobby(): void
   reportUnexpected(error: unknown): void
@@ -180,11 +181,13 @@ export class ConnectionRecovery {
   }
 
   handleConnected() {
+    const reconnected = this.everConnected
     this.everConnected = true
     this.upSince = Date.now()
     if (this.state !== 'live') return
     this.connected = true
     this.host.setRecovering(false)
+    if (reconnected) this.host.announceRecovery()
   }
 
   handleReconnecting() {

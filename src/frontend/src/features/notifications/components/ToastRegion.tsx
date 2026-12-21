@@ -14,6 +14,7 @@ import { ToastRecordingSaving } from './ToastRecordingSaving'
 import { ToastPermissionsRemoved } from './ToastPermissionsRemoved'
 import { ToastRecordingRequest } from './ToastRecordingRequest'
 import { ToastAutoMuteLargeRoom } from './ToastAutoMuteLargeRoom'
+import { ToastConnectionRecovered } from './ToastConnectionRecovered'
 import { ToastRoleChanged } from '@/features/notifications/components/ToastRoleChanged'
 import { ToastSpeakerChanged } from './ToastSpeakerChanged'
 
@@ -51,6 +52,11 @@ const renderToast = (
     case NotificationType.AutoMuteLargeRoom:
       return (
         <ToastAutoMuteLargeRoom key={toast.key} toast={toast} state={state} />
+      )
+
+    case NotificationType.ConnectionRecovered:
+      return (
+        <ToastConnectionRecovered key={toast.key} toast={toast} state={state} />
       )
 
     case NotificationType.TranscriptionStarted:

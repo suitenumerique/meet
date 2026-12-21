@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { type DisconnectReason, type Room, RoomEvent } from 'livekit-client'
 import { reportError } from '@/features/analytics/telemetry'
 import { useUser } from '@/features/auth/api/useUser'
+import { notifyConnectionRecovered } from '@/features/notifications/utils'
 import { navigateTo } from '@/navigation/navigateTo'
 import { connectionRecoveryStore } from '@/stores/connectionRecovery'
 import { userStore } from '@/stores/user'
@@ -59,6 +60,7 @@ export const useConnectionRecovery = ({
       setRecovering: (isRecovering) => {
         connectionRecoveryStore.isRecovering = isRecovering
       },
+      announceRecovery: () => notifyConnectionRecovered(),
       end: (reason) =>
         navigateTo('feedback', {}, { state: { reason, room_id: roomId } }),
       requireLobby: () => latest.current.onLobbyRequired(),
