@@ -28,9 +28,6 @@ vi.mock('@livekit/track-processors', () => ({
   }),
 }))
 
-// Let the timer the effect schedules after a failed init run.
-const flush = () => new Promise((resolve) => setTimeout(resolve))
-
 const load = async () => ({
   check: await import('./segmentationCheck'),
   effect: await import('./UnifiedBackgroundTrackProcessor'),
@@ -62,18 +59,6 @@ describe('markSegmentationUnavailable', () => {
     check.markSegmentationUnavailable()
     expect(check.isSegmentationUnavailable()).toBe(true)
     expect(listener).toHaveBeenCalledOnce()
-  })
-
-  // The join screen can turn effects off before the room's toast listens.
-  it('tells a listener that asks to replay a latch that already fired', async () => {
-    const { check } = await load()
-    check.markSegmentationUnavailable()
-    const replayed = vi.fn()
-    const later = vi.fn()
-    check.onSegmentationUnavailable(replayed, true)
-    check.onSegmentationUnavailable(later)
-    expect(replayed).toHaveBeenCalledOnce()
-    expect(later).not.toHaveBeenCalled()
   })
 })
 
@@ -213,7 +198,6 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     const working = new effect.UnifiedBackgroundTrackProcessor(blur)
     // @ts-expect-error the test passes only what init reads
     await working.init(opts)
-    await flush()
     expect(check.isSegmentationUnavailable()).toBe(false)
     expect(check.dropReason(working)).toBeUndefined()
     expect(stopProcessor).not.toHaveBeenCalled()

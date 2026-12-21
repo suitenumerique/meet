@@ -154,9 +154,10 @@ describe('BackgroundCustomProcessor', () => {
     expect(stopProcessor).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledOnce()
     expect(processor.timerWorker).toBeUndefined()
-    // No output, so livekit leaves the camera itself on the senders.
+    // No output, so livekit leaves the camera itself on the senders; the
+    // output canvas is built only once a frame segments.
     expect(processor.processedTrack).toBeUndefined()
-    expect(outputStop).toHaveBeenCalledOnce()
+    expect(outputStop).not.toHaveBeenCalled()
   })
 
   it('keeps the effect and arms the worker when the probe frame segments', async () => {
@@ -220,9 +221,10 @@ describe('BackgroundCustomProcessor', () => {
     expect(check.isSegmentationUnavailable()).toBe(false)
     // @ts-expect-error the stub element takes the callback the code assigns
     processor.videoElement.onloadeddata()
-    const armedCalls = (
-      processor.timerWorker!.postMessage as ReturnType<typeof vi.fn>
-    ).mock.calls.length
+    const postMessage = processor.timerWorker!.postMessage as ReturnType<
+      typeof vi.fn
+    >
+    const armedCalls = postMessage.mock.calls.length
     processor.onTimerMessage({ data: { id: 3 } })
     await flush()
     await flush()
@@ -230,9 +232,7 @@ describe('BackgroundCustomProcessor', () => {
     expect(unavailable).toHaveBeenCalledOnce()
     expect(stopProcessor).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledOnce()
-    expect(
-      (processor.timerWorker!.postMessage as ReturnType<typeof vi.fn>).mock
-        .calls.length
-    ).toBe(armedCalls)
+    expect(processor.processedTrack).toBeUndefined()
+    expect(postMessage.mock.calls.length).toBe(armedCalls)
   })
 })

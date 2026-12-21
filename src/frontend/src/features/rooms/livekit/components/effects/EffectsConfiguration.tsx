@@ -260,13 +260,16 @@ export const EffectsConfiguration = ({
       // A camera the click turned on goes back off when the effect it was
       // turned on for cannot run.
       const cameraWasOff = !videoTrack || !enabled
+      const undoCameraOn = async () => {
+        if (cameraWasOff) await toggle(false)
+      }
       // The effect resolves even when it dropped itself, so the click reads
       // what became of it: effects off for this browser show the panel's
       // message, a start that failed opens the error dialog and saves nothing.
       const droppedBy = async (effect: TrackProcessor<Track.Kind>) => {
         const reason = dropReason(effect)
         if (!reason) return false
-        if (cameraWasOff) await toggle(false)
+        await undoCameraOn()
         if (reason === 'start-failed') showApplyFailed()
         return true
       }
@@ -281,7 +284,8 @@ export const EffectsConfiguration = ({
            * We arrive in this condition when we enter the room with the camera already off.
            */
           const newProcessorTmp =
-            BackgroundProcessorFactory.getProcessor(config)!
+            BackgroundProcessorFactory.getProcessor(config)
+          if (!newProcessorTmp) return
           await toggle(true, {
             processor: newProcessorTmp,
           })
@@ -291,14 +295,6 @@ export const EffectsConfiguration = ({
 
         if (!enabled) {
           await toggle(true)
-        }
-
-        // The camera enable restarts the running processor, which can latch
-        // the unavailability flag mid-flight and make getProcessor return
-        // undefined below.
-        if (!wasSelectedBeforeToggle && isSegmentationUnavailable()) {
-          if (cameraWasOff) await toggle(false)
-          return
         }
 
         const processor =
@@ -312,8 +308,14 @@ export const EffectsConfiguration = ({
           (processor.options.type !== config.type &&
             !BackgroundProcessorFactory.hasModernApiSupport())
         ) {
-          // Change processor.
-          const newProcessor = BackgroundProcessorFactory.getProcessor(config)!
+          // Change processor. The camera enable above restarts the running
+          // effect, which can turn effects off mid-click; the factory then
+          // builds none.
+          const newProcessor = BackgroundProcessorFactory.getProcessor(config)
+          if (!newProcessor) {
+            await undoCameraOn()
+            return
+          }
           // IMPORTANT: Must explicitly stop previous processor before setting a new one
           // in browsers without modern API support to prevent UI crashes.
           // This workaround is needed until this issue is resolved:

@@ -11,7 +11,7 @@ import { reportError } from '@/features/analytics/telemetry'
  * for the whole page, or this one start failed, a download for one, which the
  * next attempt may not.
  */
-export type DropReason = 'cannot-segment' | 'start-failed'
+type DropReason = 'cannot-segment' | 'start-failed'
 
 let unavailable = false
 const listeners = new Set<() => void>()
@@ -23,11 +23,6 @@ export const isSegmentationUnavailable = () => unavailable
 // Why this effect was dropped, or undefined while it runs.
 export const dropReason = (effect: TrackProcessor<Track.Kind>) =>
   dropped.get(effect)
-
-// A start or restart that succeeded gives the effect its output back.
-export const clearDropReason = (effect: TrackProcessor<Track.Kind>) => {
-  dropped.delete(effect)
-}
 
 /**
  * Records that this browser cannot run background effects and tells each
@@ -101,23 +96,46 @@ export const dropUnavailableEffect = (
   error: unknown,
   cannotSegment: boolean
 ) => {
+  const reason: DropReason = cannotSegment ? 'cannot-segment' : 'start-failed'
   reportError('effects_processor_failure', error, {
-    context: cannotSegment
-      ? 'Background segmentation unavailable, effect dropped'
-      : 'Background effect failed to start, effect dropped',
+    context:
+      reason === 'cannot-segment'
+        ? 'Background segmentation unavailable, effect dropped'
+        : 'Background effect failed to start, effect dropped',
   })
-  dropped.set(effect, cannotSegment ? 'cannot-segment' : 'start-failed')
-  if (cannotSegment) markSegmentationUnavailable()
+  dropped.set(effect, reason)
+  if (reason === 'cannot-segment') markSegmentationUnavailable()
   stopWhenAttached(effect, localTrack, error)
 }
 
-export const onSegmentationUnavailable = (
-  listener: () => void,
-  replayIfLatched = false
+/**
+ * Runs an effect's start, then segments one frame: MediaPipe sets up its
+ * graph on the first frame and throws there when the browser cannot run it.
+ * On a failure the effect is dropped and this returns false; only a failure
+ * on the frame proves the browser cannot segment, so a download that fails
+ * keeps the saved effect. A start that succeeds, a restart included, gives
+ * the effect its output back.
+ */
+export const startAndSegmentOneFrame = async (
+  effect: TrackProcessor<Track.Kind>,
+  localTrack: LocalTrack | undefined,
+  start: () => Promise<unknown>,
+  segmentOneFrame: () => void
 ) => {
-  // The Join page probes the saved effect before the room's toast exists, so
-  // a listener that mounts now must hear about a latch that already fired.
-  if (replayIfLatched && unavailable) listener()
+  let started = false
+  try {
+    await start()
+    started = true
+    segmentOneFrame()
+    dropped.delete(effect)
+    return true
+  } catch (error) {
+    dropUnavailableEffect(effect, localTrack, error, started)
+    return false
+  }
+}
+
+export const onSegmentationUnavailable = (listener: () => void) => {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)

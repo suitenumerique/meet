@@ -11,11 +11,7 @@ import {
   MEDIAPIPE_PATH_WASM,
   SELFIE_SEGMENTER_MODEL_PATH,
 } from '.'
-import {
-  clearDropReason,
-  dropReason,
-  dropUnavailableEffect,
-} from './segmentationCheck'
+import { dropReason, startAndSegmentOneFrame } from './segmentationCheck'
 
 export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInterface {
   processor: BackgroundProcessorWrapper
@@ -54,9 +50,11 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
 
   async init(opts: ProcessorOptions<Track.Kind>) {
     if (
-      !(await this.startAndSegmentOneFrame(
+      !(await startAndSegmentOneFrame(
+        this,
+        opts.localTrack,
         () => this.processor.init(opts),
-        opts
+        () => this.segmentOneFrame()
       ))
     )
       return
@@ -74,27 +72,12 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   // A camera unmuted or switched restarts the effect, which builds a new
   // segmenter, so it is checked again.
   async restart(opts: ProcessorOptions<Track.Kind>) {
-    await this.startAndSegmentOneFrame(() => this.processor.restart(opts), opts)
-  }
-
-  // Runs the library's start, then segments one frame. On a failure it drops
-  // the effect and returns false; only a failure on the frame proves the
-  // browser cannot segment.
-  private async startAndSegmentOneFrame(
-    start: () => Promise<void>,
-    opts: ProcessorOptions<Track.Kind>
-  ) {
-    let started = false
-    try {
-      await start()
-      started = true
-      this.segmentOneFrame()
-      clearDropReason(this)
-      return true
-    } catch (error) {
-      dropUnavailableEffect(this, opts.localTrack, error, started)
-      return false
-    }
+    await startAndSegmentOneFrame(
+      this,
+      opts.localTrack,
+      () => this.processor.restart(opts),
+      () => this.segmentOneFrame()
+    )
   }
 
   // MediaPipe sets up its GPU steps on the first frame, and a driver that

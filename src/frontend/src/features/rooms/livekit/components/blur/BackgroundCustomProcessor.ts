@@ -19,7 +19,11 @@ import {
   MEDIAPIPE_PATH_WASM,
 } from '.'
 import { captureEvent } from '@/features/analytics/telemetry.ts'
-import { clearDropReason, dropUnavailableEffect } from './segmentationCheck'
+import {
+  dropReason,
+  dropUnavailableEffect,
+  startAndSegmentOneFrame,
+} from './segmentationCheck'
 
 const PROCESSING_WIDTH = 256
 const PROCESSING_HEIGHT = 144
@@ -39,7 +43,13 @@ const DEFAULT_BLUR = '10'
 export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   options: ProcessorConfig
   name: string
-  processedTrack?: MediaStreamTrack | undefined
+  outputTrack?: MediaStreamTrack
+
+  // A dropped effect has no output, so livekit keeps the camera itself on
+  // every sender.
+  get processedTrack(): MediaStreamTrack | undefined {
+    return dropReason(this) ? undefined : this.outputTrack
+  }
 
   source?: MediaStreamTrack
   sourceSettings?: MediaTrackSettings
@@ -90,6 +100,23 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     this.videoElement = opts.element as HTMLVideoElement
 
     await this._initVirtualBackgroundImage()
+
+    this.segmentationMask = new ImageData(PROCESSING_WIDTH, PROCESSING_HEIGHT)
+    // The wasm loader script and the model are both fetched in initSegmenter,
+    // so a download that fails there keeps the saved effect.
+    const segments = await startAndSegmentOneFrame(
+      this,
+      opts.localTrack,
+      () => this.initSegmenter(),
+      () =>
+        this.imageSegmenter!.segmentForVideo(
+          this.segmentationMask!,
+          performance.now(),
+          (result) => result.close()
+        )
+    )
+    if (!segments) return
+
     this._createMainCanvas()
     this._createMaskCanvas()
 
@@ -98,34 +125,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     if (tracks.length == 0) {
       throw new Error('No tracks found for processing')
     }
-    this.processedTrack = tracks[0]
-
-    this.segmentationMask = new ImageData(PROCESSING_WIDTH, PROCESSING_HEIGHT)
-    // Only a failure past the download proves the browser cannot segment.
-    // The wasm loader script and the model are both fetched inside
-    // initSegmenter, so a download failure still lands here with
-    // downloaded=false and keeps the saved effect.
-    let downloaded = false
-    try {
-      const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_PATH_WASM)
-      await this.initSegmenter(vision)
-      downloaded = true
-      // MediaPipe sets up its graph on the first frame and throws there when
-      // the browser cannot run it.
-      this.imageSegmenter!.segmentForVideo(
-        this.segmentationMask,
-        performance.now(),
-        (result) => result.close()
-      )
-    } catch (error) {
-      // No output, so livekit keeps the camera itself on every sender.
-      this.processedTrack?.stop()
-      this.processedTrack = undefined
-      dropUnavailableEffect(this, opts.localTrack, error, downloaded)
-      return
-    }
-    // A start or restart that succeeded gives the effect its output back.
-    clearDropReason(this)
+    this.outputTrack = tracks[0]
     this._initWorker()
 
     captureEvent('firefox-blurring-init', {})
@@ -181,17 +181,18 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
   onTimerMessage(response: { data: { id: number } }) {
     if (response.data.id === TIMEOUT_TICK) {
-      // A failure past the probe must drop the effect like one at init,
-      // or the frozen processed track stays attached.
-      this.process().catch((error) => {
-        dropUnavailableEffect(this, this.localTrack, error, true)
-      })
+      this.process().catch(this.dropOnFrameFailure)
     }
   }
 
-  async initSegmenter(
-    vision: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>
-  ) {
+  // A failure past the probe must drop the effect like one at init, or the
+  // frozen processed track stays attached. Built once, not on every frame.
+  private dropOnFrameFailure = (error: unknown) => {
+    dropUnavailableEffect(this, this.localTrack, error, true)
+  }
+
+  async initSegmenter() {
+    const vision = await FilesetResolver.forVisionTasks(MEDIAPIPE_PATH_WASM)
     this.imageSegmenter = await ImageSegmenter.createFromOptions(vision, {
       baseOptions: {
         modelAssetPath: SELFIE_SEGMENTER_MODEL_PATH,
@@ -396,7 +397,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     // that follows destroys again: close each one once.
     this.imageSegmenter?.close()
     this.imageSegmenter = undefined
-    this.processedTrack?.stop()
-    this.processedTrack = undefined
+    this.outputTrack?.stop()
+    this.outputTrack = undefined
   }
 }
