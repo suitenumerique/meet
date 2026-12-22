@@ -196,7 +196,8 @@ The call's interface is [`VideoConference.tsx`](https://github.com/suitenumeriqu
 | File | What it does |
 |---|---|
 | [`multi_user_transcriber.py`](https://github.com/suitenumerique/meet/blob/main/src/agents/multi_user_transcriber.py) | Live subtitles: transcribes each speaker and publishes the text to the room |
-| [`voxtral_vllm_stt.py`](https://github.com/suitenumerique/meet/blob/main/src/agents/voxtral_vllm_stt.py) | The speech-to-text plugin for Voxtral served by vLLM, one of the subtitles providers |
+| [`nemotron_stt.py`](https://github.com/suitenumerique/meet/blob/main/src/agents/nemotron_stt.py) | The speech-to-text plugin for Nemotron served by NeMo-Speech.cpp, one of the subtitles providers |
+| [`voxtral_vllm_stt.py`](https://github.com/suitenumerique/meet/blob/main/src/agents/voxtral_vllm_stt.py) | The speech-to-text plugin for Voxtral served by vLLM, another of them |
 | [`metadata_collector.py`](https://github.com/suitenumerique/meet/blob/main/src/agents/metadata_collector.py) | During a transcription, records who speaks when, connections and chat, and writes them to S3 for the summary service |
 
 Their settings are under [Agents](../reference/env-variables.md#agents).

@@ -5,13 +5,19 @@ LIVEKIT_URL=ws://livekit:7880
 LIVEKIT_API_KEY=meet
 LIVEKIT_API_SECRET=<your LiveKit API secret>
 
-# The STT provider: deepgram, kyutai or voxtral-vllm
+# The STT provider: deepgram, nemotron, kyutai or voxtral-vllm
 STT_PROVIDER=deepgram
 
 # With STT_PROVIDER=deepgram
 DEEPGRAM_API_KEY=your-deepgram-api-key
 DEEPGRAM_STT_MODEL=nova-3
 DEEPGRAM_STT_LANGUAGE=multi
+
+# With STT_PROVIDER=nemotron
+NEMOTRON_STT_BASE_URL=ws://nemo-speech:8080
+NEMOTRON_STT_API_KEY=your-nemo-speech-api-key
+# A locale such as fr-FR; unset, the model detects the language
+#NEMOTRON_STT_LANGUAGE=fr-FR
 
 # With STT_PROVIDER=kyutai
 KYUTAI_STT_BASE_URL=http://kyutai-stt:8000

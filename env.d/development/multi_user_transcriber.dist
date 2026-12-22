@@ -7,7 +7,7 @@ LIVEKIT_URL=ws://livekit:7880
 LIVEKIT_API_KEY=devkey
 LIVEKIT_API_SECRET=secret
 
-STT_PROVIDER=voxtral-vllm # voxtral-vllm, kyutai, deepgram
+STT_PROVIDER=voxtral-vllm # voxtral-vllm, nemotron, kyutai, deepgram
 ENABLE_SILERO_VAD=False
 
 DEEPGRAM_API_KEY=your-deepgram-api-key
@@ -19,6 +19,10 @@ VOXTRAL_VLLM_BASE_URL=wss://<host>/v1/realtime
 VOXTRAL_VLLM_MODEL=voxtral-mini-4b-realtime-2602
 VOXTRAL_VLLM_API_KEY=your-vllm-api-key
 VOXTRAL_VLLM_TARGET_STREAMING_DELAY_MS=480
+
+NEMOTRON_STT_BASE_URL=ws://<host>:8080
+NEMOTRON_STT_API_KEY=your-nemo-speech-api-key
+#NEMOTRON_STT_LANGUAGE=fr-FR
 
 SENTRY_DSN=
 SENTRY_ENVIRONMENT=

@@ -208,17 +208,17 @@ Or `nginx-routing.conf` has no `/media/` location, so the download button's `htt
 
 - Check that [`ROOM_SUBTITLE_ENABLED=True`](env-variables.md#ROOM_SUBTITLE_ENABLED) is set in the backend's environment.
 - Check that the agent is running: `docker compose ps multi-user-transcriber`.
-- Check the agent logs for connection errors: `docker compose logs multi-user-transcriber`.
+- Check the agent logs for connection errors: `docker compose logs multi-user-transcriber`. With Nemotron, [its log table](../self-hosting/configuration/subtitles.md#when-the-server-restarts-or-slows-down) tells what each line asks for.
 
 ### Captions are delayed or choppy
 
-Network latency to a cloud STT provider such as Deepgram, or an agent short of CPU or memory.
+Network latency to a cloud STT provider such as Deepgram, an agent short of CPU or memory, or a self-hosted STT server with more speakers than its GPU holds.
 
-**Fix**: Give the agent more CPU and memory, or pick a provider closer to the server, see [STT providers](../self-hosting/configuration/subtitles.md#stt-providers).
+**Fix**: Give the agent more CPU and memory, or pick a provider closer to the server, see [STT providers](../self-hosting/configuration/subtitles.md#stt-providers). For Nemotron, [measure what the server holds](../self-hosting/configuration/subtitles.md#size-it).
 
 ### Subtitles agent fails to start
 
-A required environment variable is missing, an API key is invalid, or the agent cannot connect to the LiveKit server at [`LIVEKIT_URL`](env-variables.md#LIVEKIT_URL).
+A required environment variable is missing, an API key is invalid, [`STT_PROVIDER`](env-variables.md#STT_PROVIDER) names no provider, or the agent cannot connect to the LiveKit server at [`LIVEKIT_URL`](env-variables.md#LIVEKIT_URL).
 
 **Fix**: Read `docker compose logs multi-user-transcriber`, then check the agent's variables against [Environment Variables: Agents](env-variables.md#agents).
 

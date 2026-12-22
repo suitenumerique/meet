@@ -1,0 +1,54 @@
+# NeMo-Speech.cpp stack
+#
+# Serves NVIDIA Nemotron ASR to the subtitles agent, on one GPU.
+# Only needed with STT_PROVIDER=nemotron.
+#
+# Usage:
+#   cd ~/docker/nemo-speech
+#   # fetch nemo-speech.yaml and .env, as Self-hosting Nemotron shows in the
+#   # Real-time Subtitles guide
+#   docker compose up -d
+#
+# The host needs an NVIDIA GPU with its driver and the NVIDIA Container Toolkit.
+#
+# External network expected:
+#   meet_internal - the Meet stack's internal network; set MEET_INTERNAL_NETWORK
+#   in .env if yours has another name
+
+services:
+
+  nemo-speech:
+    image: ${NEMO_SPEECH_IMAGE:-lasuite/meet-asr-nemotron:v0.0.1}
+    restart: unless-stopped
+    environment:
+      NEMO_SPEECH_HTTP_API_KEY: ${NEMO_SPEECH_HTTP_API_KEY}
+    volumes:
+      # Over the configuration of the image, which also holds the model. The
+      # server runs as uid 1000: the file must be readable by it.
+      - ./nemo-speech.yaml:/etc/nemo-speech/asr.yaml:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      # The image holds nothing but the server: its own CLI asks /ready.
+      test: ["CMD", "/opt/nemo-speech/bin/nemo-speech", "health", "--quiet", "--timeout", "5"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 120s
+    # On another host than the Meet stack, drop the network below and publish
+    # the port on a private address instead. The server speaks plain HTTP: keep
+    # it off the internet.
+    # ports:
+    #   - "10.0.0.5:8080:8080"
+    networks:
+      - meet_internal  # must match the 'internal' network name of your Meet stack
+
+networks:
+  meet_internal:
+    external: true
+    name: ${MEET_INTERNAL_NETWORK:-meet_internal}
