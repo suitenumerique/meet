@@ -2,6 +2,14 @@ apiVersion: v1
 entries:
   meet:
   - apiVersion: v2
+    created: "2026-12-22T16:38:19.951791697Z"
+    digest: 78fa623e9d24ef0715fac4ff65625c13e8dccfe87fe0d8b68d77d6e76607bdd8
+    name: meet
+    type: application
+    urls:
+    - https://suitenumerique.github.io/meet/meet-0.0.30.tgz
+    version: 0.0.30
+  - apiVersion: v2
     created: "2026-10-20T13:36:40.970323383Z"
     digest: 6d6f123c292f349fec275588f2abc44db05b95253bd6eea8279b58b6275bbad6
     name: meet
@@ -249,4 +257,4 @@ entries:
     urls:
     - https://suitenumerique.github.io/meet/meet-0.0.1.tgz
     version: 0.0.1
-generated: "2026-10-20T13:36:40.967487444Z"
+generated: "2026-12-22T16:38:19.948090167Z"
