@@ -757,6 +757,12 @@ class RaiseHandSerializer(BaseValidationOnlySerializer):
     raised = serializers.BooleanField()
 
 
+class ToggleSubtitleSerializer(BaseValidationOnlySerializer):
+    """Serializer for showing or hiding subtitles for a participant in a room."""
+
+    enabled = serializers.BooleanField()
+
+
 class RenameParticipantSerializer(BaseValidationOnlySerializer):
     """Serializer for renaming a participant in a room."""
 
