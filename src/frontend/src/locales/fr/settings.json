@@ -71,7 +71,8 @@
         "items": {
           "high": "Haute définition (automatique)",
           "medium": "Définition standard",
-          "low": "Basse définition"
+          "low": "Basse définition",
+          "off": "Sans caméras (moins de données)"
         }
       }
     },

@@ -28,6 +28,8 @@ import { KeyboardShortcutHint } from './KeyboardShortcutHint'
 import { layoutStore, clearPinnedTrack } from '@/stores/layout'
 import { ParticipantMetadata } from './ParticipantMetadata'
 import { getParticipantColor } from '@/features/rooms/utils/getParticipantColor'
+import { useSnapshot } from 'valtio'
+import { userChoicesStore } from '@/stores/userChoices'
 
 export function TrackRefContextIfNeeded(
   props: React.PropsWithChildren<{
@@ -75,8 +77,22 @@ export const ParticipantTile: (
   })
   const autoManageSubscription = useFeatureContext()?.autoSubscription
 
+  const { videoSubscribeQuality } = useSnapshot(userChoicesStore)
+  const isCameraNotReceived =
+    videoSubscribeQuality === 'off' &&
+    trackReference.source === Track.Source.Camera &&
+    !trackReference.participant.isLocal
+
+  // A camera coming back mounts unsubscribed: that is not a loss, keep the pin.
+  const awaitsCameraRef = React.useRef(false)
+  React.useEffect(() => {
+    if (isCameraNotReceived) awaitsCameraRef.current = true
+  }, [isCameraNotReceived])
+
   const handleSubscribe = React.useCallback(
     (subscribed: boolean) => {
+      if (subscribed) awaitsCameraRef.current = false
+      else if (awaitsCameraRef.current) return
       if (
         trackReference.source &&
         !subscribed &&
@@ -140,7 +156,7 @@ export const ParticipantTile: (
     trackReference.publication.kind === 'video'
 
   let trackMedia: React.ReactNode = null
-  if (isVideoTrack) {
+  if (isVideoTrack && !isCameraNotReceived) {
     const videoTrack = (
       <VideoTrack
         trackRef={trackReference}
@@ -159,7 +175,7 @@ export const ParticipantTile: (
       ) : (
         videoTrack
       )
-  } else if (isTrackReference(trackReference)) {
+  } else if (isTrackReference(trackReference) && !isVideoTrack) {
     trackMedia = (
       <AudioTrack
         trackRef={trackReference}
@@ -169,7 +185,14 @@ export const ParticipantTile: (
   }
 
   return (
-    <div ref={setRefs} style={{ position: 'relative' }} {...interactiveProps}>
+    <div
+      ref={setRefs}
+      style={{ position: 'relative' }}
+      {...interactiveProps}
+      // LiveKit does not call an unsubscribed camera muted, and only a muted
+      // one shows the placeholder.
+      {...(isCameraNotReceived && { 'data-lk-video-muted': true })}
+    >
       <TrackRefContextIfNeeded trackRef={trackReference}>
         <ParticipantContextIfNeeded participant={trackReference.participant}>
           {trackReference.participant.isLocal && (
