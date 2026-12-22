@@ -46,3 +46,8 @@ CVE-2026-124709 exp:2027-01-09
 # openssl (QUIC only; patched upstream on the 3.5 branch, unfixed in every
 # Debian release, so no python:3.14-slim variant ships a fix)
 CVE-2026-107494 exp:2027-01-09
+
+# glibc (wcrtomb/wcsrtombs overflow with the CP1255 charset, only used by the
+# yi_US locale, which is not in the image; fixed in sid 2.44-6, trixie marked
+# no-dsa / minor)
+CVE-2026-146838 exp:2027-01-09
