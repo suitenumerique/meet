@@ -907,18 +907,20 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
     @decorators.action(
         detail=True,
         methods=["post"],
-        url_path="start-subtitle",
+        url_path="toggle-subtitle",
         permission_classes=[
             permissions.HasLiveKitRoomAccess,
         ],
         authentication_classes=[LiveKitTokenAuthentication],
     )
     @FeatureFlag.require("subtitle")
-    def start_subtitle(self, request, pk=None):  # pylint: disable=unused-argument
-        """Start realtime transcription for the room.
+    def toggle_subtitle(self, request, pk=None):  # pylint: disable=unused-argument
+        """Flag whether the participant displays realtime transcription.
 
+        Enabling it starts the subtitle agent, which stops itself once no
+        participant displays subtitles.
         Requires valid LiveKit token for room authorization.
-        Anonymous users can start subtitles if they have room access tokens.
+        Anonymous users can toggle subtitles if they have room access tokens.
         """
 
         room = self.get_object()
@@ -928,11 +930,17 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
                 {"detail": "Subtitles are not available for this room."}
             )
 
+        serializer = serializers.ToggleSubtitleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        enabled = serializer.validated_data["enabled"]
+
         try:
-            SubtitleService().start_subtitle(room)
+            SubtitleService().set_viewer(room, request.auth.identity, enabled)
+            if enabled:
+                SubtitleService().start_subtitle(room)
         except SubtitleException:
             return drf_response.Response(
-                {"error": f"Subtitles failed to start for room {room.slug}"},
+                {"error": f"Subtitles failed to toggle for room {room.slug}"},
                 status=drf_status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 

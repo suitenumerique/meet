@@ -1,5 +1,5 @@
 """
-Test rooms API endpoints in the Meet core app: start subtitle.
+Test rooms API endpoints in the Meet core app: toggle subtitle.
 """
 # pylint: disable=W0621
 
@@ -71,7 +71,7 @@ def test_start_subtitle_missing_token_anonymous(settings):
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
     )
 
     assert response.status_code == 403
@@ -91,7 +91,7 @@ def test_start_subtitle_missing_token_authenticated(settings):
     client.force_login(user)
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
     )
 
     assert response.status_code == 403
@@ -109,8 +109,9 @@ def test_start_subtitle_invalid_token():
     client.force_login(user)
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION="X-LiveKit-Token invalid-token",
     )
 
@@ -129,8 +130,9 @@ def test_start_subtitle_disabled_by_default(mock_livekit_token, settings):
     client.force_login(user)
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
     )
 
@@ -149,8 +151,9 @@ def test_start_subtitle_valid_token(
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
     )
 
@@ -179,14 +182,15 @@ def test_start_subtitle_twirp_error(
     )
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
     )
 
     assert response.status_code == 500
     assert response.json() == {
-        "error": f"Subtitles failed to start for room {room.slug}"
+        "error": f"Subtitles failed to toggle for room {room.slug}"
     }
 
 
@@ -199,8 +203,9 @@ def test_start_subtitle_wrong_room(settings, mock_livekit_token):
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
     )
 
@@ -220,8 +225,9 @@ def test_start_subtitle_wrong_signature(settings, mock_livekit_token):
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
     )
 
@@ -254,8 +260,9 @@ def test_start_subtitle_bearer_scheme_defers_to_next_authentication(
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"Bearer {user_access_token}",
     )
 
@@ -276,8 +283,9 @@ def test_start_subtitle_unknown_scheme_defers(settings, mock_livekit_client):
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION="Basic dXNlcjpwYXNzd29yZA==",
     )
 
@@ -300,8 +308,9 @@ def test_start_subtitle_scheme_is_case_insensitive(
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"x-livekit-token {mock_livekit_token}",
     )
 
@@ -322,8 +331,9 @@ def test_start_subtitle_malformed_header_is_rejected(
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token} extra-part",
     )
 
@@ -346,8 +356,9 @@ def test_start_subtitle_encrypted_room(
     client = APIClient()
 
     response = client.post(
-        f"/api/v1.0/rooms/{room.id}/start-subtitle/",
-        {},
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
         HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
     )
 
@@ -355,3 +366,95 @@ def test_start_subtitle_encrypted_room(
     assert response.json() == {"detail": "Subtitles are not available for this room."}
 
     mock_livekit_client.agent_dispatch.create_dispatch.assert_not_called()
+
+
+def test_start_subtitle_flags_viewer(
+    settings, mock_livekit_client, mock_livekit_token, mock_room_id
+):
+    """Starting subtitles flags the participant as a viewer before dispatching."""
+
+    settings.ROOM_SUBTITLE_ENABLED = True
+
+    room = RoomFactory(id=mock_room_id)
+
+    response = APIClient().post(
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
+    )
+
+    assert response.status_code == 200
+
+    call_args = mock_livekit_client.room.update_participant.call_args[0][0]
+    assert call_args.room == mock_room_id
+    assert call_args.attributes["subtitles"] == "true"
+
+
+def test_start_subtitle_viewer_update_fails(
+    settings, mock_livekit_client, mock_livekit_token, mock_room_id
+):
+    """The agent is not dispatched when the participant cannot be flagged."""
+
+    settings.ROOM_SUBTITLE_ENABLED = True
+
+    room = RoomFactory(id=mock_room_id)
+
+    mock_livekit_client.room.update_participant.side_effect = TwirpError(
+        msg="not found", code="not_found", status=404
+    )
+
+    response = APIClient().post(
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": True},
+        format="json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
+    )
+
+    assert response.status_code == 500
+    mock_livekit_client.agent_dispatch.create_dispatch.assert_not_called()
+
+
+def test_stop_subtitle_unflags_viewer(
+    settings, mock_livekit_client, mock_livekit_token, mock_room_id
+):
+    """Stopping subtitles only unflags the participant."""
+
+    settings.ROOM_SUBTITLE_ENABLED = True
+
+    room = RoomFactory(id=mock_room_id)
+
+    response = APIClient().post(
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {"enabled": False},
+        format="json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "success"}
+
+    call_args = mock_livekit_client.room.update_participant.call_args[0][0]
+    assert call_args.attributes["subtitles"] == ""
+    mock_livekit_client.agent_dispatch.create_dispatch.assert_not_called()
+
+
+def test_toggle_subtitle_missing_enabled_field(
+    settings, mock_livekit_client, mock_livekit_token, mock_room_id
+):
+    """The enabled field is required."""
+
+    settings.ROOM_SUBTITLE_ENABLED = True
+
+    room = RoomFactory(id=mock_room_id)
+
+    response = APIClient().post(
+        f"/api/v1.0/rooms/{room.id}/toggle-subtitle/",
+        {},
+        format="json",
+        HTTP_AUTHORIZATION=f"X-LiveKit-Token {mock_livekit_token}",
+    )
+
+    assert response.status_code == 400
+    assert "enabled" in response.json()
+    mock_livekit_client.room.update_participant.assert_not_called()
