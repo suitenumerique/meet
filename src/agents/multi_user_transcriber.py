@@ -27,6 +27,7 @@ from livekit.agents import (
 )
 from livekit.plugins import deepgram, silero
 
+import nemotron_stt
 import voxtral_vllm_stt
 from observability import configure_sentry, set_job_context
 from tasks import done_callback
@@ -39,8 +40,25 @@ TRANSCRIBER_AGENT_NAME = os.getenv("TRANSCRIBER_AGENT_NAME", "multi-user-transcr
 STT_PROVIDER = os.getenv("STT_PROVIDER", "deepgram")
 ENABLE_SILERO_VAD = os.getenv("ENABLE_SILERO_VAD", "true").lower() == "true"
 
+STT_PROVIDERS = ("deepgram", "kyutai", "voxtral-vllm", "nemotron")
+
 SESSION_DRAIN_TIMEOUT_S = 15.0
 SUBTITLE_IDLE_TIMEOUT_S = float(os.getenv("SUBTITLE_IDLE_TIMEOUT_S", "30"))
+
+
+def validate_configuration() -> None:
+    """Fail at startup, not in every room, on settings no session can run with."""
+    if STT_PROVIDER not in STT_PROVIDERS:
+        raise ValueError(
+            f"Unknown STT_PROVIDER: {STT_PROVIDER} (one of {', '.join(STT_PROVIDERS)})"
+        )
+    if STT_PROVIDER == "nemotron":
+        if not ENABLE_SILERO_VAD:
+            raise ValueError(
+                "STT_PROVIDER=nemotron needs ENABLE_SILERO_VAD=true: the agent "
+                "finds the utterances with it, and sends the server speech only"
+            )
+        nemotron_stt.Options.from_env()
 
 
 def create_stt_provider(vad: silero.VAD | None = None):
@@ -51,6 +69,7 @@ def create_stt_provider(vad: silero.VAD | None = None):
             voxtral-vllm (no server-side endpointing): if omitted, the plugin
             loads its own Silero model synchronously on the event loop, once
             per participant, freezing all active sessions for the duration.
+            Nemotron needs it, to send only speech to the server.
     """
     if STT_PROVIDER == "deepgram":
         # Note: Not all Deepgram API parameters are supported by the LiveKit plugin
@@ -65,10 +84,21 @@ def create_stt_provider(vad: silero.VAD | None = None):
     elif STT_PROVIDER == "voxtral-vllm":
         # The plugin resolves base_url / model / api_key from the environment.
         _stt_instance = voxtral_vllm_stt.STT(vad=vad)
+    elif STT_PROVIDER == "nemotron":
+        _stt_instance = nemotron_stt.STT(vad=vad)
     else:
         raise ValueError(f"Unknown STT_PROVIDER: {STT_PROVIDER}")
 
     return _stt_instance
+
+
+def session_vad(vad: silero.VAD | None) -> silero.VAD | None:
+    """Return the VAD a session runs itself, besides the one its STT may run.
+
+    A Nemotron stream gates its audio with the VAD and reports where speech
+    starts and ends: a second detector on the same audio would only cost CPU.
+    """
+    return None if STT_PROVIDER == "nemotron" else vad
 
 
 def turn_handling(vad: silero.VAD | None) -> TurnHandlingOptions:
@@ -85,9 +115,18 @@ def turn_handling(vad: silero.VAD | None) -> TurnHandlingOptions:
     }
 
 
-# The pre-connect buffer is one handler per room, for an agent that answers one
-# user: the sessions of a room would take it from each other.
-AUDIO_INPUT = lk_room_io.AudioInputOptions(pre_connect_audio=False)
+def audio_input_options() -> lk_room_io.AudioInputOptions:
+    """Return how a participant's audio is read from the room.
+
+    The pre-connect buffer is a single handler per room, for agents that
+    answer one user: sessions sharing a room would fight over it. Nemotron
+    takes 16 kHz, which the SDK resamples to natively.
+    """
+    if STT_PROVIDER == "nemotron":
+        return lk_room_io.AudioInputOptions(
+            sample_rate=nemotron_stt.SAMPLE_RATE, pre_connect_audio=False
+        )
+    return lk_room_io.AudioInputOptions(pre_connect_audio=False)
 
 
 class Transcriber(Agent):
@@ -201,8 +240,8 @@ class MultiUserTranscriber:
         """
         vad = self.ctx.proc.userdata.get("vad", None)
         session = AgentSession(
-            vad=vad,
-            turn_handling=turn_handling(vad),
+            vad=session_vad(vad),
+            turn_handling=turn_handling(session_vad(vad)),
             user_away_timeout=None,
         )
         room_io = RoomIO(
@@ -211,7 +250,7 @@ class MultiUserTranscriber:
             participant=participant,
             options=lk_room_io.RoomOptions(
                 text_input=False,
-                audio_input=AUDIO_INPUT,
+                audio_input=audio_input_options(),
                 audio_output=False,
                 text_output=True,
             ),
@@ -301,6 +340,7 @@ if __name__ == "__main__":
     # Initialize Sentry for the worker process. Each job runs in its own
     # (forked) process and re-initializes Sentry via prewarm().
     configure_sentry(TRANSCRIBER_AGENT_NAME)
+    validate_configuration()
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,

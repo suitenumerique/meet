@@ -259,7 +259,7 @@ Setup is in [AI Transcription](../self-hosting/configuration/transcription.md).
 Live subtitles come from an agent. When someone clicks **Show subtitles**, the backend asks LiveKit to send the subtitles agent into the meeting. The agent then:
 
 - listens to each speaker separately;
-- sends their audio to a speech-to-text provider: [Deepgram](https://deepgram.com/), [Kyutai](https://kyutai.org/) or [Voxtral](https://mistral.ai/news/voxtral);
+- sends their audio to a speech-to-text provider: [Deepgram](https://deepgram.com/), [Nemotron](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b), [Kyutai](https://kyutai.org/) or [Voxtral](https://mistral.ai/news/voxtral);
 - publishes the text back into the meeting as captions, and keeps none of it.
 
 Setup is in [Real-time Subtitles](../self-hosting/configuration/subtitles.md).

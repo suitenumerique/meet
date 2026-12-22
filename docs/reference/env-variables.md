@@ -639,9 +639,9 @@ Provides real-time subtitles. See [Real-time Subtitles](../self-hosting/configur
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `STT_PROVIDER`{#STT_PROVIDER} | No | `deepgram` | Speech-to-text provider: `deepgram`, `kyutai`, or `voxtral-vllm` |
+| `STT_PROVIDER`{#STT_PROVIDER} | No | `deepgram` | Speech-to-text provider: `deepgram`, `nemotron`, `kyutai`, or `voxtral-vllm` |
 | `TRANSCRIBER_AGENT_NAME`{#TRANSCRIBER_AGENT_NAME} | No | `multi-user-transcriber` | Agent name for dispatch. Must match the backend's [`ROOM_SUBTITLE_AGENT_NAME`](#ROOM_SUBTITLE_AGENT_NAME). |
-| `ENABLE_SILERO_VAD`{#ENABLE_SILERO_VAD} | No | `true` | Voice activity detection, for better caption timing |
+| `ENABLE_SILERO_VAD`{#ENABLE_SILERO_VAD} | No | `true` | Voice activity detection, for better caption timing. `nemotron` needs it: it finds the utterances and keeps silence off the server |
 | `SUBTITLE_IDLE_TIMEOUT_S`{#SUBTITLE_IDLE_TIMEOUT_S} | No | `30` | Seconds without any participant displaying subtitles before the agent leaves the room |
 
 Then the variables of the provider [`STT_PROVIDER`](#STT_PROVIDER) names:
@@ -657,6 +657,10 @@ Then the variables of the provider [`STT_PROVIDER`](#STT_PROVIDER) names:
 | `VOXTRAL_VLLM_MODEL`{#VOXTRAL_VLLM_MODEL} | No | `mistralai/Voxtral-Mini-4B-Realtime-2602` | Model served by vLLM |
 | `VOXTRAL_VLLM_API_KEY`{#VOXTRAL_VLLM_API_KEY} | No | -- | Bearer token, if the endpoint requires one |
 | `VOXTRAL_VLLM_TARGET_STREAMING_DELAY_MS`{#VOXTRAL_VLLM_TARGET_STREAMING_DELAY_MS} | No | server default | Target streaming delay |
+| `NEMOTRON_STT_BASE_URL`{#NEMOTRON_STT_BASE_URL} | No | `ws://127.0.0.1:8080` | NeMo-Speech.cpp server, as `ws://host:port`: the agent adds the realtime route. See [Self-hosting Nemotron](../self-hosting/configuration/subtitles.md#self-hosting-nemotron) |
+| `NEMOTRON_STT_API_KEY`{#NEMOTRON_STT_API_KEY} | No | -- | Bearer token: the server's `NEMO_SPEECH_HTTP_API_KEY` |
+| `NEMOTRON_STT_LANGUAGE`{#NEMOTRON_STT_LANGUAGE} | No | detected | A locale of the model, such as `fr-FR`, or `auto` to detect it |
+| `NEMOTRON_STT_CHUNK_MS`{#NEMOTRON_STT_CHUNK_MS} | No | `160` | Audio sent per message, in milliseconds: the chunk of the server's `asr.streaming.rnnt_right_context` |
 
 ### Metadata collector agent
 

@@ -1,0 +1,42 @@
+# NeMo-Speech.cpp, serving Nemotron ASR to Meet's subtitles agent.
+#
+# Mounted over /etc/nemo-speech/asr.yaml, the configuration of the
+# lasuite/meet-asr-nemotron image, which the server loads when it starts. It
+# holds the values of that file, with the chunk spelled out: change them here.
+#
+# Written for NeMo-Speech.cpp 0.3. The server refuses to start on a key it does
+# not know, so check a newer version's docs/asr/configuration.md before adding
+# one. Any key can also come from the environment, as NEMO_SPEECH_<KEY> with
+# dots and dashes turned into underscores: the API key does, see .env.
+
+http:
+  # The default, 127.0.0.1, only serves the container itself.
+  host: 0.0.0.0
+  port: 8080
+  # One worker per open WebSocket, and each probe needs a free one. The agent
+  # holds a socket per participant while they speak. Keep it above
+  # state_arena_slots. Up to 1024.
+  threads: 272
+  # The demo page and its microphone need no API key: off on a shared server.
+  playground: false
+
+asr:
+  backend:
+    gpu: 0
+  model:
+    path: /models/nemotron-3.5-asr-streaming-0.6b.q8_0.gguf
+  streaming:
+    # Audio the model reads per step: 0, 1, 3, 6 or 13 for 80, 160, 320, 560 or
+    # 1120 ms. Longer steps transcribe better and caption later. Give the agent
+    # the same duration in NEMOTRON_STT_CHUNK_MS.
+    rnnt_right_context: 1
+  batching:
+    # Streams recognized at once, each with its state on the GPU: the people
+    # speaking at the same time across all rooms. One more is refused, and its
+    # utterance gets no caption. After raising it, look at the GPU's memory.
+    state_arena_slots: 256
+  endpointing:
+    # A final when the server hears the end of an utterance, not only when the
+    # connection ends. The agent ends each utterance itself, so this is for
+    # the other clients of the server.
+    enable: true
