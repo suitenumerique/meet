@@ -1,4 +1,3 @@
-import { BackendLanguage } from '@/utils/languages'
 import type {
   ApiAccessLevel,
   RoomConfiguration,
@@ -9,7 +8,7 @@ export type ApiUser = {
   email: string
   full_name: string
   last_name: string
-  language: BackendLanguage
+  language: string
   timezone: string
   default_room_access_level?: ApiAccessLevel | null
   default_room_configuration?: RoomConfiguration | null

@@ -88,6 +88,10 @@ export interface ApiConfig {
   max_participants_for_sound: number
   auto_mute_on_join_threshold: number
   authenticated_users_can_edit_display_name: boolean
+  // The languages of the instance by priority, each with its name in the
+  // language of the request, and the default one among them.
+  LANGUAGES?: [code: string, name: string][]
+  LANGUAGE_CODE?: string
 }
 
 const fetchConfig = (): Promise<ApiConfig> => {

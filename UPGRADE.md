@@ -16,6 +16,22 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+### Interface languages come from the backend
+
+The interface used to offer a fixed list of languages, and to open in French
+when the browser asked for none of them. It now offers the languages of
+[`DJANGO_LANGUAGES`](docs/reference/env-variables.md#DJANGO_LANGUAGES), and
+opens in
+[`DJANGO_LANGUAGE_CODE`](docs/reference/env-variables.md#DJANGO_LANGUAGE_CODE),
+`en-us` by default, when the browser asks for none of them.
+
+- To keep French as that language, set `DJANGO_LANGUAGE_CODE=fr-fr`.
+- To leave a language out, list the others in `DJANGO_LANGUAGES`: without
+  Portuguese, `en-us,English;fr-fr,French;nl-nl,Dutch;de-de,German;es-es,Spanish`.
+  A visitor who was using a language you leave out moves to one you list.
+- If you already set `DJANGO_LANGUAGES`, the interface stops offering the
+  languages it leaves out.
+
 ### Summary: Python 3.15
 
 The summary image now runs Python 3.15 instead of 3.13.

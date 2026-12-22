@@ -147,10 +147,12 @@ A new install usually starts with these:
 
 ## Languages
 
-??? note "For transcription, subtitles and phone prompts (4 settings)"
+??? note "For the interface, transcription, subtitles and phone prompts (6 settings)"
 
     | Setting | Default |
     |---|---|
+    | [The languages of the interface](../reference/env-variables.md#DJANGO_LANGUAGES) | English, French, Dutch, German, Spanish and Portuguese |
+    | [The language it opens in when the browser asks for none of them](../reference/env-variables.md#DJANGO_LANGUAGE_CODE) | English |
     | [The languages a transcription accepts](../reference/env-variables.md#WHISPERX_ALLOWED_LANGUAGES) | English, French, German, Dutch |
     | [The language a transcription assumes when none is picked](../reference/env-variables.md#WHISPERX_DEFAULT_LANGUAGE) | Detected from the speech |
     | [The language of subtitles](../reference/env-variables.md#DEEPGRAM_STT_LANGUAGE) | Detected from the speech, with Deepgram |
@@ -196,12 +198,9 @@ A new install usually starts with these:
 
 ## What you cannot change
 
-- The interface's languages:
-  [English, French, Dutch, German and Spanish](https://github.com/suitenumerique/meet/blob/main/src/frontend/src/i18n/init.ts#L18).
-  Until someone picks one, Meet follows
-  [the browser's language](https://github.com/suitenumerique/meet/blob/main/src/frontend/src/i18n/init.ts#L22),
-  or [French](https://github.com/suitenumerique/meet/blob/main/src/frontend/src/i18n/init.ts#L6)
-  when it is none of these.
+- A language the interface is not translated in: Meet serves
+  [the translations it ships](https://github.com/suitenumerique/meet/tree/main/src/frontend/src/locales),
+  and [your settings](#languages) pick among them.
 - A footer of your own: the only one is the
   [French government footer](configuration/theming.md#footer).
 - The recording's layout, which is
