@@ -642,6 +642,7 @@ Provides real-time subtitles. See [Real-time Subtitles](../self-hosting/configur
 | `STT_PROVIDER`{#STT_PROVIDER} | No | `deepgram` | Speech-to-text provider: `deepgram`, `kyutai`, or `voxtral-vllm` |
 | `TRANSCRIBER_AGENT_NAME`{#TRANSCRIBER_AGENT_NAME} | No | `multi-user-transcriber` | Agent name for dispatch. Must match the backend's [`ROOM_SUBTITLE_AGENT_NAME`](#ROOM_SUBTITLE_AGENT_NAME). |
 | `ENABLE_SILERO_VAD`{#ENABLE_SILERO_VAD} | No | `true` | Voice activity detection, for better caption timing |
+| `SUBTITLE_IDLE_TIMEOUT_S`{#SUBTITLE_IDLE_TIMEOUT_S} | No | `30` | Seconds without any participant displaying subtitles before the agent leaves the room |
 
 Then the variables of the provider [`STT_PROVIDER`](#STT_PROVIDER) names:
 

@@ -40,6 +40,7 @@ STT_PROVIDER = os.getenv("STT_PROVIDER", "deepgram")
 ENABLE_SILERO_VAD = os.getenv("ENABLE_SILERO_VAD", "true").lower() == "true"
 
 SESSION_DRAIN_TIMEOUT_S = 15.0
+SUBTITLE_IDLE_TIMEOUT_S = float(os.getenv("SUBTITLE_IDLE_TIMEOUT_S", "30"))
 
 
 def create_stt_provider(vad: silero.VAD | None = None):
@@ -112,14 +113,34 @@ class MultiUserTranscriber:
         self._sessions: dict[str, AgentSession] = {}
         self._starting: dict[str, asyncio.Task] = {}
         self._tasks: set[asyncio.Task] = set()
+        self._idle_timer: asyncio.TimerHandle | None = None
 
     def start(self):
         """Start listening for participant connection events."""
         self.ctx.room.on("participant_connected", self.on_participant_connected)
         self.ctx.room.on("participant_disconnected", self.on_participant_disconnected)
+        self.ctx.room.on("participant_attributes_changed", self.check_viewers)
+        self.ctx.room.on("participant_disconnected", self.check_viewers)
+
+    def check_viewers(self, *_):
+        """Shut the agent down once nobody has displayed subtitles for a while."""
+        has_viewers = any(
+            p.attributes.get("subtitles") == "true"
+            for p in self.ctx.room.remote_participants.values()
+        )
+        if has_viewers:
+            if self._idle_timer is not None:
+                self._idle_timer.cancel()
+                self._idle_timer = None
+        elif self._idle_timer is None:
+            self._idle_timer = asyncio.get_running_loop().call_later(
+                SUBTITLE_IDLE_TIMEOUT_S, self.ctx.shutdown, "no subtitle viewers"
+            )
 
     async def aclose(self):
         """Close all sessions and cleanup resources."""
+        if self._idle_timer is not None:
+            self._idle_timer.cancel()
         await utils.aio.cancel_and_wait(*self._tasks)
 
         await asyncio.gather(
@@ -128,6 +149,8 @@ class MultiUserTranscriber:
 
         self.ctx.room.off("participant_connected", self.on_participant_connected)
         self.ctx.room.off("participant_disconnected", self.on_participant_disconnected)
+        self.ctx.room.off("participant_attributes_changed", self.check_viewers)
+        self.ctx.room.off("participant_disconnected", self.check_viewers)
 
     def on_participant_connected(self, participant: rtc.RemoteParticipant):
         """Handle new participant connection by starting transcription session."""
@@ -230,6 +253,7 @@ async def entrypoint(ctx: JobContext):
     await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
     for participant in ctx.room.remote_participants.values():
         transcriber.on_participant_connected(participant)
+    transcriber.check_viewers()
 
     async def cleanup():
         await transcriber.aclose()
