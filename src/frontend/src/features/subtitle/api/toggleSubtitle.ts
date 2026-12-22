@@ -4,26 +4,29 @@ import type { ApiError } from '@/api/ApiError'
 import type { ApiRoom } from '@/features/rooms/api/ApiRoom'
 import { getLiveKitAuthHeaders } from '@/features/rooms/utils/getLiveKitAuthHeaders'
 
-export interface StartSubtitleParams {
+export interface ToggleSubtitleParams {
   id: string
   token: string
+  enabled: boolean
 }
 
-const startSubtitle = ({
+const toggleSubtitle = ({
   id,
   token,
-}: StartSubtitleParams): Promise<ApiRoom> => {
-  return fetchApi(`rooms/${id}/start-subtitle/`, {
+  enabled,
+}: ToggleSubtitleParams): Promise<ApiRoom> => {
+  return fetchApi(`rooms/${id}/toggle-subtitle/`, {
     method: 'POST',
     headers: getLiveKitAuthHeaders(token),
+    body: JSON.stringify({ enabled }),
   })
 }
 
-export function useStartSubtitle(
-  options?: UseMutationOptions<ApiRoom, ApiError, StartSubtitleParams>
+export function useToggleSubtitle(
+  options?: UseMutationOptions<ApiRoom, ApiError, ToggleSubtitleParams>
 ) {
-  return useMutation<ApiRoom, ApiError, StartSubtitleParams>({
-    mutationFn: startSubtitle,
+  return useMutation<ApiRoom, ApiError, ToggleSubtitleParams>({
+    mutationFn: toggleSubtitle,
     ...options,
   })
 }

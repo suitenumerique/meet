@@ -1,6 +1,6 @@
 import { useSnapshot } from 'valtio'
 import { layoutStore } from '@/stores/layout'
-import { useStartSubtitle } from '../api/startSubtitle'
+import { useToggleSubtitle } from '../api/toggleSubtitle'
 import { useRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
 import { useRoomContext } from '@livekit/components-react'
 import { useEffect } from 'react'
@@ -11,17 +11,23 @@ export const useSubtitles = () => {
 
   const room = useRoomContext()
   const apiRoomData = useRoomData()
-  const { mutateAsync: startSubtitleRoom, isPending } = useStartSubtitle()
+  const { mutate, mutateAsync, isPending } = useToggleSubtitle()
 
   const toggleSubtitles = async () => {
-    if (!layoutSnap.showSubtitles && apiRoomData?.livekit) {
-      await startSubtitleRoom({
-        id: apiRoomData?.livekit?.room,
-        token: apiRoomData?.livekit?.token,
-      })
+    const enabled = !layoutSnap.showSubtitles
+
+    if (apiRoomData?.livekit) {
+      const params = {
+        id: apiRoomData.livekit.room,
+        token: apiRoomData.livekit.token,
+        enabled,
+      }
+      // Closing must not wait for the API, nor fail with it.
+      if (enabled) await mutateAsync(params)
+      else mutate(params)
     }
 
-    layoutStore.showSubtitles = !layoutSnap.showSubtitles
+    layoutStore.showSubtitles = enabled
   }
 
   useEffect(() => {
