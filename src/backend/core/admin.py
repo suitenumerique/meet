@@ -376,6 +376,7 @@ RECORDING_ACTION_LOCATIONS = [
 @admin.action(
     description=_("Resend notification to external service"),
     location=RECORDING_ACTION_LOCATIONS,
+    permissions=["change"],
 )
 def resend_notification(modeladmin, request, queryset):  # pylint: disable=unused-argument
     """Resend notification to external service for selected recordings."""
@@ -432,6 +433,7 @@ def resend_notification(modeladmin, request, queryset):  # pylint: disable=unuse
     description=_("Mark recording as 'Failed to Stop'"),
     description_plural=_("Mark selected recordings as 'Failed to Stop'"),
     location=RECORDING_ACTION_LOCATIONS,
+    permissions=["change"],
 )
 def mark_as_failed_to_stop(modeladmin, request, queryset):
     """Force selected recordings status to failed_to_stop."""
