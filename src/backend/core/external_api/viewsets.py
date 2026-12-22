@@ -22,10 +22,11 @@ from rest_framework import (
 )
 from rest_framework.generics import get_object_or_404
 
-from core import analytics, api, audit, auditing, models
+from core import analytics, audit, auditing, models
 from core.api.exceptions import ensure_room_not_deleted
 from core.api.feature_flag import FeatureFlag
 from core.api.locks import room_locked_for_update
+from core.api.permissions import IsAuthenticated
 from core.services.jwt_token import JwtTokenService
 from core.services.room_management import RoomManagement, RoomManagementException
 from core.services.transit_code import TransitCodeService
@@ -233,9 +234,7 @@ class RoomViewSet(  # pylint: disable=too-many-ancestors
         ResourceServerAuthentication,
     ]
     permission_classes = [
-        api.permissions.IsAuthenticated
-        & permissions.HasRequiredRoomScope
-        & permissions.RoomPermissions
+        IsAuthenticated & permissions.HasRequiredRoomScope & permissions.RoomPermissions
     ]
     queryset = models.Room.objects.all()
     serializer_class = serializers.RoomSerializer
@@ -387,9 +386,7 @@ class UserViewSet(audit.AuditViewMixin, viewsets.GenericViewSet):
     authentication_classes = [
         authentication.ApplicationJWTAuthentication,
     ]
-    permission_classes = [
-        api.permissions.IsAuthenticated & permissions.HasRequiredUserScope
-    ]
+    permission_classes = [IsAuthenticated & permissions.HasRequiredUserScope]
 
     @decorators.action(
         detail=False,
