@@ -111,6 +111,11 @@ type PaginationResult = {
   prevPage: () => void
 }
 
+/**
+ * The pagination floats over the bottom of the stage rather than below it, so
+ * the tiles keep the whole height of a small window. It shows while the pointer
+ * is over the stage, or while one of its buttons has keyboard focus.
+ */
 const PaginatedStage = ({
   pagination,
   children,
@@ -118,17 +123,33 @@ const PaginatedStage = ({
   pagination: PaginationResult
   children: React.ReactNode
 }) => (
-  <StageWrapper>
+  <StageWrapper className="group">
     <StageFrame>{children}</StageFrame>
-    <PaginationControl {...pagination} placement="inline" />
+    <PaginationReveal>
+      <PaginationControl {...pagination} />
+    </PaginationReveal>
   </StageWrapper>
 )
 
 const StageWrapper = styled('div', {
   base: {
+    position: 'relative',
     display: 'flex',
     flexDirection: 'column',
     minWidth: 0,
     minHeight: 0,
+  },
+})
+
+const PaginationReveal = styled('div', {
+  base: {
+    opacity: 0,
+    transition: 'opacity 0.15s ease-in-out',
+    _groupHover: {
+      opacity: 1,
+    },
+    '.group:has(:focus-visible) &': {
+      opacity: 1,
+    },
   },
 })

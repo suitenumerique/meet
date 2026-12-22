@@ -1,46 +1,28 @@
 import { RiArrowLeftSLine, RiArrowRightSLine } from '@remixicon/react'
 import { Button } from '@/primitives'
 import { useTranslation } from 'react-i18next'
-import { css, cva, type RecipeVariantProps } from '@/styled-system/css'
+import { css } from '@/styled-system/css'
 import { useCallback, useRef } from 'react'
 import { useRegisterKeyboardShortcut } from '@/features/shortcuts/useRegisterKeyboardShortcut'
 
-const paginationToolbar = cva({
-  base: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.125rem',
-    backgroundColor: 'primaryDark.50',
-    borderRadius: '2rem',
-    border: '1px solid',
-    borderColor: 'primaryDark.200',
-    padding: '0.375rem',
-  },
-  variants: {
-    placement: {
-      overlay: {
-        position: 'absolute',
-        bottom: '1rem',
-        left: '50%',
-        zIndex: 2,
-        transform: 'translateX(-50%)',
-        boxShadow: '0 2px 10px rgba(0, 0, 0, 0.45)',
-      },
-      inline: {
-        alignSelf: 'center',
-        flexShrink: 0,
-        marginTop: '1rem',
-      },
-    },
-  },
-  defaultVariants: {
-    placement: 'overlay',
-  },
+const paginationToolbarClass = css({
+  display: 'flex',
+  alignItems: 'center',
+  gap: '0.125rem',
+  backgroundColor: 'primaryDark.50',
+  borderRadius: '2rem',
+  border: '1px solid',
+  borderColor: 'primaryDark.200',
+  padding: '0.375rem',
+  position: 'absolute',
+  bottom: '1rem',
+  left: '50%',
+  zIndex: 2,
+  transform: 'translateX(-50%)',
+  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.45)',
 })
 
-export type PaginationControlProps = RecipeVariantProps<
-  typeof paginationToolbar
-> & {
+export type PaginationControlProps = {
   totalPageCount: number
   nextPage: () => void
   prevPage: () => void
@@ -69,7 +51,6 @@ export function PaginationControl({
   nextPage,
   prevPage,
   currentPage,
-  placement,
   focusShortcut = false,
 }: PaginationControlProps) {
   const { t } = useTranslation('rooms', { keyPrefix: 'pagination' })
@@ -99,7 +80,7 @@ export function PaginationControl({
     <div
       role="group"
       aria-label={`${t('label')}, ${pageCount}`}
-      className={paginationToolbar({ placement })}
+      className={paginationToolbarClass}
     >
       <Button
         ref={prevButtonRef}
