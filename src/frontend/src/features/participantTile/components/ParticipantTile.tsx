@@ -154,6 +154,7 @@ export const ParticipantTile: (
           tileRef={tileRef}
           participantName={participantName}
           trackSid={trackReference.publication.trackSid}
+          publication={trackReference.publication}
         >
           {videoTrack}
         </ScreenShareZoomableVideo>

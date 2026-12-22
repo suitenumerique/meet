@@ -41,6 +41,7 @@ const DetachedScreenShare = ({ trackRef }: { trackRef: TrackReference }) => {
         tileRef={hostRef}
         participantName={name || identity || 'Unknown'}
         trackSid={trackRef.publication.trackSid}
+        publication={trackRef.publication}
       >
         <VideoTrack trackRef={trackRef} />
       </ScreenShareZoomableVideo>

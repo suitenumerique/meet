@@ -9,11 +9,13 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TrackPublication } from 'livekit-client'
 import { useScreenShareZoom } from '../hooks/useScreenShareZoom'
 import { useScreenSharePopout } from '../hooks/useScreenSharePopout'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 import { ScreenShareZoomControls } from './ScreenShareZoomControls'
 import { ScreenSharePopoutPortal } from './ScreenSharePopoutPortal'
+import { keepScreenSharePlayingInBackground } from '../utils/screenShareBackgroundPause'
 import {
   saveScreenShareZoom,
   takePopoutButtonFocus,
@@ -24,6 +26,7 @@ interface ScreenShareZoomableVideoProps {
   tileRef: React.RefObject<HTMLDivElement | null>
   participantName: string
   trackSid: string
+  publication: TrackPublication
   children: ReactNode
 }
 
@@ -49,6 +52,7 @@ export const ScreenShareZoomableVideo = ({
   tileRef,
   participantName,
   trackSid,
+  publication,
   children,
 }: ScreenShareZoomableVideoProps) => {
   const zoom = useScreenShareZoom()
@@ -125,6 +129,13 @@ export const ScreenShareZoomableVideo = ({
     wasPoppedOut.current = false
     popoutButtonRef.current?.focus()
   }, [popout.isOpen, resync, trackSid])
+
+  // The meeting tab being hidden must not pause a share that is showing in
+  // the other window. LiveKit decides that from the meeting document alone.
+  useEffect(() => {
+    if (!popout.isOpen) return
+    return keepScreenSharePlayingInBackground(publication)
+  }, [popout.isOpen, publication, publication.track])
 
   // LiveKit unsubscribes tiles it believes are off-screen. Its observer
   // cannot measure an element living in another window and reads it as
