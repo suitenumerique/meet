@@ -1,11 +1,9 @@
 import { proxy, subscribe } from 'valtio'
 import { initializeAccessTokenFromFragment } from '@/features/auth/api/exchangeAccessToken'
-import { getAccessToken } from '@/stores/accessToken'
 import {
   ProcessorConfig,
   ProcessorType,
 } from '@/features/rooms/livekit/components/blur'
-import { onSegmentationUnavailable } from '@/features/rooms/livekit/components/blur/segmentationCheck'
 import {
   loadUserChoices,
   type LocalUserChoices as LocalUserChoicesLK,
@@ -64,38 +62,10 @@ if (userChoicesStore.processorConfig?.type === ProcessorType.VIRTUAL) {
       LEGACY_PRESET_BACKGROUND,
       '$1.webp'
     )
-  if (userChoicesStore.processorConfig.imagePath.startsWith('blob:')) {
-    // this happens when a not authenticated user had changed their background image
-    // we restore clear the processor config to avoid displaying a black screen.
-    userChoicesStore.processorConfig = undefined
-  } else if (userChoicesStore.processorConfig.fileId) {
-    // Embedded (token) mode: this module loads before the transit code
-    // exchange has settled - wait for it, and carry the Bearer header,
-    // otherwise the check below would wrongly clear the config.
+  // Let the processor load the image after the embedded login completes.
+  // Clearing a missing image here would turn a saved effect into plain video.
+  if (userChoicesStore.processorConfig.fileId)
     await initializeAccessTokenFromFragment()
-    const accessToken = getAccessToken()
-
-    // Checking if the image is still available / accessible
-    await fetch(userChoicesStore.processorConfig.imagePath, {
-      // We bypass the cache to ensure we have access
-      cache: 'reload',
-      ...(accessToken && {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      }),
-    })
-      .then((response) => {
-        // if we cannot fetch the image (likely a 401 from the backend because
-        // the user is not logged in anymore, etc.),
-        // we clear the processor config to avoid displaying a black screen.
-        // This can happen when the user logs out for instance, etc.
-        if (!response.ok) {
-          userChoicesStore.processorConfig = undefined
-        }
-      })
-      .catch(() => {
-        userChoicesStore.processorConfig = undefined
-      })
-  }
 }
 
 export const saveAudioInputEnabled = (isEnabled: boolean) => {
@@ -135,7 +105,3 @@ export const saveProcessorConfig = (
 ) => {
   userChoicesStore.processorConfig = processorConfig
 }
-
-// An effect this browser cannot segment for is not saved for the next camera;
-// one whose start failed otherwise, a download for one, stays saved.
-onSegmentationUnavailable(() => saveProcessorConfig(undefined))

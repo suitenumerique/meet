@@ -419,6 +419,7 @@
       }
     },
     "faceLandmarks": {
+      "warning": "Un effet de visage désactivera votre effet d’arrière-plan et rendra votre environnement visible.",
       "title": "Effets visuels",
       "glasses": {
         "apply": "Ajouter des lunettes",

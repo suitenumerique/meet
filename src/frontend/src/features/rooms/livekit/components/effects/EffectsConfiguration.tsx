@@ -1,8 +1,4 @@
-import {
-  type LocalVideoTrack,
-  Track,
-  type TrackProcessor,
-} from 'livekit-client'
+import type { LocalVideoTrack } from 'livekit-client'
 import {
   useCallback,
   useEffect,
@@ -19,8 +15,8 @@ import {
   ProcessorType,
 } from '../blur'
 import {
-  dropReason,
   isSegmentationUnavailable,
+  notifyEffectFailure,
   onSegmentationUnavailable,
 } from '../blur/segmentationCheck'
 import {
@@ -35,7 +31,7 @@ import { VisualOnlyTooltip } from '@/primitives/VisualOnlyTooltip'
 import { HStack, styled } from '@/styled-system/jsx'
 import { BlurOn } from '@/components/icons/BlurOn'
 import { BlurOnStrong } from '@/components/icons/BlurOnStrong'
-import { useTrackToggle } from '@livekit/components-react'
+import { useMaybeRoomContext } from '@livekit/components-react'
 import { Loader } from '@/primitives/Loader'
 import { useSyncAfterDelay } from '@/hooks/useSyncAfterDelay'
 import { FunnyEffects } from './FunnyEffects'
@@ -128,7 +124,7 @@ export const EffectsConfiguration = ({
   const videoRef = useRef<HTMLVideoElement>(null)
   const blurLightRef = useRef<HTMLButtonElement | null>(null)
   const { t } = useTranslation('rooms', { keyPrefix: 'effects' })
-  const { toggle, enabled } = useTrackToggle({ source: Track.Source.Camera })
+  const room = useMaybeRoomContext()
   const [processorPending, setProcessorPending] = useState(false)
   const segmentationUnavailable = useSyncExternalStore(
     onSegmentationUnavailable,
@@ -147,11 +143,12 @@ export const EffectsConfiguration = ({
 
   const { processorConfig } = useSnapshot(userChoicesStore)
 
-  const selectedId = useMemo(
-    () =>
-      processorConfig ? deriveIdFromProcessorConfig(processorConfig) : 'none',
-    [processorConfig]
-  )
+  const hasFaceEffect =
+    videoTrack?.getProcessor() instanceof FaceLandmarksProcessor
+  const selectedId =
+    processorConfig && !hasFaceEffect
+      ? deriveIdFromProcessorConfig(processorConfig)
+      : 'none'
 
   const uploadNotPossibleSnap = useSnapshot(uploadNotPossibleLocalState)
 
@@ -218,6 +215,12 @@ export const EffectsConfiguration = ({
   // click in this panel started the effect.
   const effectClickInFlight = useRef(false)
   const focusNotAvailable = useRef(false)
+  useEffect(
+    () => () => {
+      effectClickInFlight.current = false
+    },
+    []
+  )
   useEffect(() => {
     return onSegmentationUnavailable(() => {
       focusNotAvailable.current = effectClickInFlight.current
@@ -247,6 +250,7 @@ export const EffectsConfiguration = ({
 
   const toggleEffect = useCallback(
     async (config: ProcessorConfig) => {
+      if (effectClickInFlight.current) return
       setProcessorPending(true)
       const wasSelectedBeforeToggle =
         selectedId === deriveIdFromProcessorConfig(config)
@@ -258,105 +262,49 @@ export const EffectsConfiguration = ({
 
       effectClickInFlight.current = true
 
-      // A camera the click turned on goes back off when the effect it was
-      // turned on for cannot run.
-      const cameraWasOff = !videoTrack || !enabled
-      const undoCameraOn = async () => {
-        if (cameraWasOff) await toggle(false)
-      }
-      // The effect resolves even when it dropped itself, so the click reads
-      // what became of it: effects off for this browser show the panel's
-      // message, a start that failed opens the error dialog and saves nothing.
-      const droppedBy = async (effect: TrackProcessor<Track.Kind>) => {
-        const reason = dropReason(effect)
-        if (!reason) return false
-        await undoCameraOn()
-        if (reason === 'start-failed') showApplyFailed()
-        return true
-      }
-
       try {
-        if (!videoTrack) {
-          /**
-           * Special case: if no video track is available, then we must pass directly the processor into the
-           * toggle call. Otherwise, the rest of the function below would not have a videoTrack to call
-           * setProcessor on.
-           *
-           * We arrive in this condition when we enter the room with the camera already off.
-           */
-          const newProcessorTmp =
-            BackgroundProcessorFactory.getProcessor(config)
-          if (!newProcessorTmp) return
-          await toggle(true, {
-            processor: newProcessorTmp,
-          })
-          await droppedBy(newProcessorTmp)
-          return
-        }
+        // A muted camera's source has ended. LiveKit ignores capture options
+        // on unmute and tries to restore that source on stopProcessor.
+        const camera = videoTrack?.isMuted ? undefined : videoTrack
+        if (videoTrack?.isMuted)
+          await room?.localParticipant.unpublishTrack(videoTrack)
 
-        if (!enabled) {
-          await toggle(true)
-        }
-
-        const processor =
-          videoTrack.getProcessor() as BackgroundProcessorInterface
         if (wasSelectedBeforeToggle) {
-          // Stop processor.
-          await videoTrack.stopProcessor()
+          await camera?.stopProcessor()
           saveProcessorConfig(undefined)
-        } else if (
-          !processor ||
-          dropReason(processor) ||
-          processor instanceof FaceLandmarksProcessor ||
-          (processor.options.type !== config.type &&
-            !BackgroundProcessorFactory.hasModernApiSupport())
-        ) {
-          // Change processor. A dropped one never runs again, and a face
-          // effect takes no background options, so each is replaced rather
-          // than updated. The camera enable above restarts
-          // the running effect, which can turn effects off mid-click; the
-          // factory then builds none.
-          const newProcessor = BackgroundProcessorFactory.getProcessor(config)
-          if (!newProcessor) {
-            await undoCameraOn()
-            return
-          }
-          // IMPORTANT: Must explicitly stop previous processor before setting a new one
-          // in browsers without modern API support to prevent UI crashes.
-          // This workaround is needed until this issue is resolved:
-          // https://github.com/livekit/track-processors-js/issues/85
-          if (!BackgroundProcessorFactory.hasModernApiSupport()) {
-            await videoTrack.stopProcessor()
-          }
-          await videoTrack.setProcessor(newProcessor)
-          if (await droppedBy(newProcessor)) return
-          saveProcessorConfig(config)
         } else {
-          await processor?.update(config)
-          if (await droppedBy(processor)) return
+          const current = camera?.getProcessor() as
+            | BackgroundProcessorInterface
+            | undefined
+          if (current && !(current instanceof FaceLandmarksProcessor)) {
+            await current.update(config)
+          } else {
+            const processor = BackgroundProcessorFactory.getProcessor(config)
+            if (!processor) return
+            if (camera) await camera.setProcessor(processor)
+            else if (room)
+              await room.localParticipant.setCameraEnabled(true, { processor })
+            else return
+          }
           saveProcessorConfig(config)
         }
 
         updateEffectStatusMessage(config, wasSelectedBeforeToggle)
+        return true
       } catch (error) {
+        if (isSegmentationUnavailable()) return
         reportError('effects_processor_failure', error, {
           context: 'Error applying effect:',
         })
-        showApplyFailed()
+        if (effectClickInFlight.current) showApplyFailed()
+        else notifyEffectFailure()
       } finally {
         effectClickInFlight.current = false
         // Without setTimeout the DOM is not refreshing when updating the options.
         setTimeout(() => setProcessorPending(false))
       }
     },
-    [
-      enabled,
-      selectedId,
-      showApplyFailed,
-      toggle,
-      updateEffectStatusMessage,
-      videoTrack,
-    ]
+    [room, selectedId, showApplyFailed, updateEffectStatusMessage, videoTrack]
   )
 
   const { data: appConfig } = useConfig()
@@ -424,23 +372,21 @@ export const EffectsConfiguration = ({
 
       // When the user is not logged in, we fallback to just loading that image
       if (!canUploadBackground) {
-        // For the preview to work, we somehow need to create a data URL from the raw file.
-        // revoking is handled with userChoicesStore
+        const imagePath = URL.createObjectURL(file)
+
+        const applied = await toggleEffect({
+          type: ProcessorType.VIRTUAL,
+          imagePath,
+        })
+        if (!applied) {
+          URL.revokeObjectURL(imagePath)
+          return
+        }
         if (uploadNotPossibleSnap.imageBackgroundConfig) {
           URL.revokeObjectURL(
             uploadNotPossibleSnap.imageBackgroundConfig.imagePath
           )
         }
-        const imagePath = URL.createObjectURL(file)
-
-        // We concatenate with the image path so that the constructed file-id
-        // is unique for local files.
-        const fileId = `local-image-${imagePath}`
-        await toggleEffect({
-          type: ProcessorType.VIRTUAL,
-          imagePath,
-          fileId,
-        })
         uploadNotPossibleLocalState.imageBackgroundConfig = {
           type: ProcessorType.VIRTUAL,
           label: file.name.split('.')[0],
@@ -454,6 +400,7 @@ export const EffectsConfiguration = ({
           URL.revokeObjectURL(fileBeingUploadedObjectUrlRef.current)
         }
         fileBeingUploadedObjectUrlRef.current = URL.createObjectURL(file)
+        const wasLive = videoTrack && !videoTrack.isMuted
         createFileMutation.mutate(
           {
             file,
@@ -463,7 +410,12 @@ export const EffectsConfiguration = ({
           },
           {
             onSuccess: (file) => {
-              // We automatically select that created file
+              // Finishing an upload must not undo a mute.
+              if (
+                wasLive &&
+                (videoTrack.isMuted || !videoTrack.mediaStreamTrack.enabled)
+              )
+                return
               getHandleSelectChangeFile(file)()
             },
           }
@@ -478,6 +430,7 @@ export const EffectsConfiguration = ({
       getHandleSelectChangeFile,
       toggleEffect,
       uploadNotPossibleSnap.imageBackgroundConfig,
+      videoTrack,
     ]
   )
 
@@ -521,7 +474,7 @@ export const EffectsConfiguration = ({
     }[]
   }>(() => {
     return {
-      isDisabled: (processorPendingReveal || isDisabled) ?? false,
+      isDisabled: processorPending || !!isDisabled,
       blurBased: [
         {
           key: 'light',
@@ -609,7 +562,7 @@ export const EffectsConfiguration = ({
           }
         }),
     }
-  }, [processorPendingReveal, isDisabled, filesQ.data?.results, t, selectedId])
+  }, [processorPending, isDisabled, filesQ.data?.results, t, selectedId])
 
   useEffect(() => {
     const videoElement = videoRef.current
@@ -735,13 +688,30 @@ export const EffectsConfiguration = ({
             : {}
         )}
       >
-        {hasFunnyEffectsAccess && !segmentationUnavailable && (
-          <FunnyEffects
-            videoTrack={videoTrack}
-            isPending={processorPendingReveal}
-            onPending={setProcessorPending}
-          />
-        )}
+        {hasFunnyEffectsAccess &&
+          (!segmentationUnavailable || hasFaceEffect) && (
+            <FunnyEffects
+              videoTrack={videoTrack}
+              isPending={processorPending}
+              onPending={setProcessorPending}
+            />
+          )}
+        {processorConfig?.type === ProcessorType.VIRTUAL &&
+          !hasFaceEffect &&
+          isSupported &&
+          !segmentationUnavailable &&
+          !processorOptions.virtualBackgrounds.some(
+            (option) => option.isSelected
+          ) &&
+          !processorOptions.remoteCustomVirtualBackgrounds.some(
+            (option) => option.isSelected
+          ) &&
+          uploadNotPossibleSnap.imageBackgroundConfig?.imagePath !==
+            processorConfig.imagePath && (
+            <Button size="sm" onPress={() => toggleEffect(processorConfig)}>
+              {t('clear')}
+            </Button>
+          )}
         {isSupported && !segmentationUnavailable ? (
           <div>
             <div>
@@ -1055,6 +1025,11 @@ export const EffectsConfiguration = ({
             <Text variant="sm">
               {t(segmentationUnavailable ? 'unavailableHere' : 'notAvailable')}
             </Text>
+            {processorConfig && !hasFaceEffect && (
+              <Button size="sm" onPress={() => toggleEffect(processorConfig)}>
+                {t('clear')}
+              </Button>
+            )}
           </Information>
         )}
       </div>

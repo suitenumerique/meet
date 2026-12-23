@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useTrackToggle, UseTrackToggleProps } from '@livekit/components-react'
 import { Button, Popover } from '@/primitives'
 import { RiArrowUpSLine, RiImageCircleAiFill } from '@remixicon/react'
-import { Track, type VideoCaptureOptions, VideoPresets } from 'livekit-client'
+import { Track, VideoPresets } from 'livekit-client'
 
 import { ToggleDevice } from './ToggleDevice'
 import { css } from '@/styled-system/css'
@@ -10,6 +10,7 @@ import { useCanPublishTrack } from '../../../hooks/useCanPublishTrack'
 import { useCannotUseDevice } from '../../../hooks/useCannotUseDevice'
 import { useSidePanel } from '../../../hooks/useSidePanel'
 import { useEffectsPreload } from '../../../hooks/useEffectsPreload'
+import { BackgroundEffectError } from '../../blur/segmentationCheck'
 import { BackgroundProcessorFactory } from '../../blur'
 import Source = Track.Source
 import * as React from 'react'
@@ -79,33 +80,27 @@ export const VideoDeviceControl = ({
   const kind = 'videoinput'
   const cannotUseDevice = useCannotUseDevice(kind)
 
+  const { isEffectsOpen, toggleEffects } = useSidePanel()
   const toggleWithProcessor = async () => {
-    /**
-     * We need to make sure that we apply the in-memory processor when re-enabling the camera.
-     * Before, we had the following bug:
-     * 1 - Configure a processor on join screen
-     * 2 - Turn off camera on join screen
-     * 3 - Join the room
-     * 4 - Turn on the camera
-     * 5 - No processor is applied to the camera
-     * Expected: The processor is applied.
-     *
-     * See https://github.com/numerique-gouv/meet/pull/309#issuecomment-2622404121
-     */
-    const processor =
-      BackgroundProcessorFactory.fromProcessorConfig(processorConfig)
+    if (trackProps.enabled) return (await trackProps.toggle(false)) ?? undefined
 
-    const toggle = trackProps.toggle as (
-      forceState: boolean,
-      captureOptions: VideoCaptureOptions
-    ) => Promise<boolean | undefined>
-
-    return toggle(!trackProps.enabled, {
-      processor: processor,
-      ...(videoPublishResolution && {
-        resolution: VideoPresets[videoPublishResolution].resolution,
-      }),
-    } as VideoCaptureOptions)
+    const options = BackgroundProcessorFactory.cameraOptions(processorConfig)
+    if (options) {
+      try {
+        return (
+          (await trackProps.toggle(true, {
+            ...options,
+            ...(videoPublishResolution && {
+              resolution: VideoPresets[videoPublishResolution].resolution,
+            }),
+          })) ?? undefined
+        )
+      } catch (error) {
+        if (!(error instanceof BackgroundEffectError)) throw error
+      }
+    }
+    if (!isEffectsOpen) toggleEffects()
+    return false
   }
 
   const selectLabel = t(`settings.${SettingsDialogExtendedKey.VIDEO}`)

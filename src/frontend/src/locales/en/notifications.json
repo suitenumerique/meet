@@ -9,7 +9,6 @@
   },
   "muted": "{{name}} has muted your microphone. No participant can hear you.",
   "openChat": "Open chat",
-  "effectsUnavailable": "Background effects are off: they can't run on this browser and device. Your camera works without them.",
   "chatMessageReceived": "{{name}} says: {{message}}",
   "lowerHand": {
     "auto": "It seems you have started speaking, so your hand will be lowered.",

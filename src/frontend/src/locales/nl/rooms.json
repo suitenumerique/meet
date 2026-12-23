@@ -419,6 +419,7 @@
       }
     },
     "faceLandmarks": {
+      "warning": "Een gezichtseffect schakelt je achtergrondeffect uit en maakt je omgeving zichtbaar.",
       "title": "Visuele effecten",
       "glasses": {
         "apply": "Bril toevoegen",

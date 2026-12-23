@@ -25,6 +25,7 @@ import { InviteDialog } from './InviteDialog'
 import { VideoConference } from '../livekit/prefabs/VideoConference'
 import { css } from '@/styled-system/css'
 import { BackgroundProcessorFactory } from '../livekit/components/blur'
+import { markSegmentationUnavailable } from '../livekit/components/blur/segmentationCheck'
 import { LocalUserChoices } from '@/stores/userChoices'
 import {
   captureEvent,
@@ -142,6 +143,17 @@ export const Conference = ({
   const { userChoices: userConfig } = usePersistentUserChoices() as {
     userChoices: LocalUserChoices
   }
+  // Direct room creation skips the preview and has no processor to report
+  // a failure when the browser supports neither background implementation.
+  useEffect(() => {
+    if (
+      userConfig.videoEnabled &&
+      userConfig.processorConfig &&
+      !BackgroundProcessorFactory.isSupported()
+    )
+      markSegmentationUnavailable()
+  }, [userConfig.videoEnabled, userConfig.processorConfig])
+
   const { username } = useSnapshot(userStore)
   const userPreferencesSnap = useSnapshot(userPreferencesStore)
   const isMobile = useIsMobile()
@@ -315,11 +327,8 @@ export const Conference = ({
           connect={isConnectionWarmedUp}
           audio={userConfig.audioEnabled}
           video={
-            userConfig.videoEnabled && {
-              processor: BackgroundProcessorFactory.fromProcessorConfig(
-                userConfig.processorConfig
-              ),
-            }
+            userConfig.videoEnabled &&
+            BackgroundProcessorFactory.cameraOptions(userConfig.processorConfig)
           }
           connectOptions={connectOptions}
           className={css({

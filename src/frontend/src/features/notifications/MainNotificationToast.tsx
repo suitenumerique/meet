@@ -22,7 +22,7 @@ import { SPEAKER_ATTRIBUTE } from '@/features/participants/api/updateParticipant
 import { useHasLockedSource } from '@/features/rooms/livekit/hooks/useRoomPublishSources'
 import {
   isSegmentationUnavailable,
-  onSegmentationUnavailable,
+  onEffectFailure,
 } from '@/features/rooms/livekit/components/blur/segmentationCheck'
 
 let effectsToastShown = false
@@ -32,7 +32,7 @@ export const MainNotificationToast = () => {
   const { data } = useConfig()
   const { roomId } = useParams()
   const { triggerNotificationSound } = useNotificationSound()
-  const { t } = useTranslation('notifications')
+  const { t } = useTranslation(['notifications', 'rooms'])
   const announce = useScreenReaderAnnounce()
 
   const { appendReaction } = useReactions()
@@ -69,24 +69,29 @@ export const MainNotificationToast = () => {
     }
   }, [room, triggerNotificationSound, announce, t])
 
-  // Effects turned off for this browser: the effects panel says so itself
-  // when open, so the room tells the user only while it is closed. The
-  // latch may have fired on the Join page, before this component existed,
-  // so it is read on mount too. A remount reads it again, so the toast
-  // shows once per page.
+  // A permanent failure can predate the room. The open panel explains it
+  // already. A failed download can be retried and needs its own warning.
   useEffect(() => {
     const show = () => {
-      if (effectsToastShown || layoutStore.activePanelId === PanelId.EFFECTS)
-        return
-      effectsToastShown = true
+      const unavailable = isSegmentationUnavailable()
+      if (unavailable) {
+        if (effectsToastShown || layoutStore.activePanelId === PanelId.EFFECTS)
+          return
+        effectsToastShown = true
+      }
       toastQueue.add(
-        { type: NotificationType.EffectsUnavailable },
+        {
+          type: NotificationType.EffectsUnavailable,
+          message: unavailable
+            ? t('rooms:effects.unavailableHere')
+            : t('rooms:effects.virtual.personal.errors.apply_failed.title'),
+        },
         { timeout: NotificationDuration.EFFECTS_UNAVAILABLE }
       )
     }
     if (isSegmentationUnavailable()) show()
-    return onSegmentationUnavailable(show)
-  }, [])
+    return onEffectFailure(show)
+  }, [t])
 
   const handleEmoji = useCallback(
     (emoji: string, participant: Participant) => {

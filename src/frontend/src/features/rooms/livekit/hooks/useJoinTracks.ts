@@ -8,6 +8,7 @@ import {
   MediaDeviceFailure,
   TrackEvent,
 } from 'livekit-client'
+import { BackgroundEffectError } from '../components/blur/segmentationCheck'
 import { BackgroundProcessorFactory } from '../components/blur'
 import {
   isSystemPermissionError,
@@ -30,7 +31,6 @@ import { useSyncTrackDeviceId } from './useSyncTrackDeviceId'
 
 // Module-level: effect dependencies, must be referentially stable.
 const disableAudio = () => saveAudioInputEnabled(false)
-const disableVideo = () => saveVideoInputEnabled(false)
 
 const stopAll = (stream: MediaStream) =>
   stream.getTracks().forEach((track) => track.stop())
@@ -130,7 +130,7 @@ function useLocalTrack<T extends LocalAudioTrack | LocalVideoTrack>({
   create: () => Promise<T>
   permissionKind: PermissionKind
   deviceId?: string
-  onFailure: () => void
+  onFailure: (error?: unknown) => void
 }): T | null {
   const [track, setTrack] = useState<T | null>(null)
 
@@ -151,13 +151,14 @@ function useLocalTrack<T extends LocalAudioTrack | LocalVideoTrack>({
       })
       .catch((error) => {
         if (cancelled) return
-        onMediaPermissionError(
-          error as Error,
-          permissionKind,
-          'join_preview',
-          deviceId
-        )
-        onFailure()
+        if (!(error instanceof BackgroundEffectError))
+          onMediaPermissionError(
+            error as Error,
+            permissionKind,
+            'join_preview',
+            deviceId
+          )
+        onFailure(error)
       })
     return () => {
       cancelled = true
@@ -201,6 +202,7 @@ function useLocalTrack<T extends LocalAudioTrack | LocalVideoTrack>({
 export function useJoinTracks(): {
   audioTrack: LocalAudioTrack | undefined
   videoTrack: LocalVideoTrack | undefined
+  effectFailed: boolean
 } {
   const {
     audioEnabled,
@@ -211,6 +213,11 @@ export function useJoinTracks(): {
   } = useSnapshot(userChoicesStore)
 
   const { audioReady, videoReady } = useWarmupPermissions()
+  const [effectFailed, setEffectFailed] = useState(false)
+  const disableVideo = useCallback((error?: unknown) => {
+    setEffectFailed(error instanceof BackgroundEffectError)
+    saveVideoInputEnabled(false)
+  }, [])
 
   const createAudio = useCallback(
     () =>
@@ -221,15 +228,13 @@ export function useJoinTracks(): {
     [audioDeviceId]
   )
 
-  const createVideo = useCallback(
-    () =>
-      createLocalVideoTrack({
-        deviceId: videoDeviceId,
-        processor:
-          BackgroundProcessorFactory.fromProcessorConfig(processorConfig),
-      }),
-    [videoDeviceId, processorConfig]
-  )
+  const createVideo = useCallback(async () => {
+    setEffectFailed(false)
+    const options = BackgroundProcessorFactory.cameraOptions(processorConfig)
+    if (!options)
+      throw new BackgroundEffectError('Background effect unavailable')
+    return createLocalVideoTrack({ deviceId: videoDeviceId, ...options })
+  }, [videoDeviceId, processorConfig])
 
   const audioTrack = useLocalTrack({
     ready: audioReady,
@@ -249,11 +254,23 @@ export function useJoinTracks(): {
     onFailure: disableVideo,
   })
 
+  // A preview has no room publication to reflect a processor mute in the UI.
+  useEffect(() => {
+    if (!videoTrack) return
+    const onMuted = () => disableVideo(new BackgroundEffectError())
+    videoTrack.on(TrackEvent.Muted, onMuted)
+    if (videoTrack.isMuted) onMuted()
+    return () => {
+      videoTrack.off(TrackEvent.Muted, onMuted)
+    }
+  }, [videoTrack, disableVideo])
+
   useSyncTrackDeviceId(audioTrack ?? undefined, saveAudioInputDeviceId)
   useSyncTrackDeviceId(videoTrack ?? undefined, saveVideoInputDeviceId)
 
   return {
     audioTrack: audioTrack ?? undefined,
     videoTrack: videoTrack ?? undefined,
+    effectFailed: effectFailed && !!processorConfig && !videoEnabled,
   }
 }

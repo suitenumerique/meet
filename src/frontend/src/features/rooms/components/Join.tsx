@@ -21,6 +21,7 @@ import { openPermissionsDialog } from '@/stores/permissions'
 import { isSafari } from '@/utils/livekit'
 import { reportError } from '@/features/analytics/telemetry'
 import {
+  saveProcessorConfig,
   saveAudioInputDeviceId,
   saveAudioInputEnabled,
   saveAudioOutputDeviceId,
@@ -78,6 +79,7 @@ const styles = {
     position: 'absolute',
     top: 0,
     height: '5rem',
+    pointerEvents: 'none',
     width: '100%',
     backgroundImage:
       'linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.1) 80%, rgba(0, 0, 0, 0) 100%)',
@@ -87,6 +89,7 @@ const styles = {
     position: 'absolute',
     bottom: 0,
     height: '5rem',
+    pointerEvents: 'none',
     width: '100%',
     backgroundImage:
       'linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 35%, rgba(0, 0, 0, 0.1) 75%, rgba(0, 0, 0, 0) 100%)',
@@ -313,13 +316,16 @@ const Effects = ({
 }
 
 const VideoPreview = ({
+  effectFailed,
   videoTrack,
   audioTrack,
 }: {
+  effectFailed: boolean
   videoTrack: LocalVideoTrack | undefined
   audioTrack: LocalAudioTrack | undefined
 }) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join' })
+  const { t: effectText } = useTranslation('rooms', { keyPrefix: 'effects' })
   const { audioEnabled, videoEnabled } = useSnapshot(userChoicesStore)
 
   const cameraDenied = useCannotUseDevice('videoinput')
@@ -366,13 +372,35 @@ const VideoPreview = ({
               />
             </div>
           </div>
-          <div className={styles.hintOverlay}>
+          <div
+            className={styles.hintOverlay}
+            style={
+              effectFailed
+                ? { paddingBottom: '4.5rem', gap: '0.5rem' }
+                : undefined
+            }
+          >
             <p role="alert" className={styles.hintText}>
-              {isError && hint ? t(hint) : null}
+              {effectFailed
+                ? effectText('virtual.personal.errors.apply_failed.title')
+                : isError && hint
+                  ? t(hint)
+                  : null}
             </p>
-            <p role="status" className={styles.hintText}>
-              {!isError && hint ? t(hint) : null}
-            </p>
+            {!effectFailed && (
+              <p role="status" className={styles.hintText}>
+                {!isError && hint ? t(hint) : null}
+              </p>
+            )}
+            {effectFailed && (
+              <Button
+                size="sm"
+                variant="tertiary"
+                onPress={() => saveProcessorConfig(undefined)}
+              >
+                {effectText('clear')}
+              </Button>
+            )}
             {permissionsButtonLabel && (
               <Button
                 size="sm"
@@ -461,7 +489,7 @@ export const Join = ({
   enterRoom: () => void
   roomId: string
 }) => {
-  const { audioTrack, videoTrack } = useJoinTracks()
+  const { audioTrack, videoTrack, effectFailed } = useJoinTracks()
   usePreloadNotificationSound()
 
   return (
@@ -470,7 +498,11 @@ export const Join = ({
       <div className={styles.page}>
         <div className={styles.previewColumn}>
           <div className={styles.previewStack}>
-            <VideoPreview videoTrack={videoTrack} audioTrack={audioTrack} />
+            <VideoPreview
+              effectFailed={effectFailed}
+              videoTrack={videoTrack}
+              audioTrack={audioTrack}
+            />
             <DeviceSelectors videoTrack={videoTrack} audioTrack={audioTrack} />
           </div>
         </div>

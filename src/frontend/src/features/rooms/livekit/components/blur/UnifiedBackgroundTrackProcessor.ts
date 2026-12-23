@@ -1,4 +1,4 @@
-import type { ProcessorOptions, Track } from 'livekit-client'
+import type { LocalTrack, ProcessorOptions, Track } from 'livekit-client'
 import { resolveMediaUrlOrFallback } from '@/features/files/utils/resolveMediaUrl'
 import {
   BackgroundProcessor,
@@ -7,125 +7,130 @@ import {
 import {
   type ProcessorConfig,
   BackgroundProcessorInterface,
-  ProcessorType,
   MEDIAPIPE_PATH_WASM,
   SELFIE_SEGMENTER_MODEL_PATH,
 } from '.'
-import { dropReason, startAndSegmentOneFrame } from './segmentationCheck'
+import {
+  markSegmentationUnavailable,
+  muteIfAttached,
+  startAndSegmentOneFrame,
+} from './segmentationCheck'
 
 export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInterface {
   processor: BackgroundProcessorWrapper
   opts: ProcessorConfig
-  processorType: ProcessorType
+
+  private localTrack?: LocalTrack
 
   constructor(opts: ProcessorConfig) {
     this.opts = opts
 
-    if (opts.type === 'virtual') {
-      this.processorType = ProcessorType.VIRTUAL
-      this.processor = BackgroundProcessor({
-        mode: 'virtual-background',
-        imagePath: opts.imagePath,
-        assetPaths: {
-          tasksVisionFileSet: MEDIAPIPE_PATH_WASM,
-          modelAssetPath: SELFIE_SEGMENTER_MODEL_PATH,
-        },
-      })
-    } else if (opts.type === 'blur') {
-      this.processorType = ProcessorType.BLUR
-      this.processor = BackgroundProcessor({
-        mode: 'background-blur',
-        blurRadius: opts.blurRadius,
-        assetPaths: {
-          tasksVisionFileSet: MEDIAPIPE_PATH_WASM,
-          modelAssetPath: SELFIE_SEGMENTER_MODEL_PATH,
-        },
-      })
-    } else {
-      throw new Error(
-        'Must provide either imagePath for virtual background or blurRadius for blur'
-      )
+    if (opts.type !== 'virtual' && opts.type !== 'blur') {
+      throw new Error('Expected a virtual background or blur')
     }
-  }
+    this.processor = BackgroundProcessor({
+      // The library constructor starts an unawaited image load. Start with
+      // blur and await the chosen image in init, before publishing.
+      mode: 'background-blur',
+      blurRadius: opts.type === 'blur' ? opts.blurRadius : undefined,
+      assetPaths: {
+        tasksVisionFileSet: MEDIAPIPE_PATH_WASM,
+        modelAssetPath: SELFIE_SEGMENTER_MODEL_PATH,
+      },
+    })
 
-  async init(opts: ProcessorOptions<Track.Kind>) {
-    if (
-      !(await startAndSegmentOneFrame(
-        this,
-        () => this.processor.init(opts),
-        () => this.segmentOneFrame()
-      ))
-    )
-      return
-    // Embedded (token) mode: the constructor passed the raw imagePath,
-    // whose native load cannot carry the Authorization header. Swap it
-    // for a resolved blob object URL. No-op in regular mode.
-    if (this.opts.type === 'virtual') {
-      const imagePath = await resolveMediaUrlOrFallback(this.opts.imagePath)
-      if (imagePath !== this.opts.imagePath) {
-        await this.processor.updateTransformerOptions({ imagePath })
+    // LiveKit 0.7.2 catches segmentation errors and still enqueues a frame
+    // using the previous mask. Only forward output with a fresh result.
+    const { transformer } = this.processor
+    const transform = transformer.transform.bind(transformer)
+    transformer.transform = async (frame, controller) => {
+      const previous = transformer.segmentationResults
+      const valid = frame.codedWidth > 0 && frame.codedHeight > 0
+      let sent = false
+      await transform(frame, {
+        enqueue: (output: VideoFrame) => {
+          const result = transformer.segmentationResults
+          if (
+            output === frame ||
+            !result?.categoryMask ||
+            result === previous
+          ) {
+            output.close()
+            return
+          }
+          controller.enqueue(output)
+          sent = true
+        },
+      } as TransformStreamDefaultController<VideoFrame>)
+      // A render failure can also return without enqueueing anything.
+      if (valid && !sent && this.localTrack && !this.localTrack.isMuted) {
+        muteIfAttached(this, this.localTrack)
+        markSegmentationUnavailable()
       }
     }
   }
 
-  // A camera unmuted or switched restarts the effect, which builds a new
-  // segmenter, so it is checked again. A dropped effect stays dropped.
-  async restart(opts: ProcessorOptions<Track.Kind>) {
-    if (dropReason(this)) return
-    await startAndSegmentOneFrame(
-      this,
-      () => this.processor.restart(opts),
-      () => this.segmentOneFrame()
-    )
+  async init(opts: ProcessorOptions<Track.Kind>) {
+    return this.start(opts, false)
   }
 
-  // MediaPipe sets up its GPU steps on the first frame, and a driver that
-  // rejects them makes this call throw.
-  private segmentOneFrame() {
-    this.processor.transformer.imageSegmenter?.segmentForVideo(
-      new ImageData(16, 16),
-      performance.now(),
-      (result) => result.close()
+  async restart(opts: ProcessorOptions<Track.Kind>) {
+    return this.start(opts, true)
+  }
+
+  private async start(opts: ProcessorOptions<Track.Kind>, restart: boolean) {
+    this.localTrack = opts.localTrack
+    const { transformer } = this.processor
+    // The library normally sends a copy of the first frame before blurring.
+    transformer.isFirstFrame = false
+    await startAndSegmentOneFrame(
+      this,
+      opts,
+      async () => {
+        if (restart) await this.processor.restart(opts)
+        else await this.processor.init(opts)
+        if (!this.processor.processedTrack)
+          throw new Error('Missing effect output')
+        if (this.opts.type === 'virtual') await this.update(this.opts)
+      },
+      (check) => {
+        if (!transformer.imageSegmenter) throw new Error('Missing segmenter')
+        transformer.imageSegmenter.segmentForVideo(
+          new ImageData(16, 16),
+          performance.now(),
+          check
+        )
+      }
     )
   }
 
   async destroy() {
+    this.localTrack = undefined
     return this.processor.destroy()
   }
 
   async update(opts: ProcessorConfig): Promise<void> {
     if (opts.type === 'virtual') {
-      opts = {
-        ...opts,
-        imagePath: await resolveMediaUrlOrFallback(opts.imagePath),
-      }
+      const imagePath = await resolveMediaUrlOrFallback(opts.imagePath)
+      // switchTo clears the old blur before loading the new image. Load
+      // it first so a failed download leaves the old effect running.
+      await this.processor.transformer.loadAndSetBackground(imagePath)
+      await this.processor.switchTo({ mode: 'virtual-background', imagePath })
+    } else if (opts.type === 'blur') {
+      await this.processor.switchTo({
+        mode: 'background-blur',
+        blurRadius: opts.blurRadius,
+      })
     }
     this.opts = opts
-
-    const newProcessorType =
-      opts.type === 'virtual' ? ProcessorType.VIRTUAL : ProcessorType.BLUR
-
-    if (newProcessorType !== this.processorType) {
-      this.processorType = newProcessorType
-      if (newProcessorType === ProcessorType.VIRTUAL) {
-        this.processor.name = 'virtual-background'
-      } else {
-        this.processor.name = 'background-blur'
-      }
-    }
-    await this.processor.updateTransformerOptions(
-      opts as { imagePath?: string; blurRadius?: number }
-    )
   }
 
   get name() {
     return this.processor.name
   }
 
-  // A dropped effect has no output, so livekit keeps the camera itself on
-  // every sender, whether it assigns the effect or restarts it.
-  get processedTrack(): MediaStreamTrack | undefined {
-    return dropReason(this) ? undefined : this.processor.processedTrack
+  get processedTrack() {
+    return this.processor.processedTrack
   }
 
   get options() {

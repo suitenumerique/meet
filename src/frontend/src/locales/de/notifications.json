@@ -9,7 +9,6 @@
   },
   "muted": "{{name}} hat dein Mikrofon stummgeschaltet.",
   "openChat": "Chat öffnen",
-  "effectsUnavailable": "Hintergrundeffekte sind ausgeschaltet: Sie können in diesem Browser auf diesem Gerät nicht ausgeführt werden. Deine Kamera funktioniert ohne sie.",
   "chatMessageReceived": "{{name}} sagt: {{message}}",
   "lowerHand": {
     "auto": "Du hast begonnen zu sprechen – deine Hand wird daher automatisch gesenkt.",

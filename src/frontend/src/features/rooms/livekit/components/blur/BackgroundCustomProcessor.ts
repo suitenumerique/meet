@@ -15,14 +15,12 @@ import {
   BackgroundProcessorInterface,
   SELFIE_SEGMENTER_MODEL_PATH,
   type ProcessorConfig,
-  type ProcessorType,
   MEDIAPIPE_PATH_WASM,
 } from '.'
-import { captureEvent } from '@/features/analytics/telemetry.ts'
+import { captureEvent, reportError } from '@/features/analytics/telemetry.ts'
 import {
-  dropReason,
-  dropUnavailableEffect,
-  removeIfAttached,
+  markSegmentationUnavailable,
+  muteIfAttached,
   startAndSegmentOneFrame,
 } from './segmentationCheck'
 
@@ -44,19 +42,11 @@ const DEFAULT_BLUR = '10'
 export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   options: ProcessorConfig
   name: string
-  outputTrack?: MediaStreamTrack
+  processedTrack?: MediaStreamTrack
 
-  // A dropped effect has no output, so livekit keeps the camera itself on
-  // every sender.
-  get processedTrack(): MediaStreamTrack | undefined {
-    return dropReason(this) ? undefined : this.outputTrack
-  }
-
-  source?: MediaStreamTrack
   sourceSettings?: MediaTrackSettings
   localTrack?: LocalTrack
   videoElement?: HTMLVideoElement
-  videoElementLoaded?: boolean
 
   // Canvas containing the video processing result, of which we extract as stream.
   outputCanvas?: HTMLCanvasElement
@@ -77,13 +67,11 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
   timerWorker?: Worker
 
-  type: ProcessorType
   virtualBackgroundImage?: HTMLImageElement
 
   constructor(opts: ProcessorConfig) {
     this.name = 'blur'
     this.options = opts
-    this.type = opts.type
   }
 
   static get isSupported() {
@@ -91,73 +79,49 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   }
 
   async init(opts: ProcessorOptions<Track.Kind>) {
-    if (!opts.element) {
-      throw new Error('Element is required for processing')
-    }
-
-    this.source = opts.track as MediaStreamTrack
-    this.sourceSettings = this.source!.getSettings()
-    this.localTrack = opts.localTrack
-    this.videoElement = opts.element as HTMLVideoElement
-
-    await this._initVirtualBackgroundImage()
-
-    this.segmentationMask = new ImageData(PROCESSING_WIDTH, PROCESSING_HEIGHT)
-    // The wasm loader script and the model are both fetched in initSegmenter,
-    // so a download that fails there keeps the saved effect.
-    const segments = await startAndSegmentOneFrame(
+    await startAndSegmentOneFrame(
       this,
-      () => this.initSegmenter(),
-      () =>
+      opts,
+      async () => {
+        if (!opts.element) throw new Error('Element is required for processing')
+        this.sourceSettings = opts.track.getSettings()
+        this.localTrack = opts.localTrack
+        this.videoElement = opts.element as HTMLVideoElement
+        this.segmentationMask = new ImageData(
+          PROCESSING_WIDTH,
+          PROCESSING_HEIGHT
+        )
+        await this.update(this.options)
+        await this.initSegmenter()
+      },
+      (check) =>
         this.imageSegmenter!.segmentForVideo(
           this.segmentationMask!,
           performance.now(),
-          (result) => result.close()
-        )
+          check
+        ),
+      () => {
+        this._createMainCanvas()
+        this._createMaskCanvas()
+        this.processedTrack =
+          this.outputCanvas!.captureStream().getVideoTracks()[0]
+        if (!this.processedTrack) throw new Error('Missing effect output')
+        this._initWorker()
+      }
     )
-    if (!segments) return
-
-    this._createMainCanvas()
-    this._createMaskCanvas()
-
-    const stream = this.outputCanvas!.captureStream()
-    const tracks = stream.getVideoTracks()
-    if (tracks.length == 0) {
-      // livekit drops an effect whose init rejects, so destroy never runs.
-      this.imageSegmenter?.close()
-      this.imageSegmenter = undefined
-      throw new Error('No tracks found for processing')
-    }
-    this.outputTrack = tracks[0]
-    this._initWorker()
 
     captureEvent('firefox-blurring-init', {})
   }
 
-  async _initVirtualBackgroundImage() {
-    if (this.options.type !== 'virtual') {
-      return
-    }
-
-    const needsUpdate =
-      this.options.imagePath &&
-      this.virtualBackgroundImage &&
-      this.virtualBackgroundImage.src !== this.options.imagePath
-    if (this.options.imagePath || needsUpdate) {
-      // Embedded (token) mode: img.src cannot carry the Authorization
-      // header, resolve the media to a blob object URL first. Identity
-      // in regular mode. Falls back to the raw URL on failure rather
-      // than rejecting the processor init/update.
-      const imagePath = await resolveMediaUrlOrFallback(this.options.imagePath!)
-      this.virtualBackgroundImage = document.createElement('img')
-      this.virtualBackgroundImage.crossOrigin = 'anonymous'
-      this.virtualBackgroundImage.src = imagePath
-    }
-  }
-
   async update(opts: ProcessorConfig): Promise<void> {
+    if (opts.type === 'virtual') {
+      const image = document.createElement('img')
+      image.crossOrigin = 'anonymous'
+      image.src = await resolveMediaUrlOrFallback(opts.imagePath)
+      await image.decode()
+      this.virtualBackgroundImage = image
+    }
     this.options = opts
-    await this._initVirtualBackgroundImage()
   }
 
   _initWorker() {
@@ -165,21 +129,15 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
       name: 'Blurring',
     })
     this.timerWorker.onmessage = (data) => this.onTimerMessage(data)
-    // When hiding camera then showing it again, the onloadeddata callback is not fired again.
-    if (this.videoElementLoaded) {
-      this.timerWorker!.postMessage({
+    // On restart the current element may already have fired loadeddata.
+    const video = this.videoElement!
+    const start = () =>
+      this.timerWorker?.postMessage({
         id: SET_TIMEOUT,
         timeMs: 1000 / 30,
       })
-    } else {
-      this.videoElement!.onloadeddata = () => {
-        this.videoElementLoaded = true
-        this.timerWorker!.postMessage({
-          id: SET_TIMEOUT,
-          timeMs: 1000 / 30,
-        })
-      }
-    }
+    if (video.readyState >= video.HAVE_CURRENT_DATA) start()
+    else video.onloadeddata = start
   }
 
   onTimerMessage(response: { data: { id: number } }) {
@@ -188,15 +146,15 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     }
   }
 
-  // A failure past the probe drops the effect like one at init, and removes
-  // it if the track already sends its output, which would stay frozen.
-  // Built once, not on every frame.
   private dropOnFrameFailure = (error: unknown) => {
     // A destroy landing mid-frame empties what the frame reads, so the frame
     // throws; that is no failure to segment.
     if (!this.timerWorker) return
-    dropUnavailableEffect(this, error, true)
-    removeIfAttached(this, this.localTrack)
+    reportError('effects_processor_failure', error, {
+      context: 'Background segmentation failed',
+    })
+    muteIfAttached(this, this.localTrack)
+    markSegmentationUnavailable()
   }
 
   async initSegmenter() {
@@ -389,9 +347,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     return element
   }
 
-  // A dropped effect stays dropped.
   async restart(opts: ProcessorOptions<Track.Kind>) {
-    if (dropReason(this)) return
     await this.destroy()
     return this.init(opts)
   }
@@ -401,16 +357,15 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
       id: CLEAR_TIMEOUT,
     })
 
+    if (this.videoElement) this.videoElement.onloadeddata = null
     this.timerWorker?.terminate()
     this.timerWorker = undefined
     // A failed init destroys itself and livekit destroys again when it
     // replaces the effect: close each segmenter once.
     this.imageSegmenter?.close()
     this.imageSegmenter = undefined
-    this.outputTrack?.stop()
-    this.outputTrack = undefined
-    // A dropped effect stays on the track for the call: release its
-    // buffers too. init builds them again.
+    this.processedTrack?.stop()
+    this.processedTrack = undefined
     this.outputCanvas = undefined
     this.outputCanvasCtx = undefined
     this.segmentationMaskCanvas = undefined

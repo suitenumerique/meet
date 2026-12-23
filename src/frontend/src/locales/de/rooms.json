@@ -419,6 +419,7 @@
       }
     },
     "faceLandmarks": {
+      "warning": "Ein Gesichtseffekt deaktiviert Ihren Hintergrundeffekt und macht Ihre Umgebung sichtbar.",
       "title": "Visuelle Effekte",
       "glasses": {
         "apply": "Brille hinzufügen",

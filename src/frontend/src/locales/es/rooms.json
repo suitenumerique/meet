@@ -419,6 +419,7 @@
       }
     },
     "faceLandmarks": {
+      "warning": "Al usar un efecto facial, se desactivará el efecto de fondo y se verá tu entorno.",
       "title": "Efectos visuales",
       "glasses": {
         "apply": "Añadir gafas",

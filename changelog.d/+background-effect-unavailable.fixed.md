@@ -1,1 +1,1 @@
-🐛(frontend) drop a background effect the browser cannot run
+🐛(frontend) check background effects before sharing camera video

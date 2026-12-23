@@ -1,7 +1,4 @@
-import {
-  ProcessorWrapper,
-  supportsBackgroundProcessors,
-} from '@livekit/track-processors'
+import { supportsBackgroundProcessors } from '@livekit/track-processors'
 import type { Track, TrackProcessor } from 'livekit-client'
 import { BackgroundCustomProcessor } from './BackgroundCustomProcessor'
 import { UnifiedBackgroundTrackProcessor } from './UnifiedBackgroundTrackProcessor'
@@ -36,10 +33,6 @@ export interface BackgroundProcessorInterface extends TrackProcessor<Track.Kind>
 }
 
 export class BackgroundProcessorFactory {
-  static hasModernApiSupport() {
-    return ProcessorWrapper.hasModernApiSupport
-  }
-
   static isSupported() {
     return (
       supportsBackgroundProcessors() || BackgroundCustomProcessor.isSupported
@@ -64,6 +57,13 @@ export class BackgroundProcessorFactory {
     }
 
     return undefined
+  }
+
+  // An unavailable saved effect must never become a plain camera request.
+  static cameraOptions(config?: ProcessorConfig) {
+    const processor = this.fromProcessorConfig(config)
+    if (config && !processor) return false
+    return { processor }
   }
 
   static fromProcessorConfig(data?: ProcessorConfig) {

@@ -76,7 +76,7 @@ export const VideoTab = ({ id }: VideoTabProps) => {
     const videoTrack = localParticipant.getTrackPublication(
       Track.Source.Camera
     )?.track
-    if (!videoTrack) {
+    if (!videoTrack || videoTrack.isMuted) {
       return
     }
 

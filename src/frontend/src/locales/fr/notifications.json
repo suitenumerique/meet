@@ -9,7 +9,6 @@
   },
   "muted": "{{name}} a coupé votre micro. Aucun participant ne peut l'entendre.",
   "openChat": "Ouvrir le chat",
-  "effectsUnavailable": "Les effets d'arrière-plan sont désactivés : ils ne peuvent pas fonctionner sur ce navigateur et cet appareil. Votre caméra fonctionne sans eux.",
   "chatMessageReceived": "{{name}} dit : {{message}}",
   "lowerHand": {
     "auto": "Il semblerait que vous ayez pris la parole, donc la main va être baissée.",

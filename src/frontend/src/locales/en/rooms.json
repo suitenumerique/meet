@@ -419,6 +419,7 @@
       }
     },
     "faceLandmarks": {
+      "warning": "Using a face effect will disable your background effect and reveal your surroundings.",
       "title": "Visual Effects",
       "glasses": {
         "apply": "Add Glasses",

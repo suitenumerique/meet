@@ -419,6 +419,7 @@
       }
     },
     "faceLandmarks": {
+      "warning": "Ao usar um efeito facial, o efeito de fundo será desativado e o ambiente à sua volta ficará visível.",
       "title": "Efeitos Visuais",
       "glasses": {
         "apply": "Adicionar Óculos",

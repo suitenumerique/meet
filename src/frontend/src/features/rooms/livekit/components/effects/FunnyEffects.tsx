@@ -1,5 +1,5 @@
 import { css } from '@/styled-system/css'
-import { H, ToggleButton } from '@/primitives'
+import { H, Text, ToggleButton } from '@/primitives'
 import { ProcessorType } from '../blur'
 import { RiGlassesLine, RiGoblet2Fill } from '@remixicon/react'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +32,7 @@ export const FunnyEffects = ({
   }
 
   const options = getOptions()
+  const processor = videoTrack?.getProcessor()
 
   const toggleFaceLandmarkEffect = async (
     showEffect: 'showGlasses' | 'showFrench'
@@ -53,9 +54,6 @@ export const FunnyEffects = ({
         await processor?.update(newOptions)
       } else {
         const newProcessor = new FaceLandmarksProcessor(newOptions)
-        // Stop the running effect first: a background effect whose frame
-        // fails while this one starts asks the track to stop it, and that
-        // stop waits for setProcessor, so it would remove this effect.
         if (videoTrack.getProcessor()) await videoTrack.stopProcessor()
         await videoTrack.setProcessor(newProcessor)
       }
@@ -85,6 +83,9 @@ export const FunnyEffects = ({
       >
         {t('faceLandmarks.title')}
       </H>
+      {processor && !(processor instanceof FaceLandmarksProcessor) && (
+        <Text variant="sm">{t('faceLandmarks.warning')}</Text>
+      )}
       <div
         className={css({
           display: 'flex',
