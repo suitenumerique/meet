@@ -327,6 +327,17 @@ backend:
       - merge_duplicate_users
     restartPolicy: Never
 
+  ## @param backend.migrateUsersToAccounts.enabled Add the migrate_users_to_accounts cronjob, once OIDC_OP_URL is the issuer of LaSuite Accounts. A user migrated while in a meeting loses the lobby, recording and role actions until they rejoin
+  ## @param backend.migrateUsersToAccounts.schedule backend migrate_users_to_accounts cronjob schedule
+  ## @param backend.migrateUsersToAccounts.command backend migrate_users_to_accounts command
+  migrateUsersToAccounts:
+    enabled: false
+    schedule: "*/5 * * * *"
+    command:
+      - "/bin/sh"
+      - "-c"
+      - "OIDC_TIMEOUT=30 python manage.py migrate_users_to_accounts --batch-size 500 --max-batches 1"
+
   ## @param backend.probes.liveness.path [nullable] Configure path for backend HTTP liveness probe
   ## @param backend.probes.liveness.targetPort [nullable] Configure port for backend HTTP liveness probe
   ## @param backend.probes.liveness.initialDelaySeconds [nullable] Configure initial delay for backend liveness probe
