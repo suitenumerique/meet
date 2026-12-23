@@ -25,8 +25,6 @@ const PROCESSING_HEIGHT = 144
 const SEGMENTATION_MASK_CANVAS_ID = 'background-blur-local-segmentation'
 const BLUR_CANVAS_ID = 'background-blur-local'
 
-const DEFAULT_BLUR = '10'
-
 /**
  * This implementation of video blurring is made to be run on CPU for browser that are
  * not compatible with track-processor-js.
@@ -86,13 +84,8 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
         )
         await this.update(this.options)
         await this.initSegmenter()
+        return this.imageSegmenter
       },
-      (check) =>
-        this.imageSegmenter!.segmentForVideo(
-          this.segmentationMask!,
-          performance.now(),
-          check
-        ),
       () => {
         this._createMainCanvas()
         this._createMaskCanvas()
@@ -122,14 +115,12 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     this.timerWorker.onmessage = (data) => this.onTimerMessage(data)
     // On restart the current element may already have fired loadeddata.
     const video = this.videoElement!
-    const start = () =>
-      this.timerWorker?.postMessage({
-        id: SET_TIMEOUT,
-        timeMs: 1000 / 30,
-      })
-    if (video.readyState >= video.HAVE_CURRENT_DATA) start()
-    else video.onloadeddata = start
+    if (video.readyState >= video.HAVE_CURRENT_DATA) this.scheduleFrame()
+    else video.onloadeddata = this.scheduleFrame
   }
+
+  private scheduleFrame = () =>
+    this.timerWorker?.postMessage({ id: SET_TIMEOUT, timeMs: 1000 / 30 })
 
   onTimerMessage(response: { data: { id: number } }) {
     if (response.data.id !== TIMEOUT_TICK || !this.timerWorker) return
@@ -186,7 +177,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
     output.globalCompositeOperation = 'destination-over'
     if (this.options.type === 'blur') {
-      output.filter = `blur(${this.options.blurRadius ?? DEFAULT_BLUR}px)`
+      output.filter = `blur(${this.options.blurRadius}px)`
       output.drawImage(video, 0, 0)
       return
     }
@@ -220,10 +211,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
       }
     )
     if (!drawn) throw new Error('Missing segmentation mask')
-    this.timerWorker!.postMessage({
-      id: SET_TIMEOUT,
-      timeMs: 1000 / 30,
-    })
+    this.scheduleFrame()
   }
 
   _createMainCanvas() {

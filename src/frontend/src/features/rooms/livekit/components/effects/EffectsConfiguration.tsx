@@ -36,7 +36,6 @@ import { useMaybeRoomContext } from '@livekit/components-react'
 import { Loader } from '@/primitives/Loader'
 import { useSyncAfterDelay } from '@/hooks/useSyncAfterDelay'
 import { FunnyEffects } from './FunnyEffects'
-import { FaceLandmarksProcessor } from '../blur/FaceLandmarksProcessor'
 import { useHasFunnyEffectsAccess } from '../../hooks/useHasFunnyEffectsAccess'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 import {
@@ -126,9 +125,13 @@ export const EffectsConfiguration = ({
   const blurLightRef = useRef<HTMLButtonElement | null>(null)
   const { t } = useTranslation('rooms', { keyPrefix: 'effects' })
   const room = useMaybeRoomContext()
-  const [applying, setProcessorPending] = useState(false)
-  const { starting, pending } = useSnapshot(cameraState)
-  const processorPending = starting || !!pending || applying
+  const [applying, setApplying] = useState(false)
+  const processorPending = useSnapshot(cameraState).busy || applying
+  // Defer the final render until the track reflects the processor change.
+  const setProcessorPending = useCallback((pending: boolean) => {
+    if (pending) setApplying(true)
+    else setTimeout(() => setApplying(false))
+  }, [])
   const segmentationUnavailable = useSyncExternalStore(
     onSegmentationUnavailable,
     isSegmentationUnavailable
@@ -146,13 +149,11 @@ export const EffectsConfiguration = ({
 
   const { processorConfig: saved, videoPublishResolution } =
     useSnapshot(userChoicesStore)
-  const processor = videoTrack?.getProcessor()
-  // A saved background need not be active after a face filter is removed.
+  // A face filter can replace the saved effect without changing the choice.
+  const canApply = isSupported && !segmentationUnavailable
+  const live = videoTrack && !videoTrack.isMuted
   const processorConfig =
-    videoTrack &&
-    !videoTrack.isMuted &&
-    !segmentationUnavailable &&
-    (!processor || processor instanceof FaceLandmarksProcessor)
+    live && canApply && !BackgroundProcessorFactory.active(videoTrack)
       ? undefined
       : saved
   const selectedId = processorConfig
@@ -219,51 +220,21 @@ export const EffectsConfiguration = ({
     [announceEffectStatusMessage, getVirtualBackgroundName, t]
   )
 
-  // An effect that fails wherever it was applied swaps the options for the
-  // not-available message and announces it; focus moves onto it only when a
-  // click in this panel started the effect.
   const effectClickInFlight = useRef(false)
-  const focusNotAvailable = useRef(false)
   useEffect(
-    () => () => {
-      effectClickInFlight.current = false
-    },
-    []
+    () =>
+      onSegmentationUnavailable(() => {
+        announceEffectStatusMessage(t('unavailableHere'))
+        // A failure elsewhere in the call must not take focus from the user.
+        if (effectClickInFlight.current)
+          requestAnimationFrame(() => notAvailableRef.current?.focus())
+      }),
+    [announceEffectStatusMessage, t]
   )
-  useEffect(() => {
-    return onSegmentationUnavailable(() => {
-      focusNotAvailable.current = effectClickInFlight.current
-      announceEffectStatusMessage(t('unavailableHere'))
-    })
-  }, [announceEffectStatusMessage, t])
-  // Runs once the message has rendered in place of the options.
-  useEffect(() => {
-    if (segmentationUnavailable && focusNotAvailable.current) {
-      focusNotAvailable.current = false
-      notAvailableRef.current?.focus()
-    }
-  }, [segmentationUnavailable])
-
-  // We split the error state in 2 parts so that there are no visual glitches when closing the alert
-  const [personalBackgroundHasError, setPersonalBackgroundHasError] =
-    useState<boolean>(false)
-  const [personalBackgroundError, setPersonalBackgroundError] = useState<
-    'file_too_large' | 'invalid_file_type' | 'apply_failed' | null
-  >(null)
-
-  const showApplyFailed = useCallback(() => {
-    setPersonalBackgroundError('apply_failed')
-    setPersonalBackgroundHasError(true)
-  }, [])
 
   const toggleEffect = useCallback(
     async (config: ProcessorConfig) => {
-      if (
-        cameraState.starting ||
-        cameraState.pending ||
-        effectClickInFlight.current
-      )
-        return
+      if (cameraState.busy) return
       setProcessorPending(true)
       const wasSelectedBeforeToggle =
         selectedId === deriveIdFromProcessorConfig(config)
@@ -272,7 +243,7 @@ export const EffectsConfiguration = ({
 
       try {
         const next = wasSelectedBeforeToggle ? undefined : config
-        cameraState.pending = next
+        cameraState.pending = next ?? null
         const applied = await BackgroundProcessorFactory.applyEffect(
           videoTrack,
           room?.localParticipant,
@@ -289,19 +260,19 @@ export const EffectsConfiguration = ({
         reportError('effects_processor_failure', error, {
           context: 'Error applying effect:',
         })
-        if (effectClickInFlight.current) showApplyFailed()
-        else notifyEffectFailure()
+        if (!effectClickInFlight.current) return notifyEffectFailure()
+        setPersonalBackgroundError('apply_failed')
+        setPersonalBackgroundHasError(true)
       } finally {
         cameraState.pending = undefined
         effectClickInFlight.current = false
-        // Without setTimeout the DOM is not refreshing when updating the options.
-        setTimeout(() => setProcessorPending(false))
+        setProcessorPending(false)
       }
     },
     [
       room,
       selectedId,
-      showApplyFailed,
+      setProcessorPending,
       updateEffectStatusMessage,
       videoTrack,
       videoPublishResolution,
@@ -313,6 +284,12 @@ export const EffectsConfiguration = ({
   const canUploadBackground =
     isLoggedIn === true &&
     appConfig?.background_image?.upload_is_enabled === true
+  // We split the error state in 2 parts so that there are no visual glitches when closing the alert
+  const [personalBackgroundHasError, setPersonalBackgroundHasError] =
+    useState<boolean>(false)
+  const [personalBackgroundError, setPersonalBackgroundError] = useState<
+    'file_too_large' | 'invalid_file_type' | 'apply_failed' | null
+  >(null)
   const createFileMutation = useCreateFile()
   const fileBeingUploadedObjectUrlRef = useRef<string | null>(null)
   // A camera change cancels automatic selection, not the upload itself.
@@ -409,26 +386,26 @@ export const EffectsConfiguration = ({
         const preview = URL.createObjectURL(file)
         fileBeingUploadedObjectUrlRef.current = preview
         const wasLive = videoTrack && !videoTrack.isMuted
-        try {
-          const uploaded = await createFileMutation.mutateAsync({
+        createFileMutation.mutate(
+          {
             file,
             onProgress: (progress) => {
               console.debug('upload-progress', progress)
             },
-          })
-          // Finishing an upload must not undo a mute or a newer choice.
-          if (
-            fileBeingUploadedObjectUrlRef.current !== preview ||
-            (wasLive &&
-              (videoTrack.isMuted || !videoTrack.mediaStreamTrack.enabled))
-          )
-            return
-          await getHandleSelectChangeFile(uploaded)()
-        } catch {
-          if (fileBeingUploadedObjectUrlRef.current === preview)
-            showApplyFailed()
-          else notifyEffectFailure()
-        }
+          },
+          {
+            onSuccess: (file) => {
+              // Finishing an upload must not undo a mute or a newer choice.
+              if (
+                fileBeingUploadedObjectUrlRef.current !== preview ||
+                (wasLive &&
+                  (videoTrack.isMuted || !videoTrack.mediaStreamTrack.enabled))
+              )
+                return
+              getHandleSelectChangeFile(file)()
+            },
+          }
+        )
       }
     },
     [
@@ -437,7 +414,6 @@ export const EffectsConfiguration = ({
       canUploadBackground,
       createFileMutation,
       getHandleSelectChangeFile,
-      showApplyFailed,
       toggleEffect,
       uploadNotPossibleSnap.imageBackgroundConfig,
       videoTrack,
@@ -571,6 +547,7 @@ export const EffectsConfiguration = ({
 
   useEffect(
     () => () => {
+      effectClickInFlight.current = false
       if (effectAnnouncementTimeout.current) {
         clearTimeout(effectAnnouncementTimeout.current)
       }
@@ -672,17 +649,12 @@ export const EffectsConfiguration = ({
           <FunnyEffects
             videoTrack={videoTrack}
             isPending={processorPending}
-            onPending={(pending) => {
-              if (pending) setProcessorPending(true)
-              else setTimeout(() => setProcessorPending(false))
-            }}
+            onPending={setProcessorPending}
           />
         )}
         {processorConfig &&
-          (!videoTrack ||
-            videoTrack.isMuted ||
-            !isSupported ||
-            segmentationUnavailable ||
+          (!live ||
+            !canApply ||
             (processorConfig.type === ProcessorType.VIRTUAL &&
               !processorOptions.virtualBackgrounds.some(
                 (option) => option.isSelected
@@ -697,7 +669,7 @@ export const EffectsConfiguration = ({
               {t('clear')}
             </Button>
           )}
-        {isSupported && !segmentationUnavailable ? (
+        {canApply ? (
           <div>
             <div>
               <H

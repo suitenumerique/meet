@@ -89,8 +89,7 @@ export const VideoDeviceControl = ({
   const { toggleEffects } = useSidePanel()
   const room = useMaybeRoomContext()
   const toggleWithProcessor = async () => {
-    if (!trackProps.enabled && (cameraState.starting || cameraState.pending))
-      return
+    if (!trackProps.enabled && cameraState.busy) return
     try {
       if (trackProps.enabled)
         return (await trackProps.toggle(false)) ?? undefined
@@ -106,7 +105,7 @@ export const VideoDeviceControl = ({
         if (
           options.processor &&
           track?.isMuted &&
-          !(track.getProcessor() instanceof options.processor.constructor)
+          !BackgroundProcessorFactory.active(track)
         )
           await room?.localParticipant.unpublishTrack(track)
         return (await trackProps.toggle(true, options)) ?? undefined

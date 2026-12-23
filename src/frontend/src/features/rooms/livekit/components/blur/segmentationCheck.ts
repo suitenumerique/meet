@@ -1,5 +1,5 @@
 import { resolveMediaUrlOrFallback } from '@/features/files/utils/resolveMediaUrl'
-import type { ImageSegmenterResult } from '@mediapipe/tasks-vision'
+import type { ImageSegmenter } from '@mediapipe/tasks-vision'
 import type {
   LocalTrack,
   ProcessorOptions,
@@ -74,23 +74,26 @@ export const handleFrameFailure = (
 export const startAndSegmentOneFrame = async (
   effect: TrackProcessor<Track.Kind>,
   { track, localTrack }: ProcessorOptions<Track.Kind>,
-  start: () => Promise<unknown>,
-  segmentOneFrame: (check: (result: ImageSegmenterResult) => void) => void,
+  start: () => Promise<ImageSegmenter | undefined>,
   startOutput?: () => void
 ) => {
   let probing = false
   try {
-    await start()
+    const segmenter = await start()
     // The stream can process a real frame while an image is still loading.
     if (unavailable)
       throw new BackgroundEffectError('Background effect unavailable')
     probing = true
     // MediaPipe only builds the graph when it processes the first frame.
     let hasMask = false
-    segmentOneFrame((result) => {
-      hasMask = !!result.categoryMask
-      result.close()
-    })
+    segmenter?.segmentForVideo(
+      new ImageData(16, 16),
+      performance.now(),
+      (result) => {
+        hasMask = !!result.categoryMask
+        result.close()
+      }
+    )
     if (!hasMask) throw new Error('Missing segmentation mask')
     probing = false
     startOutput?.()

@@ -152,13 +152,6 @@ export const Conference = ({
       BackgroundProcessorFactory.cameraOptions(userConfig.processorConfig),
     [userConfig.videoEnabled, userConfig.processorConfig]
   )
-  // Direct room creation skips the preview. A rejected choice has no
-  // processor to report the failure.
-  useEffect(() => {
-    if (!userConfig.videoEnabled || video) return
-    if (BackgroundProcessorFactory.isSupported()) notifyEffectFailure()
-    else markSegmentationUnavailable()
-  }, [userConfig.videoEnabled, video])
 
   const { username } = useSnapshot(userStore)
   const userPreferencesSnap = useSnapshot(userPreferencesStore)
@@ -251,6 +244,11 @@ export const Conference = ({
 
   const handleConnected = useCallback(async () => {
     hasConnectedRef.current = true
+    // Direct joins skip the preview. Wait for the room's warning UI to mount.
+    if (userConfig.videoEnabled && !video) {
+      if (BackgroundProcessorFactory.isSupported()) notifyEffectFailure()
+      else markSegmentationUnavailable()
+    }
     if (!apiConfig) return
     if (
       userPreferencesSnap.is_auto_mute_large_room_enabled &&
@@ -266,6 +264,8 @@ export const Conference = ({
     apiConfig,
     room,
     userConfig.audioEnabled,
+    userConfig.videoEnabled,
+    video,
     userPreferencesSnap.is_auto_mute_large_room_enabled,
   ])
 

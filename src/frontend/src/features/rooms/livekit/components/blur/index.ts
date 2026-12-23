@@ -42,7 +42,11 @@ export interface BackgroundProcessorInterface extends TrackProcessor<Track.Kind>
 // LiveKit ignores new capture options while a camera start is pending.
 export const cameraState = proxy({
   starting: false,
-  pending: undefined as ProcessorConfig | undefined,
+  // null means the current effect is being cleared.
+  pending: undefined as ProcessorConfig | null | undefined,
+  get busy(): boolean {
+    return this.starting || this.pending !== undefined
+  },
 })
 
 export class BackgroundProcessorFactory {
@@ -54,6 +58,12 @@ export class BackgroundProcessorFactory {
 
   static isSupported() {
     return !!this.implementation
+  }
+
+  static active(track?: LocalVideoTrack) {
+    const processor = track?.getProcessor()
+    const Processor = this.implementation
+    return Processor && processor instanceof Processor ? processor : undefined
   }
 
   // An unavailable saved effect must never become a plain camera request.
@@ -95,11 +105,8 @@ export class BackgroundProcessorFactory {
       await track?.stopProcessor()
       return true
     }
-    const current = track?.getProcessor()
-    if (
-      current instanceof UnifiedBackgroundTrackProcessor ||
-      current instanceof BackgroundCustomProcessor
-    ) {
+    const current = this.active(track)
+    if (current) {
       await current.update(config)
       // An image may finish loading after a newer choice or a clear.
       return (

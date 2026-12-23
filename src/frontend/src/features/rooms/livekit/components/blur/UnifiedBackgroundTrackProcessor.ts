@@ -95,38 +95,23 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
     }
   }
 
-  async init(opts: ProcessorOptions<Track.Kind>) {
-    return this.start(opts, 'init')
+  restart(opts: ProcessorOptions<Track.Kind>) {
+    return this.init(opts, 'restart')
   }
 
-  async restart(opts: ProcessorOptions<Track.Kind>) {
-    return this.start(opts, 'restart')
-  }
-
-  private async start(
+  async init(
     opts: ProcessorOptions<Track.Kind>,
-    method: 'init' | 'restart'
+    method: 'init' | 'restart' = 'init'
   ) {
     this.localTrack = opts.localTrack
     const { transformer } = this.processor
     // The library normally sends a copy of the first frame before blurring.
     transformer.isFirstFrame = false
-    await startAndSegmentOneFrame(
-      this,
-      opts,
-      async () => {
-        await this.processor[method](opts)
-        if (this.options.type === 'virtual') await this.update(this.options)
-      },
-      (check) => {
-        if (!transformer.imageSegmenter) throw new Error('Missing segmenter')
-        transformer.imageSegmenter.segmentForVideo(
-          new ImageData(16, 16),
-          performance.now(),
-          check
-        )
-      }
-    )
+    await startAndSegmentOneFrame(this, opts, async () => {
+      await this.processor[method](opts)
+      if (this.options.type === 'virtual') await this.update(this.options)
+      return transformer.imageSegmenter
+    })
   }
 
   async destroy() {

@@ -54,7 +54,6 @@ export const FunnyEffects = ({
         await processor?.update(newOptions)
       } else {
         const newProcessor = new FaceLandmarksProcessor(newOptions)
-        if (videoTrack.getProcessor()) await videoTrack.stopProcessor()
         await videoTrack.setProcessor(newProcessor)
       }
     } catch (e) {

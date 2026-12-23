@@ -1,9 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  isSegmentationUnavailable,
-  onEffectFailure,
-} from '../livekit/components/blur/segmentationCheck'
-import { NotificationDuration } from '@/features/notifications/NotificationDuration'
+import { isSegmentationUnavailable } from '../livekit/components/blur/segmentationCheck'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 import { css } from '@/styled-system/css'
@@ -107,6 +103,7 @@ const styles = {
     position: 'relative',
     width: '100%',
     aspectRatio: '16 / 9',
+    '&[data-failed]': { minHeight: '16rem' },
   }),
   previewSurface: css({
     backgroundColor: 'black',
@@ -144,6 +141,7 @@ const styles = {
   }),
   hintOverlay: css({
     position: 'relative',
+    '[data-failed] &': { paddingBottom: '4.5rem', gap: '0.5rem', zIndex: 1 },
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
@@ -156,6 +154,7 @@ const styles = {
     gap: '1rem',
   }),
   hintText: css({
+    '&[data-warning]': { background: 'rgba(0,0,0,0.75)', padding: '0.5rem' },
     fontWeight: '400',
     fontSize: { base: '1rem', sm: '1.25rem', lg: '1.5rem' },
     textWrap: 'balance',
@@ -343,25 +342,7 @@ const VideoPreview = ({
   const cameraInUse = useDeviceInUse('videoinput')
 
   const { videoEl, videoStarted } = useAttachedVideo(videoTrack, videoEnabled)
-  // The picker can close before a replacement image finishes loading.
-  const [applyFailed, setApplyFailed] = useState(false)
-  useEffect(() => {
-    if (!videoTrack) return
-    let timer: ReturnType<typeof setTimeout>
-    const unsubscribe = onEffectFailure(() => {
-      clearTimeout(timer)
-      setApplyFailed(true)
-      timer = setTimeout(
-        () => setApplyFailed(false),
-        NotificationDuration.EFFECTS_UNAVAILABLE
-      )
-    })
-    return () => {
-      unsubscribe()
-      clearTimeout(timer)
-      setApplyFailed(false)
-    }
-  }, [videoTrack])
+  const canClear = effectFailed && !videoEnabled
 
   const { hint, permissionsButtonLabel } = getPreviewMessages({
     cameraFound: !cameraMissing,
@@ -378,10 +359,7 @@ const VideoPreview = ({
     <div className={styles.previewFrame}>
       <div className={styles.gradientTop} />
       <div className={styles.gradientBottom} />
-      <div
-        className={styles.previewAspect}
-        style={effectFailed ? { minHeight: '16rem' } : undefined}
-      >
+      <div className={styles.previewAspect} data-failed={canClear || undefined}>
         <div className={styles.previewSurface}>
           <div
             aria-label={t(
@@ -403,24 +381,13 @@ const VideoPreview = ({
               />
             </div>
           </div>
-          <div
-            className={styles.hintOverlay}
-            style={
-              effectFailed
-                ? { paddingBottom: '4.5rem', gap: '0.5rem', zIndex: 1 }
-                : undefined
-            }
-          >
+          <div className={styles.hintOverlay}>
             <p
               role="alert"
               className={styles.hintText}
-              style={
-                applyFailed
-                  ? { background: 'rgba(0,0,0,0.75)', padding: '0.5rem' }
-                  : undefined
-              }
+              data-warning={(effectFailed && videoEnabled) || undefined}
             >
-              {(effectFailed || applyFailed) &&
+              {effectFailed &&
                 effectText(
                   isSegmentationUnavailable()
                     ? 'unavailableHere'
@@ -428,12 +395,10 @@ const VideoPreview = ({
                 )}{' '}
               {isError && hint ? t(hint) : null}
             </p>
-            {!effectFailed && (
-              <p role="status" className={styles.hintText}>
-                {!isError && hint ? t(hint) : null}
-              </p>
-            )}
-            {effectFailed && (
+            <p role="status" className={styles.hintText}>
+              {!canClear && !isError && hint ? t(hint) : null}
+            </p>
+            {canClear && (
               <Button
                 size="sm"
                 variant="tertiary"
@@ -533,6 +498,13 @@ export const Join = ({
   const { audioTrack, videoTrack, effectFailed } = useJoinTracks()
   usePreloadNotificationSound()
 
+  const join = () => {
+    // Admission can interrupt the first background load.
+    if (cameraState.pending && !userChoicesStore.processorConfig)
+      saveProcessorConfig(cameraState.pending)
+    enterRoom()
+  }
+
   return (
     <Screen footer={false}>
       <SilentMicDetector track={audioTrack} context="join" />
@@ -548,16 +520,7 @@ export const Join = ({
           </div>
         </div>
         <div className={styles.lobbyColumn}>
-          <Lobby
-            roomId={roomId}
-            enterRoom={() => {
-              // Admission can race a preview image load. The room must check
-              // that choice before publishing if no earlier effect protects it.
-              if (cameraState.pending && !userChoicesStore.processorConfig)
-                saveProcessorConfig(cameraState.pending)
-              enterRoom()
-            }}
-          />
+          <Lobby roomId={roomId} enterRoom={join} />
         </div>
       </div>
     </Screen>
