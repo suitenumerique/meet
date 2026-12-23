@@ -1,9 +1,9 @@
 import i18n from 'i18next'
 import resourcesToBackend from 'i18next-resources-to-backend'
 import { initReactI18next } from 'react-i18next'
-import LanguageDetector from 'i18next-browser-languagedetector'
+import { languageDetector, loadInstanceLanguages } from './languageDetector'
+import { bundledLanguages, fallbackLanguage, pickLanguage } from './languages'
 const i18nDefaultNamespace = 'global'
-const fallbackLng = 'fr'
 
 const getStartupNamespaces = () => {
   const { pathname } = window.location
@@ -14,30 +14,44 @@ const getStartupNamespaces = () => {
 }
 
 i18n.setDefaultNamespace(i18nDefaultNamespace)
-i18n
+const initialization = i18n
   .use(
     resourcesToBackend((language: string, namespace: string) => {
       return import(`../locales/${language}/${namespace}.json`)
     })
   )
   .use(initReactI18next)
-  .use(LanguageDetector)
+  .use(languageDetector)
   .init({
-    supportedLngs: ['en', 'fr', 'nl', 'de', 'es', 'pt'],
-    fallbackLng,
+    // Every translation can be loaded: which ones are served is up to the
+    // backend, see the language detector.
+    supportedLngs: bundledLanguages,
+    fallbackLng: fallbackLanguage,
     ns: getStartupNamespaces(),
     defaultNS: i18nDefaultNamespace,
-    detection: {
-      order: ['localStorage', 'navigator'],
-    },
     interpolation: {
       escapeValue: false,
     },
   })
   .then(() => {
-    document.documentElement.setAttribute('lang', i18n.language || fallbackLng)
+    document.documentElement.setAttribute(
+      'lang',
+      i18n.language || fallbackLanguage
+    )
   })
 
 i18n.on('languageChanged', (lang) => {
   document.documentElement.setAttribute('lang', lang)
 })
+
+// A stored language is used without waiting for the config. Once both are
+// there, a visitor whose language the instance does not serve moves to one
+// it serves.
+void Promise.all([loadInstanceLanguages(), initialization]).then(
+  ([instanceLanguages]) => {
+    if (instanceLanguages.languages.includes(i18n.language)) return
+    return i18n.changeLanguage(
+      pickLanguage(navigator.languages, instanceLanguages)
+    )
+  }
+)

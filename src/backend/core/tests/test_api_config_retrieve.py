@@ -49,3 +49,33 @@ def test_api_config_retrieve_encryption(settings, is_enabled):
 
     assert response.status_code == 200
     assert response.json()["encryption"] == {"is_enabled": is_enabled}
+
+
+def test_api_config_retrieve_languages_defaults():
+    """Without any override, the frontend gets the default languages."""
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == 200
+    content = response.json()
+    assert content["LANGUAGE_CODE"] == "en-us"
+    assert content["LANGUAGES"] == [
+        ["en-us", "English"],
+        ["fr-fr", "French"],
+        ["nl-nl", "Dutch"],
+        ["de-de", "German"],
+        ["es-es", "Spanish"],
+        ["pt-br", "Portuguese"],
+    ]
+
+
+def test_api_config_retrieve_languages_settings(settings):
+    """The frontend should get the languages of the instance, in their order."""
+    settings.LANGUAGE_CODE = "fr-fr"
+    settings.LANGUAGES = (("fr-fr", "French"), ("en-us", "English"))
+
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == 200
+    content = response.json()
+    assert content["LANGUAGE_CODE"] == "fr-fr"
+    assert content["LANGUAGES"] == [["fr-fr", "French"], ["en-us", "English"]]

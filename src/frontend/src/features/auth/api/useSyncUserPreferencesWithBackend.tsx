@@ -3,8 +3,9 @@ import { keys } from '@/api/queryKeys'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { queryClient } from '@/api/queryClient'
+import { useConfig } from '@/api/useConfig'
 import { updateUserPreferences } from './updateUserPreferences'
-import { convertToBackendLanguage } from '@/utils/languages'
+import { getInstanceLanguages } from '@/i18n/languages'
 import { useUser } from './useUser'
 import { ApiError } from '@/api/ApiError.ts'
 import { reportError } from '@/features/analytics/telemetry'
@@ -16,6 +17,7 @@ import { reportError } from '@/features/analytics/telemetry'
 export const useSyncUserPreferencesWithBackend = () => {
   const { i18n } = useTranslation()
   const { user, isLoggedIn } = useUser()
+  const { data: config } = useConfig()
 
   const { mutateAsync } = useMutation({
     mutationFn: updateUserPreferences,
@@ -25,11 +27,14 @@ export const useSyncUserPreferencesWithBackend = () => {
   })
 
   useEffect(() => {
-    if (!user || !isLoggedIn) return
+    if (!user || !isLoggedIn || !config) return
 
     const syncBrowserPreferencesToBackend = async () => {
       const currentTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone
-      const currentLanguage = convertToBackendLanguage(i18n.language)
+      // The backend only stores the languages it lists, under its own codes.
+      const currentLanguage =
+        getInstanceLanguages(config).backendCodes[i18n.language] ??
+        user.language
       if (
         currentLanguage !== user.language ||
         currentTimezone !== user.timezone
@@ -50,5 +55,5 @@ export const useSyncUserPreferencesWithBackend = () => {
         context: '[useSyncUserPreferencesWithBackend] Failed to sync:',
       })
     })
-  }, [i18n.language, isLoggedIn, user, mutateAsync])
+  }, [i18n.language, isLoggedIn, user, config, mutateAsync])
 }

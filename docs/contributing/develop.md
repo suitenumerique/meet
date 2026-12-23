@@ -213,6 +213,8 @@ aria-label={t(tooltipLabel)} // controls.hand.raise or controls.hand.lower
 | `make back-i18n-generate` | Runs `makemessages` for every language, which adds new strings to each `django.po` file. Translate them there |
 | `make back-i18n-compile` | Compiles the `.po` files into the `.mo` files Django reads. `make bootstrap` runs it; run it again to see your translations |
 
+**Languages.** The interface offers a language when it ships its translation and the backend lists it in [`DJANGO_LANGUAGES`](../reference/env-variables.md#DJANGO_LANGUAGES), which the frontend reads from the config endpoint. A translation can therefore be merged without every instance serving it. It takes a directory in `locales/`, the name of the language in [`languages.ts`](https://github.com/suitenumerique/meet/blob/main/src/frontend/src/i18n/languages.ts) and its code in [`i18next-parser.config.json`](https://github.com/suitenumerique/meet/blob/main/src/frontend/i18next-parser.config.json).
+
 The `crowdin-*`, `i18n-generate-and-upload` and `i18n-download-and-compile` targets sync the catalogs with Crowdin. They are for maintainers, and need a Crowdin token in `env.d/development/crowdin`.
 
 ## Email templates
