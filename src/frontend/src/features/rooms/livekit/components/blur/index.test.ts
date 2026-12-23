@@ -33,36 +33,36 @@ beforeEach(() => {
 describe('BackgroundProcessorFactory', () => {
   it('builds effects until segmentation fails, then none', async () => {
     const { check, blur } = await load()
-    const config = { type: 'blur', blurRadius: 10 } as Parameters<
-      typeof blur.BackgroundProcessorFactory.getProcessor
-    >[0]
-    expect(blur.BackgroundProcessorFactory.getProcessor(config)).toBeDefined()
-    expect(blur.BackgroundProcessorFactory.cameraOptions(config)).toBeTruthy()
+    const config = { type: blur.ProcessorType.BLUR, blurRadius: 10 } as const
+    expect(
+      blur.BackgroundProcessorFactory.cameraOptions(config)
+    ).toHaveProperty('processor', expect.anything())
+    expect(
+      blur.BackgroundProcessorFactory.cameraOptions({
+        ...config,
+        blurRadius: 0,
+      })
+    ).toBe(false)
     check.markSegmentationUnavailable()
     expect(blur.BackgroundProcessorFactory.cameraOptions(config)).toBe(false)
     expect(blur.BackgroundProcessorFactory.cameraOptions()).toEqual({
       processor: undefined,
     })
-    expect(blur.BackgroundProcessorFactory.getProcessor(config)).toBeUndefined()
   })
 })
 
-it('keeps a saved personal image when the file is unavailable', async () => {
+it('defers loading a saved personal image to the processor', async () => {
   const config = { type: 'virtual', imagePath: '/media/image', fileId: '1' }
   vi.doMock('@livekit/components-core', () => ({
     loadUserChoices: () => ({ processorConfig: config, videoEnabled: true }),
     saveUserChoices: vi.fn(),
   }))
-  vi.doMock('@/features/auth/api/exchangeAccessToken', () => ({
-    initializeAccessTokenFromFragment: async () => {},
-  }))
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue(new Response(null, { status: 503 }))
-  )
+  const fetchImage = vi.fn()
+  vi.stubGlobal('fetch', fetchImage)
   const { userChoicesStore } = await import('@/stores/userChoices')
   const { BackgroundProcessorFactory } = await import('.')
   expect(userChoicesStore.processorConfig).toEqual(config)
+  expect(fetchImage).not.toHaveBeenCalled()
   expect(
     BackgroundProcessorFactory.cameraOptions(userChoicesStore.processorConfig)
   ).toHaveProperty('processor', expect.anything())

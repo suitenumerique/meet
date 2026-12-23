@@ -2,14 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const reportError = vi.fn()
 const captureEvent = vi.fn()
-const forVisionTasks = vi.fn()
 const createFromOptions = vi.fn()
 const segmentForVideo = vi.fn()
 const outputStop = vi.fn()
 
 vi.mock('@mediapipe/tasks-vision', () => ({
   FilesetResolver: {
-    forVisionTasks: (...args: unknown[]) => forVisionTasks(...args),
+    forVisionTasks: async () => ({}),
   },
   ImageSegmenter: {
     createFromOptions: (...args: unknown[]) => createFromOptions(...args),
@@ -67,9 +66,6 @@ class FakeWorker {
   terminate = vi.fn()
 }
 
-// Let the timers the effect schedules run.
-const flush = () => new Promise((resolve) => setTimeout(resolve))
-
 const load = async () => ({
   check: await import('./segmentationCheck'),
   blur: await import('./BackgroundCustomProcessor'),
@@ -80,8 +76,6 @@ beforeEach(() => {
   outputStop.mockReset()
   reportError.mockReset()
   captureEvent.mockReset()
-  forVisionTasks.mockReset()
-  forVisionTasks.mockResolvedValue({})
   createFromOptions.mockReset()
   createFromOptions.mockResolvedValue({ segmentForVideo, close: () => {} })
   segmentForVideo.mockReset()
@@ -99,7 +93,9 @@ beforeEach(() => {
 describe('BackgroundCustomProcessor', () => {
   const config = { type: 'blur', blurRadius: 10 } as never
 
-  const options = () => {
+  const setup = async () => {
+    const { check, blur } = await load()
+    const processor = new blur.BackgroundCustomProcessor(config)
     const mute = vi.fn(async () => {})
     const track = { current: undefined as unknown }
     const localTrack = {
@@ -108,6 +104,8 @@ describe('BackgroundCustomProcessor', () => {
       getProcessor: () => track.current,
     }
     return {
+      check,
+      processor,
       mute,
       localTrack,
       track,
@@ -131,9 +129,7 @@ describe('BackgroundCustomProcessor', () => {
         captureStream: () => ({ getVideoTracks: () => [] }),
       }),
     })
-    const { check, blur } = await load()
-    const { opts } = options()
-    const processor = new blur.BackgroundCustomProcessor(config)
+    const { check, processor, opts } = await setup()
     await expect(processor.init(opts as never)).rejects.toThrow(
       check.BackgroundEffectError
     )
@@ -145,17 +141,12 @@ describe('BackgroundCustomProcessor', () => {
   // forVisionTasks has resolved.
   it('rejects and allows a retry when the download fails', async () => {
     createFromOptions.mockRejectedValue(new Error('Failed to fetch'))
-    const { check, blur } = await load()
-    const unavailable = vi.fn()
-    check.onSegmentationUnavailable(unavailable)
-    const { opts, mute } = options()
-    const processor = new blur.BackgroundCustomProcessor(config)
+    const { check, processor, opts, mute } = await setup()
     await expect(processor.init(opts as never)).rejects.toThrow(
       check.BackgroundEffectError
     )
     expect(opts.track.stop).toHaveBeenCalledOnce()
     expect(check.isSegmentationUnavailable()).toBe(false)
-    expect(unavailable).not.toHaveBeenCalled()
     expect(mute).not.toHaveBeenCalled()
     expect(processor.timerWorker).toBeUndefined()
   })
@@ -166,17 +157,12 @@ describe('BackgroundCustomProcessor', () => {
     segmentForVideo.mockImplementation(() => {
       throw new Error('unsupported shader version')
     })
-    const { check, blur } = await load()
-    const unavailable = vi.fn()
-    check.onSegmentationUnavailable(unavailable)
-    const { opts, mute } = options()
-    const processor = new blur.BackgroundCustomProcessor(config)
+    const { check, processor, opts, mute } = await setup()
     await expect(processor.init(opts as never)).rejects.toThrow(
       check.BackgroundEffectError
     )
     expect(opts.track.stop).toHaveBeenCalledOnce()
     expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(unavailable).toHaveBeenCalledOnce()
     expect(mute).not.toHaveBeenCalled()
     expect(close).toHaveBeenCalledOnce()
     expect(reportError).toHaveBeenCalledOnce()
@@ -190,10 +176,8 @@ describe('BackgroundCustomProcessor', () => {
     segmentForVideo.mockImplementationOnce((_frame, _ts, callback) =>
       callback({ close })
     )
-    const { check, blur } = await load()
-    const { opts, mute } = options()
+    const { check, processor, opts, mute } = await setup()
     Object.assign(opts.localTrack, { sender: {} })
-    const processor = new blur.BackgroundCustomProcessor(config)
     await expect(processor.init(opts as never)).rejects.toThrow(
       check.BackgroundEffectError
     )
@@ -207,40 +191,50 @@ describe('BackgroundCustomProcessor', () => {
     segmentForVideo.mockImplementationOnce((_frame, _ts, callback) =>
       callback(probeResult)
     )
-    const { check, blur } = await load()
-    const { opts, localTrack } = options()
-    const processor = new blur.BackgroundCustomProcessor(config)
+    const { check, processor, opts, localTrack } = await setup()
     await processor.init(opts as never)
     expect(check.isSegmentationUnavailable()).toBe(false)
     expect(probeResult.close).toHaveBeenCalledOnce()
     expect(localTrack.mute).not.toHaveBeenCalled()
     expect(processor.timerWorker).toBeDefined()
-    // @ts-expect-error the stub element takes the callback the code assigns
-    processor.videoElement.onloadeddata()
+    processor.videoElement!.onloadeddata!(new Event('loadeddata'))
     expect(processor.timerWorker!.postMessage).toHaveBeenCalledOnce()
+    segmentForVideo.mockImplementationOnce((_frame, _ts, callback) =>
+      callback({
+        categoryMask: { getAsUint8Array: () => new Uint8Array(256 * 144) },
+      })
+    )
+    processor.onTimerMessage({ data: { id: 3 } })
+    expect(processor.outputCanvasCtx!.filter).toBe('blur(10px)')
+    expect(processor.timerWorker!.postMessage).toHaveBeenCalledTimes(2)
     // A restart destroys and starts again; the old canvas capture must end.
     await processor.destroy()
     expect(outputStop).toHaveBeenCalledOnce()
     expect(processor.processedTrack).toBeUndefined()
+    // A final queued tick must be harmless after shutdown.
+    processor.onTimerMessage({ data: { id: 3 } })
+    expect(check.isSegmentationUnavailable()).toBe(false)
   })
 
-  it('waits for the new video element after restarting', async () => {
-    const { blur } = await load()
-    const processor = new blur.BackgroundCustomProcessor(config)
-    await processor.init(options().opts as never)
+  it('waits on restart only if the new video is not ready', async () => {
+    const { processor, opts } = await setup()
+    await processor.init(opts as never)
     processor.videoElement!.onloadeddata!(new Event('loadeddata'))
-    await processor.restart(options().opts as never)
+    const element = { readyState: 0, HAVE_CURRENT_DATA: 2 }
+    await processor.restart({ ...opts, element } as never)
+    expect(outputStop).toHaveBeenCalledOnce()
     expect(processor.timerWorker!.postMessage).not.toHaveBeenCalled()
     processor.videoElement!.onloadeddata!(new Event('loadeddata'))
+    expect(processor.timerWorker!.postMessage).toHaveBeenCalledOnce()
+    element.readyState = element.HAVE_CURRENT_DATA
+    await processor.restart({ ...opts, element } as never)
     expect(processor.timerWorker!.postMessage).toHaveBeenCalledOnce()
   })
 
   it('mutes the camera and releases the new capture on a failed restart', async () => {
     const close = vi.fn()
     createFromOptions.mockResolvedValue({ segmentForVideo, close })
-    const { check, blur } = await load()
-    const { opts, mute, track } = options()
-    const processor = new blur.BackgroundCustomProcessor(config)
+    const { check, processor, opts, mute, track } = await setup()
     await processor.init(opts as never)
     track.current = processor
     Object.assign(opts.localTrack, { sender: {} })
@@ -257,57 +251,25 @@ describe('BackgroundCustomProcessor', () => {
     expect(close).toHaveBeenCalledOnce()
   })
 
-  const failPastTheProbe = () =>
-    segmentForVideo.mockImplementation((_frame, _ts, callback) => {
-      if (segmentForVideo.mock.calls.length === 1) {
-        callback({ categoryMask: {}, close: () => {} })
-        return
-      }
-      throw new Error('shader failed on a real frame')
-    })
-
-  it('mutes the camera when segmentation fails past the probe', async () => {
-    failPastTheProbe()
-    const { check, blur } = await load()
-    const unavailable = vi.fn()
-    check.onSegmentationUnavailable(unavailable)
-    const { opts, mute, track } = options()
-    const processor = new blur.BackgroundCustomProcessor(config)
-    track.current = processor
-    await processor.init(opts as never)
-    expect(check.isSegmentationUnavailable()).toBe(false)
-    // @ts-expect-error the stub element takes the callback the code assigns
-    processor.videoElement.onloadeddata()
-    const postMessage = processor.timerWorker!.postMessage as ReturnType<
-      typeof vi.fn
-    >
-    const armedCalls = postMessage.mock.calls.length
-    processor.onTimerMessage({ data: { id: 3 } })
-    await flush()
-    await flush()
-    expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(unavailable).toHaveBeenCalledOnce()
-    expect(mute).toHaveBeenCalledOnce()
-    expect(reportError).toHaveBeenCalledOnce()
-    expect(processor.processedTrack).toBeDefined()
-    expect(postMessage.mock.calls.length).toBe(armedCalls)
-  })
-
-  // Turning the effect off destroys it; a frame already queued then reads
-  // the emptied fields and throws.
-  it('does not turn effects off when a frame runs after a destroy', async () => {
-    const { check, blur } = await load()
-    const { opts, mute, track } = options()
-    const processor = new blur.BackgroundCustomProcessor(config)
-    track.current = processor
-    await processor.init(opts as never)
-    // @ts-expect-error the stub element takes the callback the code assigns
-    processor.videoElement.onloadeddata()
-    await processor.destroy()
-    processor.onTimerMessage({ data: { id: 3 } })
-    await flush()
-    await flush()
-    expect(check.isSegmentationUnavailable()).toBe(false)
-    expect(mute).not.toHaveBeenCalled()
-  })
+  it.each(['throw', 'no callback', 'short mask'])(
+    'mutes on a live segmentation failure (%s)',
+    async (failure) => {
+      const { check, processor, opts, mute, track } = await setup()
+      track.current = processor
+      await processor.init(opts as never)
+      segmentForVideo.mockImplementationOnce((_frame, _ts, callback) => {
+        if (failure === 'throw')
+          throw new Error('shader failed on a real frame')
+        if (failure === 'short mask')
+          callback({
+            categoryMask: { getAsUint8Array: () => new Uint8Array(1) },
+          })
+      })
+      processor.onTimerMessage({ data: { id: 3 } })
+      expect(check.isSegmentationUnavailable()).toBe(true)
+      expect(mute).toHaveBeenCalledOnce()
+      expect(processor.processedTrack).toBeDefined()
+      expect(processor.timerWorker!.postMessage).not.toHaveBeenCalled()
+    }
+  )
 })

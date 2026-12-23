@@ -25,7 +25,10 @@ import { InviteDialog } from './InviteDialog'
 import { VideoConference } from '../livekit/prefabs/VideoConference'
 import { css } from '@/styled-system/css'
 import { BackgroundProcessorFactory } from '../livekit/components/blur'
-import { markSegmentationUnavailable } from '../livekit/components/blur/segmentationCheck'
+import {
+  markSegmentationUnavailable,
+  notifyEffectFailure,
+} from '../livekit/components/blur/segmentationCheck'
 import { LocalUserChoices } from '@/stores/userChoices'
 import {
   captureEvent,
@@ -143,16 +146,19 @@ export const Conference = ({
   const { userChoices: userConfig } = usePersistentUserChoices() as {
     userChoices: LocalUserChoices
   }
-  // Direct room creation skips the preview and has no processor to report
-  // a failure when the browser supports neither background implementation.
-  useEffect(() => {
-    if (
+  const video = useMemo(
+    () =>
       userConfig.videoEnabled &&
-      userConfig.processorConfig &&
-      !BackgroundProcessorFactory.isSupported()
-    )
-      markSegmentationUnavailable()
-  }, [userConfig.videoEnabled, userConfig.processorConfig])
+      BackgroundProcessorFactory.cameraOptions(userConfig.processorConfig),
+    [userConfig.videoEnabled, userConfig.processorConfig]
+  )
+  // Direct room creation skips the preview. A rejected choice has no
+  // processor to report the failure.
+  useEffect(() => {
+    if (!userConfig.videoEnabled || video) return
+    if (BackgroundProcessorFactory.isSupported()) notifyEffectFailure()
+    else markSegmentationUnavailable()
+  }, [userConfig.videoEnabled, video])
 
   const { username } = useSnapshot(userStore)
   const userPreferencesSnap = useSnapshot(userPreferencesStore)
@@ -326,10 +332,7 @@ export const Conference = ({
           token={createRoomData?.livekit?.token}
           connect={isConnectionWarmedUp}
           audio={userConfig.audioEnabled}
-          video={
-            userConfig.videoEnabled &&
-            BackgroundProcessorFactory.cameraOptions(userConfig.processorConfig)
-          }
+          video={video}
           connectOptions={connectOptions}
           className={css({
             backgroundColor: 'primaryDark.50 !important',

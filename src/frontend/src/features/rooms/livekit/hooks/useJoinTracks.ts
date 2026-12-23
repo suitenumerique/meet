@@ -257,7 +257,11 @@ export function useJoinTracks(): {
   // A preview has no room publication to reflect a processor mute in the UI.
   useEffect(() => {
     if (!videoTrack) return
-    const onMuted = () => disableVideo(new BackgroundEffectError())
+    const onMuted = () => {
+      // The preview toggle saves "off" before calling mute().
+      if (userChoicesStore.videoEnabled)
+        disableVideo(new BackgroundEffectError())
+    }
     videoTrack.on(TrackEvent.Muted, onMuted)
     if (videoTrack.isMuted) onMuted()
     return () => {

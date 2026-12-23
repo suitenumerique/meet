@@ -1,17 +1,22 @@
 import { useTranslation } from 'react-i18next'
-import { useTrackToggle, UseTrackToggleProps } from '@livekit/components-react'
+import {
+  useMaybeRoomContext,
+  useTrackToggle,
+  UseTrackToggleProps,
+} from '@livekit/components-react'
 import { Button, Popover } from '@/primitives'
 import { RiArrowUpSLine, RiImageCircleAiFill } from '@remixicon/react'
-import { Track, VideoPresets } from 'livekit-client'
+import { Track } from 'livekit-client'
 
 import { ToggleDevice } from './ToggleDevice'
 import { css } from '@/styled-system/css'
 import { useCanPublishTrack } from '../../../hooks/useCanPublishTrack'
 import { useCannotUseDevice } from '../../../hooks/useCannotUseDevice'
-import { useSidePanel } from '../../../hooks/useSidePanel'
+import { PanelId, useSidePanel } from '../../../hooks/useSidePanel'
+import { layoutStore } from '@/stores/layout'
 import { useEffectsPreload } from '../../../hooks/useEffectsPreload'
 import { BackgroundEffectError } from '../../blur/segmentationCheck'
-import { BackgroundProcessorFactory } from '../../blur'
+import { BackgroundProcessorFactory, cameraState } from '../../blur'
 import Source = Track.Source
 import * as React from 'react'
 import { SelectDevice } from './SelectDevice'
@@ -58,6 +63,7 @@ type VideoDeviceControlProps = Omit<
 
 export const VideoDeviceControl = ({
   hideMenu,
+  onDeviceError,
   ...props
 }: VideoDeviceControlProps) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'selectDevice' })
@@ -80,26 +86,41 @@ export const VideoDeviceControl = ({
   const kind = 'videoinput'
   const cannotUseDevice = useCannotUseDevice(kind)
 
-  const { isEffectsOpen, toggleEffects } = useSidePanel()
+  const { toggleEffects } = useSidePanel()
+  const room = useMaybeRoomContext()
   const toggleWithProcessor = async () => {
-    if (trackProps.enabled) return (await trackProps.toggle(false)) ?? undefined
-
-    const options = BackgroundProcessorFactory.cameraOptions(processorConfig)
-    if (options) {
-      try {
-        return (
-          (await trackProps.toggle(true, {
-            ...options,
-            ...(videoPublishResolution && {
-              resolution: VideoPresets[videoPublishResolution].resolution,
-            }),
-          })) ?? undefined
+    if (!trackProps.enabled && (cameraState.starting || cameraState.pending))
+      return
+    try {
+      if (trackProps.enabled)
+        return (await trackProps.toggle(false)) ?? undefined
+      cameraState.starting = true
+      const options = BackgroundProcessorFactory.cameraOptions(
+        processorConfig,
+        videoPublishResolution
+      )
+      if (options) {
+        // A face filter can replace the saved background. LiveKit would
+        // unmute that track without applying the requested processor.
+        const track = trackProps.track?.videoTrack
+        if (
+          options.processor &&
+          track?.isMuted &&
+          !(track.getProcessor() instanceof options.processor.constructor)
         )
-      } catch (error) {
-        if (!(error instanceof BackgroundEffectError)) throw error
+          await room?.localParticipant.unpublishTrack(track)
+        return (await trackProps.toggle(true, options)) ?? undefined
       }
+    } catch (error) {
+      if (!(error instanceof BackgroundEffectError)) {
+        if (!onDeviceError || !(error instanceof Error)) throw error
+        onDeviceError(error)
+        return
+      }
+    } finally {
+      cameraState.starting = false
     }
-    if (!isEffectsOpen) toggleEffects()
+    if (layoutStore.activePanelId !== PanelId.EFFECTS) toggleEffects()
     return false
   }
 

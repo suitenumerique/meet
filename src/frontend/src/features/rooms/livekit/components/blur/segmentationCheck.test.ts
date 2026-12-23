@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProcessorConfig } from '.'
 
 const reportError = vi.fn()
+const renderFrame = vi.fn()
+const updateMask = vi.fn()
+const isContextLost = vi.fn()
 const wrapperInit = vi.fn()
 const wrapperDestroy = vi.fn()
 const segmentForVideo = vi.fn()
@@ -27,25 +30,36 @@ vi.mock('@livekit/track-processors', () => ({
     destroy: () => wrapperDestroy(),
     switchTo: vi.fn(),
     transformer: {
+      gl: { updateMask, renderFrame },
+      inputVideo: { width: 16, height: 16 },
+      canvas: { getContext: () => ({ isContextLost }) },
       isFirstFrame: true,
       async transform(
-        frame: { result?: object; output?: VideoFrame },
+        frame: { result?: { categoryMask?: object }; output?: VideoFrame },
         controller: TransformStreamDefaultController<VideoFrame>
       ) {
         if (!frame.output) return
         if (this.isFirstFrame) controller.enqueue(frame.output)
-        Object.assign(this, { segmentationResults: frame.result })
+        // The SDK can still draw and enqueue the canvas if an upload fails.
+        if (frame.result?.categoryMask) {
+          try {
+            this.gl.updateMask(frame.result.categoryMask)
+          } catch {
+            // Continue to draw with the previous mask.
+          }
+        }
+        try {
+          this.gl.renderFrame(frame)
+        } catch {
+          // The SDK still enqueues a canvas after a failed draw.
+        }
         controller.enqueue(frame.output)
       },
-      loadAndSetBackground: vi.fn(),
       imageSegmenter: { segmentForVideo },
     },
     processedTrack: 'library output',
   }),
 }))
-
-// Let the timers and promise callbacks already queued run.
-const flush = () => new Promise((resolve) => setTimeout(resolve))
 
 const load = async () => ({
   check: await import('./segmentationCheck'),
@@ -72,53 +86,6 @@ beforeEach(() => {
       ) {}
     }
   )
-})
-
-describe('markSegmentationUnavailable', () => {
-  it('tells each listener once', async () => {
-    const { check } = await load()
-    const listener = vi.fn()
-    check.onSegmentationUnavailable(listener)
-    check.markSegmentationUnavailable()
-    check.markSegmentationUnavailable()
-    expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(listener).toHaveBeenCalledOnce()
-  })
-})
-
-describe('muteIfAttached', () => {
-  const effect = { name: 'failed effect' }
-  // Calls muteIfAttached for a camera track holding `current`, and
-  // returns that track's mute.
-  const muteOn = async (current: unknown, mute = vi.fn(async () => {})) => {
-    const { check } = await load()
-    // @ts-expect-error the test passes only what the helper reads
-    check.muteIfAttached(effect, {
-      mute,
-      getProcessor: () => current,
-    })
-    return mute
-  }
-
-  it('mutes the track holding the effect', async () => {
-    expect(await muteOn(effect)).toHaveBeenCalledOnce()
-  })
-
-  it('leaves alone an effect the track holds instead', async () => {
-    expect(await muteOn({ name: 'another effect' })).not.toHaveBeenCalled()
-  })
-
-  it('reports a mute that fails', async () => {
-    await muteOn(
-      effect,
-      vi.fn(async () => {
-        throw new Error('track ended')
-      })
-    )
-    // Lets the rejected mute's catch run.
-    await flush()
-    expect(reportError).toHaveBeenCalledOnce()
-  })
 })
 
 describe('UnifiedBackgroundTrackProcessor.init', () => {
@@ -151,6 +118,8 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     const frame = {
       codedWidth: 16,
       codedHeight: 16,
+      displayWidth: 16,
+      displayHeight: 16,
       result: { categoryMask: {} },
       output: { close: vi.fn() },
     }
@@ -159,9 +128,13 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     await send()
     expect(frame.output.close).not.toHaveBeenCalled()
     expect(enqueue).toHaveBeenCalledOnce()
-    processor.processor.transformer.isFirstFrame = true
+    transformer.isFirstFrame = true
+    wrapperInit.mockImplementationOnce(async () => {
+      Object.assign(transformer, {
+        gl: { updateMask: vi.fn(), renderFrame: vi.fn() },
+      })
+    })
     await processor.restart(opts)
-    frame.result = { categoryMask: {} }
     await send()
     expect(frame.output.close).not.toHaveBeenCalled()
     expect(enqueue).toHaveBeenCalledTimes(2)
@@ -171,10 +144,14 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
 
   it('rejects and releases a new capture when the first frame fails', async () => {
     const { processor, opts, check, stop } = await setup()
+    const warn = vi.fn()
+    check.onSegmentationUnavailable(warn)
     failSegmenting()
     await expect(processor.init(opts)).rejects.toThrow(
       check.BackgroundEffectError
     )
+    check.markSegmentationUnavailable()
+    expect(warn).toHaveBeenCalledOnce()
     expect(stop).toHaveBeenCalledOnce()
     expect(check.isSegmentationUnavailable()).toBe(true)
     expect(wrapperDestroy).toHaveBeenCalledOnce()
@@ -187,6 +164,7 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
       const { processor, opts, check, localTrack, stop, mute } = await setup()
       if (kind === 'live') localTrack.sender = {}
       else localTrack.attachedElements.push({})
+      localTrack.getProcessor.mockReturnValue({ name: 'previous' })
       failSegmenting()
       await expect(processor.init(opts)).rejects.toThrow(
         check.BackgroundEffectError
@@ -196,16 +174,24 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     }
   )
 
-  it('rejects a failed download without disabling retries', async () => {
-    const { processor, opts, check, stop } = await setup()
-    wrapperInit.mockRejectedValue(new Error('Failed to fetch'))
-    await expect(processor.init(opts)).rejects.toThrow(
-      check.BackgroundEffectError
-    )
-    expect(check.isSegmentationUnavailable()).toBe(false)
-    expect(stop).toHaveBeenCalledOnce()
-    expect(wrapperDestroy).toHaveBeenCalledOnce()
-  })
+  it.each(['new', 'live'])(
+    'reports new capture failures and delegates live errors to the picker (%s)',
+    async (kind) => {
+      const { processor, opts, check, localTrack, stop } = await setup()
+      if (kind === 'live') localTrack.sender = {}
+      const warn = vi.fn()
+      check.onEffectFailure(warn)
+      wrapperInit.mockRejectedValue(new Error('Failed to fetch'))
+      const failed = processor.init(opts)
+      await expect(failed).rejects.toThrow(check.BackgroundEffectError)
+      // On a live camera the picker owns the warning.
+      await expect(failed).rejects.toMatchObject({ notified: kind === 'new' })
+      expect(warn).toHaveBeenCalledTimes(kind === 'new' ? 1 : 0)
+      expect(check.isSegmentationUnavailable()).toBe(false)
+      expect(stop).toHaveBeenCalledTimes(kind === 'new' ? 1 : 0)
+      expect(wrapperDestroy).toHaveBeenCalledOnce()
+    }
+  )
 
   it('still rejects if teardown fails', async () => {
     const { processor, opts, check } = await setup()
@@ -243,27 +229,41 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
     expect(mute).toHaveBeenCalledOnce()
   })
 
-  it('mutes if a frame has no fresh segmentation result', async () => {
-    const { processor, opts, check, localTrack, mute } = await setup()
-    await processor.init(opts)
-    localTrack.getProcessor.mockReturnValue(processor)
-    const { transformer } = processor.processor
-    const controller = { enqueue: vi.fn() }
-    const frame = {
-      codedWidth: 16,
-      codedHeight: 16,
-      result: { categoryMask: {} },
-      output: { close: vi.fn() },
+  it.each(['mask upload', 'draw', 'size mismatch', 'context loss'])(
+    'drops unsafe output on %s',
+    async (failure) => {
+      const { processor, opts, check, localTrack, mute } = await setup()
+      await processor.init(opts)
+      localTrack.getProcessor.mockReturnValue(processor)
+      const { transformer } = processor.processor
+      const controller = { enqueue: vi.fn() }
+      const frame = {
+        codedWidth: 16,
+        codedHeight: 16,
+        displayWidth: 16,
+        displayHeight: 16,
+        result: { categoryMask: {} },
+        output: { close: vi.fn() },
+      }
+      await transformer.transform(frame as never, controller as never)
+      expect(controller.enqueue).toHaveBeenCalledOnce()
+      expect(mute).not.toHaveBeenCalled()
+      if (failure === 'size mismatch') frame.displayHeight = 12
+      else if (failure === 'context loss')
+        isContextLost.mockReturnValueOnce(true)
+      else {
+        const fail = failure === 'draw' ? renderFrame : updateMask
+        fail.mockImplementationOnce(() => {
+          throw new Error(failure)
+        })
+      }
+      await transformer.transform(frame as never, controller as never)
+      expect(controller.enqueue).toHaveBeenCalledOnce()
+      expect(frame.output.close).toHaveBeenCalledOnce()
+      expect(check.isSegmentationUnavailable()).toBe(true)
+      expect(mute).toHaveBeenCalledOnce()
     }
-    await transformer.transform(frame as never, controller as never)
-    expect(controller.enqueue).toHaveBeenCalledOnce()
-    expect(mute).not.toHaveBeenCalled()
-    await transformer.transform(frame as never, controller as never)
-    expect(controller.enqueue).toHaveBeenCalledOnce()
-    expect(frame.output.close).toHaveBeenCalledOnce()
-    expect(check.isSegmentationUnavailable()).toBe(true)
-    expect(mute).toHaveBeenCalledOnce()
-  })
+  )
 
   it('mutes if the transformer drops a nonempty frame', async () => {
     const { processor, opts, localTrack, mute } = await setup()
@@ -285,23 +285,20 @@ describe('UnifiedBackgroundTrackProcessor.init', () => {
   it('keeps the current blur if the replacement image fails', async () => {
     const { processor, opts } = await setup()
     await processor.init(opts)
-    vi.mocked(
-      processor.processor.transformer.loadAndSetBackground
-    ).mockRejectedValue(new Error('image failed'))
+    vi.stubGlobal(
+      'Image',
+      class {
+        decode = vi.fn().mockRejectedValue(new Error('image failed'))
+      }
+    )
     await expect(
       processor.update({
         type: 'virtual',
         imagePath: '/missing',
       } as ProcessorConfig)
     ).rejects.toThrow('image failed')
+    vi.unstubAllGlobals()
     expect(processor.processor.switchTo).not.toHaveBeenCalled()
     expect(processor.options).toEqual(blur)
-    const output = { close: vi.fn() }
-    const enqueue = vi.fn()
-    await processor.processor.transformer.transform(
-      { result: { categoryMask: {} }, output } as never,
-      { enqueue } as never
-    )
-    expect(enqueue).toHaveBeenCalledWith(output)
   })
 })

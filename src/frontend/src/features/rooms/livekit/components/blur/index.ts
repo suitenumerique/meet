@@ -1,5 +1,12 @@
 import { supportsBackgroundProcessors } from '@livekit/track-processors'
-import type { Track, TrackProcessor } from 'livekit-client'
+import { Track, VideoPresets } from 'livekit-client'
+import type { VideoResolution } from '@/stores/userChoices'
+import { proxy } from 'valtio'
+import type {
+  LocalParticipant,
+  LocalVideoTrack,
+  TrackProcessor,
+} from 'livekit-client'
 import { BackgroundCustomProcessor } from './BackgroundCustomProcessor'
 import { UnifiedBackgroundTrackProcessor } from './UnifiedBackgroundTrackProcessor'
 import { isSegmentationUnavailable } from './segmentationCheck'
@@ -32,44 +39,84 @@ export interface BackgroundProcessorInterface extends TrackProcessor<Track.Kind>
   options: ProcessorConfig
 }
 
+// LiveKit ignores new capture options while a camera start is pending.
+export const cameraState = proxy({
+  starting: false,
+  pending: undefined as ProcessorConfig | undefined,
+})
+
 export class BackgroundProcessorFactory {
-  static isSupported() {
-    return (
-      supportsBackgroundProcessors() || BackgroundCustomProcessor.isSupported
-    )
+  private static get implementation() {
+    if (supportsBackgroundProcessors()) return UnifiedBackgroundTrackProcessor
+    if (BackgroundCustomProcessor.isSupported) return BackgroundCustomProcessor
   }
 
-  static getProcessor(
-    config: ProcessorConfig
-  ): BackgroundProcessorInterface | undefined {
-    const isBlur = config.type === ProcessorType.BLUR
-    const isVirtual = config.type === ProcessorType.VIRTUAL
-
-    if (!isBlur && !isVirtual) return undefined
-    if (isSegmentationUnavailable()) return undefined
-
-    if (supportsBackgroundProcessors()) {
-      return new UnifiedBackgroundTrackProcessor(config)
-    }
-
-    if (BackgroundCustomProcessor.isSupported) {
-      return new BackgroundCustomProcessor(config)
-    }
-
-    return undefined
+  static isSupported() {
+    return !!this.implementation
   }
 
   // An unavailable saved effect must never become a plain camera request.
-  static cameraOptions(config?: ProcessorConfig) {
-    const processor = this.fromProcessorConfig(config)
-    if (config && !processor) return false
-    return { processor }
+  static cameraOptions(config?: ProcessorConfig, size?: VideoResolution) {
+    const capture = size ? { resolution: VideoPresets[size].resolution } : {}
+    if (!config) return { ...capture, processor: undefined }
+    const Processor = this.implementation
+    // A stored radius of zero would draw the original video on Firefox.
+    if (
+      !Processor ||
+      isSegmentationUnavailable() ||
+      (config.type === ProcessorType.BLUR &&
+        (!Number.isFinite(config.blurRadius) || config.blurRadius < 1)) ||
+      (config.type !== ProcessorType.BLUR &&
+        config.type !== ProcessorType.VIRTUAL)
+    )
+      return false
+    return { ...capture, processor: new Processor(config) }
   }
 
-  static fromProcessorConfig(data?: ProcessorConfig) {
-    if (data) {
-      return BackgroundProcessorFactory.getProcessor(data)
+  static async applyEffect(
+    track: LocalVideoTrack | undefined,
+    participant: LocalParticipant | undefined,
+    config?: ProcessorConfig,
+    size?: VideoResolution
+  ) {
+    if (config && isSegmentationUnavailable()) return false
+    // LiveKit would ignore our options and reuse the pending plain capture.
+    if (participant?.pendingPublishing.has(Track.Source.Camera))
+      throw new Error('Camera is still starting')
+
+    // LiveKit ignores new capture options on unmute. Drop the ended
+    // source before changing the effect, even when clearing it.
+    if (track?.isMuted) {
+      await participant?.unpublishTrack(track)
+      track = undefined
     }
-    return undefined
+    if (!config) {
+      await track?.stopProcessor()
+      return true
+    }
+    const current = track?.getProcessor()
+    if (
+      current instanceof UnifiedBackgroundTrackProcessor ||
+      current instanceof BackgroundCustomProcessor
+    ) {
+      await current.update(config)
+      // An image may finish loading after a newer choice or a clear.
+      return (
+        !isSegmentationUnavailable() &&
+        track?.getProcessor() === current &&
+        current.options === config
+      )
+    }
+
+    const options = this.cameraOptions(config, size)
+    if (!options || !options.processor) return false
+    if (track) await track.setProcessor(options.processor)
+    else {
+      const publication = await participant?.setCameraEnabled(true, options)
+      // A concurrent camera start can win and ignore these capture options.
+      if (publication?.track?.getProcessor() !== options.processor)
+        throw new Error('Background effect was not applied')
+    }
+    return true
   }
 }

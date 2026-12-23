@@ -1,5 +1,4 @@
 import { proxy, subscribe } from 'valtio'
-import { initializeAccessTokenFromFragment } from '@/features/auth/api/exchangeAccessToken'
 import {
   ProcessorConfig,
   ProcessorType,
@@ -55,17 +54,14 @@ subscribe(userChoicesStore, () => {
 // WebP replacement. The JPEG files can be removed once this has shipped.
 const LEGACY_PRESET_BACKGROUND = /^(\/assets\/backgrounds\/\d+)\.jpg$/
 
-// we run some logic on store loading to check if the processor config is still valid
+// Keep a missing image selected. Clearing it would start plain video.
 if (userChoicesStore.processorConfig?.type === ProcessorType.VIRTUAL) {
-  userChoicesStore.processorConfig.imagePath =
-    userChoicesStore.processorConfig.imagePath.replace(
+  const { imagePath } = userChoicesStore.processorConfig
+  if (typeof imagePath === 'string')
+    userChoicesStore.processorConfig.imagePath = imagePath.replace(
       LEGACY_PRESET_BACKGROUND,
       '$1.webp'
     )
-  // Let the processor load the image after the embedded login completes.
-  // Clearing a missing image here would turn a saved effect into plain video.
-  if (userChoicesStore.processorConfig.fileId)
-    await initializeAccessTokenFromFragment()
 }
 
 export const saveAudioInputEnabled = (isEnabled: boolean) => {

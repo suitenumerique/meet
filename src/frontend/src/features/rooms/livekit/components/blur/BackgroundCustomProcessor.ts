@@ -1,10 +1,5 @@
 import type { LocalTrack, ProcessorOptions, Track } from 'livekit-client'
-import { resolveMediaUrlOrFallback } from '@/features/files/utils/resolveMediaUrl'
-import {
-  FilesetResolver,
-  ImageSegmenter,
-  ImageSegmenterResult,
-} from '@mediapipe/tasks-vision'
+import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision'
 import {
   CLEAR_TIMEOUT,
   SET_TIMEOUT,
@@ -19,8 +14,8 @@ import {
 } from '.'
 import { captureEvent, reportError } from '@/features/analytics/telemetry.ts'
 import {
-  markSegmentationUnavailable,
-  muteIfAttached,
+  handleFrameFailure,
+  loadBackgroundImage,
   startAndSegmentOneFrame,
 } from './segmentationCheck'
 
@@ -41,6 +36,7 @@ const DEFAULT_BLUR = '10'
  */
 export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   options: ProcessorConfig
+  private requested?: ProcessorConfig
   name: string
   processedTrack?: MediaStreamTrack
 
@@ -53,7 +49,6 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   outputCanvasCtx?: CanvasRenderingContext2D
 
   imageSegmenter?: ImageSegmenter
-  imageSegmenterResult?: ImageSegmenterResult
 
   // Canvas used for resizing video source and projecting mask.
   segmentationMaskCanvas?: HTMLCanvasElement
@@ -61,9 +56,6 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
 
   // Mask containing the inference result.
   segmentationMask?: ImageData
-
-  // The resized image of the video source.
-  sourceImageData?: ImageData
 
   timerWorker?: Worker
 
@@ -78,11 +70,12 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     return navigator.userAgent.toLowerCase().includes('firefox')
   }
 
-  async init(opts: ProcessorOptions<Track.Kind>) {
+  async init(opts: ProcessorOptions<Track.Kind>, restart = false) {
     await startAndSegmentOneFrame(
       this,
       opts,
       async () => {
+        if (restart) await this.destroy()
         if (!opts.element) throw new Error('Element is required for processing')
         this.sourceSettings = opts.track.getSettings()
         this.localTrack = opts.localTrack
@@ -105,8 +98,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
         this._createMaskCanvas()
         this.processedTrack =
           this.outputCanvas!.captureStream().getVideoTracks()[0]
-        if (!this.processedTrack) throw new Error('Missing effect output')
-        this._initWorker()
+        if (this.processedTrack) this._initWorker()
       }
     )
 
@@ -114,11 +106,10 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   }
 
   async update(opts: ProcessorConfig): Promise<void> {
+    this.requested = opts
     if (opts.type === 'virtual') {
-      const image = document.createElement('img')
-      image.crossOrigin = 'anonymous'
-      image.src = await resolveMediaUrlOrFallback(opts.imagePath)
-      await image.decode()
+      const image = await loadBackgroundImage(opts.imagePath)
+      if (this.requested !== opts) return
       this.virtualBackgroundImage = image
     }
     this.options = opts
@@ -141,20 +132,15 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   }
 
   onTimerMessage(response: { data: { id: number } }) {
-    if (response.data.id === TIMEOUT_TICK) {
-      this.process().catch(this.dropOnFrameFailure)
+    if (response.data.id !== TIMEOUT_TICK || !this.timerWorker) return
+    try {
+      this.process()
+    } catch (error) {
+      reportError('effects_processor_failure', error, {
+        context: 'Background segmentation failed',
+      })
+      handleFrameFailure(this, this.localTrack)
     }
-  }
-
-  private dropOnFrameFailure = (error: unknown) => {
-    // A destroy landing mid-frame empties what the frame reads, so the frame
-    // throws; that is no failure to segment.
-    if (!this.timerWorker) return
-    reportError('effects_processor_failure', error, {
-      context: 'Background segmentation failed',
-    })
-    muteIfAttached(this, this.localTrack)
-    markSegmentationUnavailable()
   }
 
   async initSegmenter() {
@@ -170,123 +156,41 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     })
   }
 
-  /**
-   * Resize the source video to the processing resolution.
-   */
-  async sizeSource() {
-    this.segmentationMaskCanvasCtx?.drawImage(
-      this.videoElement!,
-      0,
-      0,
-      this.videoElement!.videoWidth,
-      this.videoElement!.videoHeight,
-      0,
-      0,
-      PROCESSING_WIDTH,
-      PROCESSING_HEIGHT
-    )
-
-    this.sourceImageData = this.segmentationMaskCanvasCtx?.getImageData(
-      0,
-      0,
-      PROCESSING_WIDTH,
-      PROCESSING_HEIGHT
-    )
-  }
-
-  /**
-   * Run the segmentation.
-   */
-  async segment() {
-    const startTimeMs = performance.now()
-    return new Promise<void>((resolve) => {
-      this.imageSegmenter!.segmentForVideo(
-        this.sourceImageData!,
-        startTimeMs,
-        (result: ImageSegmenterResult) => {
-          this.imageSegmenterResult = result
-          resolve()
-        }
-      )
-    })
-  }
-
-  /**
-   * TODO: future improvement with WebGL.
-   */
-  async blur() {
-    if (this.options.type !== 'blur') {
-      throw new Error('Blurring is only supported for blur background')
-    }
-    const mask = this.imageSegmenterResult!.categoryMask!.getAsUint8Array()
+  private draw(mask: Uint8Array) {
+    if (mask.length !== PROCESSING_WIDTH * PROCESSING_HEIGHT)
+      throw new Error('Incomplete segmentation mask')
+    const video = this.videoElement!
+    const output = this.outputCanvasCtx!
     for (let i = 0; i < mask.length; ++i) {
       this.segmentationMask!.data[i * 4 + 3] = 255 - mask[i]
     }
 
     this.segmentationMaskCanvasCtx!.putImageData(this.segmentationMask!, 0, 0)
 
-    this.outputCanvasCtx!.globalCompositeOperation = 'copy'
-    this.outputCanvasCtx!.filter = 'blur(8px)'
+    output.globalCompositeOperation = 'copy'
+    output.filter = 'blur(8px)'
 
     // Put opacity mask.
-    this.outputCanvasCtx!.drawImage(
+    output.drawImage(
       this.segmentationMaskCanvas!,
       0,
       0,
-      PROCESSING_WIDTH,
-      PROCESSING_HEIGHT,
-      0,
-      0,
-      this.videoElement!.videoWidth,
-      this.videoElement!.videoHeight
+      video.videoWidth,
+      video.videoHeight
     )
 
     // Draw clear body.
-    this.outputCanvasCtx!.globalCompositeOperation = 'source-in'
-    this.outputCanvasCtx!.filter = 'none'
-    this.outputCanvasCtx!.drawImage(this.videoElement!, 0, 0)
+    output.globalCompositeOperation = 'source-in'
+    output.filter = 'none'
+    output.drawImage(video, 0, 0)
 
-    // Draw blurry background.
-    this.outputCanvasCtx!.globalCompositeOperation = 'destination-over'
-    this.outputCanvasCtx!.filter = `blur(${this.options.blurRadius ?? DEFAULT_BLUR}px)`
-    this.outputCanvasCtx!.drawImage(this.videoElement!, 0, 0)
-  }
-
-  /**
-   * TODO: future improvement with WebGL.
-   */
-  async drawVirtualBackground() {
-    const mask = this.imageSegmenterResult!.categoryMask!.getAsUint8Array()
-    for (let i = 0; i < mask.length; ++i) {
-      this.segmentationMask!.data[i * 4 + 3] = 255 - mask[i]
+    output.globalCompositeOperation = 'destination-over'
+    if (this.options.type === 'blur') {
+      output.filter = `blur(${this.options.blurRadius ?? DEFAULT_BLUR}px)`
+      output.drawImage(video, 0, 0)
+      return
     }
-
-    this.segmentationMaskCanvasCtx!.putImageData(this.segmentationMask!, 0, 0)
-
-    this.outputCanvasCtx!.globalCompositeOperation = 'copy'
-    this.outputCanvasCtx!.filter = 'blur(8px)'
-
-    // Put opacity mask.
-    this.outputCanvasCtx!.drawImage(
-      this.segmentationMaskCanvas!,
-      0,
-      0,
-      PROCESSING_WIDTH,
-      PROCESSING_HEIGHT,
-      0,
-      0,
-      this.videoElement!.videoWidth,
-      this.videoElement!.videoHeight
-    )
-
-    // Draw clear body.
-    this.outputCanvasCtx!.globalCompositeOperation = 'source-in'
-    this.outputCanvasCtx!.filter = 'none'
-    this.outputCanvasCtx!.drawImage(this.videoElement!, 0, 0)
-
-    // Draw virtual background.
-    this.outputCanvasCtx!.globalCompositeOperation = 'destination-over'
-    this.outputCanvasCtx!.drawImage(
+    output.drawImage(
       this.virtualBackgroundImage!,
       0,
       0,
@@ -295,15 +199,27 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     )
   }
 
-  async process() {
-    await this.sizeSource()
-    await this.segment()
-
-    if (this.options.type === 'blur') {
-      await this.blur()
-    } else {
-      await this.drawVirtualBackground()
-    }
+  private process() {
+    const source = this.segmentationMaskCanvasCtx!
+    source.drawImage(
+      this.videoElement!,
+      0,
+      0,
+      PROCESSING_WIDTH,
+      PROCESSING_HEIGHT
+    )
+    // MediaPipe owns the mask for the duration of the synchronous callback.
+    let drawn = false
+    this.imageSegmenter!.segmentForVideo(
+      source.getImageData(0, 0, PROCESSING_WIDTH, PROCESSING_HEIGHT),
+      performance.now(),
+      (result) => {
+        if (!result.categoryMask) return
+        this.draw(result.categoryMask.getAsUint8Array())
+        drawn = true
+      }
+    )
+    if (!drawn) throw new Error('Missing segmentation mask')
     this.timerWorker!.postMessage({
       id: SET_TIMEOUT,
       timeMs: 1000 / 30,
@@ -348,8 +264,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
   }
 
   async restart(opts: ProcessorOptions<Track.Kind>) {
-    await this.destroy()
-    return this.init(opts)
+    return this.init(opts, true)
   }
 
   async destroy() {
@@ -362,7 +277,7 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     this.timerWorker = undefined
     // A failed init destroys itself and livekit destroys again when it
     // replaces the effect: close each segmenter once.
-    this.imageSegmenter?.close()
+    const segmenter = this.imageSegmenter
     this.imageSegmenter = undefined
     this.processedTrack?.stop()
     this.processedTrack = undefined
@@ -370,9 +285,8 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     this.outputCanvasCtx = undefined
     this.segmentationMaskCanvas = undefined
     this.segmentationMaskCanvasCtx = undefined
-    this.sourceImageData = undefined
     this.segmentationMask = undefined
-    this.imageSegmenterResult = undefined
     this.virtualBackgroundImage = undefined
+    segmenter?.close()
   }
 }

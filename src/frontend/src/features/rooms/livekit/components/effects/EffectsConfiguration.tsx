@@ -10,11 +10,12 @@ import {
 import { useTranslation } from 'react-i18next'
 import {
   BackgroundProcessorFactory,
-  BackgroundProcessorInterface,
+  cameraState,
   ProcessorConfig,
   ProcessorType,
 } from '../blur'
 import {
+  BackgroundEffectError,
   isSegmentationUnavailable,
   notifyEffectFailure,
   onSegmentationUnavailable,
@@ -125,7 +126,9 @@ export const EffectsConfiguration = ({
   const blurLightRef = useRef<HTMLButtonElement | null>(null)
   const { t } = useTranslation('rooms', { keyPrefix: 'effects' })
   const room = useMaybeRoomContext()
-  const [processorPending, setProcessorPending] = useState(false)
+  const [applying, setProcessorPending] = useState(false)
+  const { starting, pending } = useSnapshot(cameraState)
+  const processorPending = starting || !!pending || applying
   const segmentationUnavailable = useSyncExternalStore(
     onSegmentationUnavailable,
     isSegmentationUnavailable
@@ -141,14 +144,20 @@ export const EffectsConfiguration = ({
 
   const { preloadBackground, cancel: cancelPreload } = useEffectsPreload()
 
-  const { processorConfig } = useSnapshot(userChoicesStore)
-
-  const hasFaceEffect =
-    videoTrack?.getProcessor() instanceof FaceLandmarksProcessor
-  const selectedId =
-    processorConfig && !hasFaceEffect
-      ? deriveIdFromProcessorConfig(processorConfig)
-      : 'none'
+  const { processorConfig: saved, videoPublishResolution } =
+    useSnapshot(userChoicesStore)
+  const processor = videoTrack?.getProcessor()
+  // A saved background need not be active after a face filter is removed.
+  const processorConfig =
+    videoTrack &&
+    !videoTrack.isMuted &&
+    !segmentationUnavailable &&
+    (!processor || processor instanceof FaceLandmarksProcessor)
+      ? undefined
+      : saved
+  const selectedId = processorConfig
+    ? deriveIdFromProcessorConfig(processorConfig)
+    : 'none'
 
   const uploadNotPossibleSnap = useSnapshot(uploadNotPossibleLocalState)
 
@@ -242,7 +251,6 @@ export const EffectsConfiguration = ({
     'file_too_large' | 'invalid_file_type' | 'apply_failed' | null
   >(null)
 
-  // Shown in the panel's one error dialog, shared with background uploads.
   const showApplyFailed = useCallback(() => {
     setPersonalBackgroundError('apply_failed')
     setPersonalBackgroundHasError(true)
@@ -250,61 +258,54 @@ export const EffectsConfiguration = ({
 
   const toggleEffect = useCallback(
     async (config: ProcessorConfig) => {
-      if (effectClickInFlight.current) return
+      if (
+        cameraState.starting ||
+        cameraState.pending ||
+        effectClickInFlight.current
+      )
+        return
       setProcessorPending(true)
       const wasSelectedBeforeToggle =
         selectedId === deriveIdFromProcessorConfig(config)
 
-      if (!wasSelectedBeforeToggle && isSegmentationUnavailable()) {
-        setTimeout(() => setProcessorPending(false))
-        return
-      }
-
       effectClickInFlight.current = true
 
       try {
-        // A muted camera's source has ended. LiveKit ignores capture options
-        // on unmute and tries to restore that source on stopProcessor.
-        const camera = videoTrack?.isMuted ? undefined : videoTrack
-        if (videoTrack?.isMuted)
-          await room?.localParticipant.unpublishTrack(videoTrack)
-
-        if (wasSelectedBeforeToggle) {
-          await camera?.stopProcessor()
-          saveProcessorConfig(undefined)
-        } else {
-          const current = camera?.getProcessor() as
-            | BackgroundProcessorInterface
-            | undefined
-          if (current && !(current instanceof FaceLandmarksProcessor)) {
-            await current.update(config)
-          } else {
-            const processor = BackgroundProcessorFactory.getProcessor(config)
-            if (!processor) return
-            if (camera) await camera.setProcessor(processor)
-            else if (room)
-              await room.localParticipant.setCameraEnabled(true, { processor })
-            else return
-          }
-          saveProcessorConfig(config)
-        }
-
+        const next = wasSelectedBeforeToggle ? undefined : config
+        cameraState.pending = next
+        const applied = await BackgroundProcessorFactory.applyEffect(
+          videoTrack,
+          room?.localParticipant,
+          next,
+          videoPublishResolution
+        )
+        if (!applied) return
+        saveProcessorConfig(next)
         updateEffectStatusMessage(config, wasSelectedBeforeToggle)
         return true
       } catch (error) {
         if (isSegmentationUnavailable()) return
+        if (error instanceof BackgroundEffectError && error.notified) return
         reportError('effects_processor_failure', error, {
           context: 'Error applying effect:',
         })
         if (effectClickInFlight.current) showApplyFailed()
         else notifyEffectFailure()
       } finally {
+        cameraState.pending = undefined
         effectClickInFlight.current = false
         // Without setTimeout the DOM is not refreshing when updating the options.
         setTimeout(() => setProcessorPending(false))
       }
     },
-    [room, selectedId, showApplyFailed, updateEffectStatusMessage, videoTrack]
+    [
+      room,
+      selectedId,
+      showApplyFailed,
+      updateEffectStatusMessage,
+      videoTrack,
+      videoPublishResolution,
+    ]
   )
 
   const { data: appConfig } = useConfig()
@@ -314,6 +315,7 @@ export const EffectsConfiguration = ({
     appConfig?.background_image?.upload_is_enabled === true
   const createFileMutation = useCreateFile()
   const fileBeingUploadedObjectUrlRef = useRef<string | null>(null)
+  // A camera change cancels automatic selection, not the upload itself.
   useEffect(() => {
     return () => {
       if (fileBeingUploadedObjectUrlRef.current) {
@@ -321,7 +323,12 @@ export const EffectsConfiguration = ({
         fileBeingUploadedObjectUrlRef.current = null
       }
     }
-  }, [])
+  }, [
+    videoTrack,
+    videoTrack?.isMuted,
+    videoTrack?.mediaStreamTrack,
+    processorConfig,
+  ])
   const deleteFileMutation = useDeleteFile()
   const filesQ = useListMyFiles(listFilesQueryParams)
   const hasReachedMaxNbBackgrounds =
@@ -399,27 +406,29 @@ export const EffectsConfiguration = ({
         if (fileBeingUploadedObjectUrlRef.current) {
           URL.revokeObjectURL(fileBeingUploadedObjectUrlRef.current)
         }
-        fileBeingUploadedObjectUrlRef.current = URL.createObjectURL(file)
+        const preview = URL.createObjectURL(file)
+        fileBeingUploadedObjectUrlRef.current = preview
         const wasLive = videoTrack && !videoTrack.isMuted
-        createFileMutation.mutate(
-          {
+        try {
+          const uploaded = await createFileMutation.mutateAsync({
             file,
             onProgress: (progress) => {
               console.debug('upload-progress', progress)
             },
-          },
-          {
-            onSuccess: (file) => {
-              // Finishing an upload must not undo a mute.
-              if (
-                wasLive &&
-                (videoTrack.isMuted || !videoTrack.mediaStreamTrack.enabled)
-              )
-                return
-              getHandleSelectChangeFile(file)()
-            },
-          }
-        )
+          })
+          // Finishing an upload must not undo a mute or a newer choice.
+          if (
+            fileBeingUploadedObjectUrlRef.current !== preview ||
+            (wasLive &&
+              (videoTrack.isMuted || !videoTrack.mediaStreamTrack.enabled))
+          )
+            return
+          await getHandleSelectChangeFile(uploaded)()
+        } catch {
+          if (fileBeingUploadedObjectUrlRef.current === preview)
+            showApplyFailed()
+          else notifyEffectFailure()
+        }
       }
     },
     [
@@ -428,6 +437,7 @@ export const EffectsConfiguration = ({
       canUploadBackground,
       createFileMutation,
       getHandleSelectChangeFile,
+      showApplyFailed,
       toggleEffect,
       uploadNotPossibleSnap.imageBackgroundConfig,
       videoTrack,
@@ -442,37 +452,7 @@ export const EffectsConfiguration = ({
     [appConfig?.background_image]
   )
 
-  const processorOptions = useMemo<{
-    isDisabled: boolean
-    blurBased: {
-      radius: BlurRadius
-      Icon: React.FC
-      ref?: React.Ref<HTMLButtonElement>
-      tooltip: string
-      id: string
-      config: ProcessorConfig
-      isSelected: boolean
-    }[]
-    virtualBackgrounds: {
-      id: string
-      config: ProcessorConfig
-      isSelected: boolean
-      tooltip: string
-      ariaLabel: string
-      thumbnailPath: string
-      imagePath: string
-      index: number
-    }[]
-    remoteCustomVirtualBackgrounds: {
-      id: string
-      config: ProcessorConfig
-      isSelected: boolean
-      tooltip: string
-      ariaLabel: string
-      ariaDeleteLabel: string
-      file: ApiFileItem
-    }[]
-  }>(() => {
+  const processorOptions = useMemo(() => {
     return {
       isDisabled: processorPending || !!isDisabled,
       blurBased: [
@@ -525,7 +505,7 @@ export const EffectsConfiguration = ({
             tooltip: backgroundName,
             id,
             config,
-            isSelected: selectedId === id,
+            isSelected,
             thumbnailPath,
             imagePath,
             ariaLabel,
@@ -688,27 +668,32 @@ export const EffectsConfiguration = ({
             : {}
         )}
       >
-        {hasFunnyEffectsAccess &&
-          (!segmentationUnavailable || hasFaceEffect) && (
-            <FunnyEffects
-              videoTrack={videoTrack}
-              isPending={processorPending}
-              onPending={setProcessorPending}
-            />
-          )}
-        {processorConfig?.type === ProcessorType.VIRTUAL &&
-          !hasFaceEffect &&
-          isSupported &&
-          !segmentationUnavailable &&
-          !processorOptions.virtualBackgrounds.some(
-            (option) => option.isSelected
-          ) &&
-          !processorOptions.remoteCustomVirtualBackgrounds.some(
-            (option) => option.isSelected
-          ) &&
-          uploadNotPossibleSnap.imageBackgroundConfig?.imagePath !==
-            processorConfig.imagePath && (
-            <Button size="sm" onPress={() => toggleEffect(processorConfig)}>
+        {hasFunnyEffectsAccess && (
+          <FunnyEffects
+            videoTrack={videoTrack}
+            isPending={processorPending}
+            onPending={(pending) => {
+              if (pending) setProcessorPending(true)
+              else setTimeout(() => setProcessorPending(false))
+            }}
+          />
+        )}
+        {processorConfig &&
+          (!videoTrack ||
+            videoTrack.isMuted ||
+            !isSupported ||
+            segmentationUnavailable ||
+            (processorConfig.type === ProcessorType.VIRTUAL &&
+              !processorOptions.virtualBackgrounds.some(
+                (option) => option.isSelected
+              ) &&
+              uploadNotPossibleSnap.imageBackgroundConfig?.imagePath !==
+                processorConfig.imagePath)) && (
+            <Button
+              size="sm"
+              isDisabled={processorPending}
+              onPress={() => toggleEffect(processorConfig)}
+            >
               {t('clear')}
             </Button>
           )}
@@ -872,7 +857,9 @@ export const EffectsConfiguration = ({
                                   fileId: option.file.id,
                                 })
                               }}
-                              isDisabled={deleteFileMutation.isPending}
+                              isDisabled={
+                                processorPending || deleteFileMutation.isPending
+                              }
                             >
                               <RiDeleteBinLine size={16} />
                             </Button>
@@ -1025,11 +1012,6 @@ export const EffectsConfiguration = ({
             <Text variant="sm">
               {t(segmentationUnavailable ? 'unavailableHere' : 'notAvailable')}
             </Text>
-            {processorConfig && !hasFaceEffect && (
-              <Button size="sm" onPress={() => toggleEffect(processorConfig)}>
-                {t('clear')}
-              </Button>
-            )}
           </Information>
         )}
       </div>

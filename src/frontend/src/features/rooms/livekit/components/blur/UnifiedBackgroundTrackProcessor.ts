@@ -1,5 +1,4 @@
 import type { LocalTrack, ProcessorOptions, Track } from 'livekit-client'
-import { resolveMediaUrlOrFallback } from '@/features/files/utils/resolveMediaUrl'
 import {
   BackgroundProcessor,
   type BackgroundProcessorWrapper,
@@ -11,23 +10,21 @@ import {
   SELFIE_SEGMENTER_MODEL_PATH,
 } from '.'
 import {
-  markSegmentationUnavailable,
-  muteIfAttached,
+  handleFrameFailure,
+  loadBackgroundImage,
   startAndSegmentOneFrame,
 } from './segmentationCheck'
 
 export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInterface {
   processor: BackgroundProcessorWrapper
-  opts: ProcessorConfig
+  options: ProcessorConfig
+  private requested?: ProcessorConfig
 
   private localTrack?: LocalTrack
 
   constructor(opts: ProcessorConfig) {
-    this.opts = opts
+    this.options = opts
 
-    if (opts.type !== 'virtual' && opts.type !== 'blur') {
-      throw new Error('Expected a virtual background or blur')
-    }
     this.processor = BackgroundProcessor({
       // The library constructor starts an unawaited image load. Start with
       // blur and await the chosen image in init, before publishing.
@@ -39,22 +36,50 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
       },
     })
 
-    // LiveKit 0.7.2 catches segmentation errors and still enqueues a frame
-    // using the previous mask. Only forward output with a fresh result.
+    // LiveKit 0.7.2 can enqueue a frame even if uploading its mask failed.
+    // Both GL calls must complete before forwarding this frame. Restart
+    // replaces the GL context, so install the checks on each new context.
     const { transformer } = this.processor
     const transform = transformer.transform.bind(transformer)
-    transformer.transform = async (frame, controller) => {
-      const previous = transformer.segmentationResults
+    let context: typeof transformer.gl
+    let masked = false
+    let rendered = false
+    transformer.transform = (frame, controller) => {
+      const { gl } = transformer
+      if (gl && gl !== context) {
+        context = gl
+        // The GL textures keep their initial dimensions. A resized frame
+        // can draw the unblurred input even with a fresh mask.
+        // LiveKit sets the element size with the textures. The probe
+        // resizes the canvas, so its dimensions are no longer reliable.
+        const { width, height } = transformer.inputVideo!
+        const webgl = transformer.canvas!.getContext(
+          'webgl2'
+        ) as WebGL2RenderingContext
+        const updateMask = gl.updateMask.bind(gl)
+        gl.updateMask = (mask) => {
+          updateMask(mask)
+          masked = true
+        }
+        const renderFrame = gl.renderFrame.bind(gl)
+        gl.renderFrame = (input) => {
+          if (
+            !masked ||
+            webgl.isContextLost() ||
+            input.displayWidth !== width ||
+            input.displayHeight !== height
+          )
+            return
+          renderFrame(input)
+          rendered = true
+        }
+      }
+      masked = rendered = false
       const valid = frame.codedWidth > 0 && frame.codedHeight > 0
       let sent = false
-      await transform(frame, {
+      const done = transform(frame, {
         enqueue: (output: VideoFrame) => {
-          const result = transformer.segmentationResults
-          if (
-            output === frame ||
-            !result?.categoryMask ||
-            result === previous
-          ) {
+          if (output === frame || !rendered) {
             output.close()
             return
           }
@@ -62,23 +87,26 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
           sent = true
         },
       } as TransformStreamDefaultController<VideoFrame>)
-      // A render failure can also return without enqueueing anything.
+      // A missing callback leaves the library promise pending.
       if (valid && !sent && this.localTrack && !this.localTrack.isMuted) {
-        muteIfAttached(this, this.localTrack)
-        markSegmentationUnavailable()
+        handleFrameFailure(this, this.localTrack)
       }
+      return done
     }
   }
 
   async init(opts: ProcessorOptions<Track.Kind>) {
-    return this.start(opts, false)
+    return this.start(opts, 'init')
   }
 
   async restart(opts: ProcessorOptions<Track.Kind>) {
-    return this.start(opts, true)
+    return this.start(opts, 'restart')
   }
 
-  private async start(opts: ProcessorOptions<Track.Kind>, restart: boolean) {
+  private async start(
+    opts: ProcessorOptions<Track.Kind>,
+    method: 'init' | 'restart'
+  ) {
     this.localTrack = opts.localTrack
     const { transformer } = this.processor
     // The library normally sends a copy of the first frame before blurring.
@@ -87,11 +115,8 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
       this,
       opts,
       async () => {
-        if (restart) await this.processor.restart(opts)
-        else await this.processor.init(opts)
-        if (!this.processor.processedTrack)
-          throw new Error('Missing effect output')
-        if (this.opts.type === 'virtual') await this.update(this.opts)
+        await this.processor[method](opts)
+        if (this.options.type === 'virtual') await this.update(this.options)
       },
       (check) => {
         if (!transformer.imageSegmenter) throw new Error('Missing segmenter')
@@ -110,19 +135,31 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   }
 
   async update(opts: ProcessorConfig): Promise<void> {
+    this.requested = opts
     if (opts.type === 'virtual') {
-      const imagePath = await resolveMediaUrlOrFallback(opts.imagePath)
-      // switchTo clears the old blur before loading the new image. Load
-      // it first so a failed download leaves the old effect running.
-      await this.processor.transformer.loadAndSetBackground(imagePath)
-      await this.processor.switchTo({ mode: 'virtual-background', imagePath })
+      // LiveKit's loader changes the live texture as soon as decoding ends.
+      // Only give it the bitmap if this is still the requested background.
+      const image = await loadBackgroundImage(opts.imagePath)
+      const imageData = await createImageBitmap(image)
+      if (this.requested !== opts) return imageData.close()
+      const imagePath = image.src
+      const { transformer } = this.processor
+      const previous = transformer.backgroundImageAndPath
+      transformer.backgroundImageAndPath = { imageData, path: imagePath }
+      try {
+        await this.processor.switchTo({ mode: 'virtual-background', imagePath })
+      } catch (error) {
+        transformer.backgroundImageAndPath = previous
+        imageData.close()
+        throw error
+      }
     } else if (opts.type === 'blur') {
       await this.processor.switchTo({
         mode: 'background-blur',
         blurRadius: opts.blurRadius,
       })
     }
-    this.opts = opts
+    this.options = opts
   }
 
   get name() {
@@ -131,9 +168,5 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
 
   get processedTrack() {
     return this.processor.processedTrack
-  }
-
-  get options() {
-    return this.opts
   }
 }

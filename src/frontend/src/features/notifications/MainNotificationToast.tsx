@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useRoomContext } from '@livekit/components-react'
 import { Participant, RemoteParticipant, RoomEvent } from 'livekit-client'
 import { type ChatMessage, isMobileBrowser } from '@livekit/components-core'
@@ -24,8 +24,6 @@ import {
   isSegmentationUnavailable,
   onEffectFailure,
 } from '@/features/rooms/livekit/components/blur/segmentationCheck'
-
-let effectsToastShown = false
 
 export const MainNotificationToast = () => {
   const room = useRoomContext()
@@ -69,17 +67,20 @@ export const MainNotificationToast = () => {
     }
   }, [room, triggerNotificationSound, announce, t])
 
-  // A permanent failure can predate the room. The open panel explains it
-  // already. A failed download can be retried and needs its own warning.
+  // Warn once per room for a permanent failure. Replace a retry warning
+  // so a second failed download gets a fresh timeout.
+  const effectToast = useRef<{ key: string; unavailable: boolean } | null>(null)
   useEffect(() => {
     const show = () => {
       const unavailable = isSegmentationUnavailable()
-      if (unavailable) {
-        if (effectsToastShown || layoutStore.activePanelId === PanelId.EFFECTS)
-          return
-        effectsToastShown = true
-      }
-      toastQueue.add(
+      const previous = effectToast.current
+      if (
+        unavailable &&
+        (previous?.unavailable || layoutStore.activePanelId === PanelId.EFFECTS)
+      )
+        return
+      if (previous) toastQueue.close(previous.key)
+      const key = toastQueue.add(
         {
           type: NotificationType.EffectsUnavailable,
           message: unavailable
@@ -88,6 +89,7 @@ export const MainNotificationToast = () => {
         },
         { timeout: NotificationDuration.EFFECTS_UNAVAILABLE }
       )
+      effectToast.current = { key, unavailable }
     }
     if (isSegmentationUnavailable()) show()
     return onEffectFailure(show)
@@ -320,10 +322,6 @@ export const MainNotificationToast = () => {
       room.off(RoomEvent.Disconnected, closeAllToasts)
     }
   }, [room])
-
-  // Without this line, when the component first renders,
-  // the 'notifications' namespace might not be loaded yet
-  useTranslation(['notifications'])
 
   return <NotificationProvider />
 }

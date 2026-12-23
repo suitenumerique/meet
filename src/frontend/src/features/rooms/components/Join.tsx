@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  isSegmentationUnavailable,
+  onEffectFailure,
+} from '../livekit/components/blur/segmentationCheck'
+import { NotificationDuration } from '@/features/notifications/NotificationDuration'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 import { css } from '@/styled-system/css'
@@ -14,7 +19,10 @@ import {
 } from '../livekit/components/effects/EffectsConfiguration'
 import { SelectDevice } from '../livekit/components/controls/Device/SelectDevice'
 import { ToggleDevice } from '../livekit/components/controls/Device/ToggleDevice'
-import { BackgroundProcessorFactory } from '../livekit/components/blur'
+import {
+  BackgroundProcessorFactory,
+  cameraState,
+} from '../livekit/components/blur'
 import { useEffectsPreload } from '../livekit/hooks/useEffectsPreload'
 import { Lobby } from './Lobby'
 import { openPermissionsDialog } from '@/stores/permissions'
@@ -135,6 +143,7 @@ const styles = {
     objectFit: 'cover',
   }),
   hintOverlay: css({
+    position: 'relative',
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
@@ -334,6 +343,25 @@ const VideoPreview = ({
   const cameraInUse = useDeviceInUse('videoinput')
 
   const { videoEl, videoStarted } = useAttachedVideo(videoTrack, videoEnabled)
+  // The picker can close before a replacement image finishes loading.
+  const [applyFailed, setApplyFailed] = useState(false)
+  useEffect(() => {
+    if (!videoTrack) return
+    let timer: ReturnType<typeof setTimeout>
+    const unsubscribe = onEffectFailure(() => {
+      clearTimeout(timer)
+      setApplyFailed(true)
+      timer = setTimeout(
+        () => setApplyFailed(false),
+        NotificationDuration.EFFECTS_UNAVAILABLE
+      )
+    })
+    return () => {
+      unsubscribe()
+      clearTimeout(timer)
+      setApplyFailed(false)
+    }
+  }, [videoTrack])
 
   const { hint, permissionsButtonLabel } = getPreviewMessages({
     cameraFound: !cameraMissing,
@@ -350,7 +378,10 @@ const VideoPreview = ({
     <div className={styles.previewFrame}>
       <div className={styles.gradientTop} />
       <div className={styles.gradientBottom} />
-      <div className={styles.previewAspect}>
+      <div
+        className={styles.previewAspect}
+        style={effectFailed ? { minHeight: '16rem' } : undefined}
+      >
         <div className={styles.previewSurface}>
           <div
             aria-label={t(
@@ -376,16 +407,26 @@ const VideoPreview = ({
             className={styles.hintOverlay}
             style={
               effectFailed
-                ? { paddingBottom: '4.5rem', gap: '0.5rem' }
+                ? { paddingBottom: '4.5rem', gap: '0.5rem', zIndex: 1 }
                 : undefined
             }
           >
-            <p role="alert" className={styles.hintText}>
-              {effectFailed
-                ? effectText('virtual.personal.errors.apply_failed.title')
-                : isError && hint
-                  ? t(hint)
-                  : null}
+            <p
+              role="alert"
+              className={styles.hintText}
+              style={
+                applyFailed
+                  ? { background: 'rgba(0,0,0,0.75)', padding: '0.5rem' }
+                  : undefined
+              }
+            >
+              {(effectFailed || applyFailed) &&
+                effectText(
+                  isSegmentationUnavailable()
+                    ? 'unavailableHere'
+                    : 'virtual.personal.errors.apply_failed.title'
+                )}{' '}
+              {isError && hint ? t(hint) : null}
             </p>
             {!effectFailed && (
               <p role="status" className={styles.hintText}>
@@ -507,7 +548,16 @@ export const Join = ({
           </div>
         </div>
         <div className={styles.lobbyColumn}>
-          <Lobby roomId={roomId} enterRoom={enterRoom} />
+          <Lobby
+            roomId={roomId}
+            enterRoom={() => {
+              // Admission can race a preview image load. The room must check
+              // that choice before publishing if no earlier effect protects it.
+              if (cameraState.pending && !userChoicesStore.processorConfig)
+                saveProcessorConfig(cameraState.pending)
+              enterRoom()
+            }}
+          />
         </div>
       </div>
     </Screen>
