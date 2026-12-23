@@ -2,12 +2,12 @@ import * as React from 'react'
 import type { TrackReferenceOrPlaceholder } from '@livekit/components-core'
 import {
   TrackLoop,
-  usePagination,
   UseParticipantsOptions,
   useSwipe,
 } from '@livekit/components-react'
 import { mergeProps } from '@/utils/mergeProps'
 import { useGridLayout } from '../hooks/useGridLayout'
+import { usePagination } from '../hooks/usePagination'
 import { PaginationControl } from './PaginationControl'
 import { useSpeakerPromotionTrigger } from '../hooks/useSpeakerPromotionTrigger'
 
@@ -25,7 +25,7 @@ export interface GridLayoutProps
  * It also supports pagination if there are more participants than the grid can display.
  * @remarks
  * To ensure visual stability when tiles are reordered due to track updates,
- * the component uses the `useVisualStableUpdate` hook.
+ * the component uses our `useVisualStableUpdate` hook, through `usePagination`.
  * @example
  * ```tsx
  * <LiveKitRoom>
