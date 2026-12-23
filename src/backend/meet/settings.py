@@ -751,7 +751,16 @@ class Base(Configuration):
     )
 
     # OIDC Resource Server Backend
-    OIDC_RS_BACKEND_CLASS = "core.external_api.authentication.ResourceServerBackend"
+    OIDC_RS_BACKEND_CLASS = "lasuite.oidc_resource_server.backend.ResourceServerBackend"
+    OIDC_RS_CREATE_USER = values.BooleanValue(
+        default=True, environ_name="OIDC_RS_CREATE_USER", environ_prefix=None
+    )
+    OIDC_RS_FETCH_USERINFO = values.BooleanValue(
+        default=True, environ_name="OIDC_RS_FETCH_USERINFO", environ_prefix=None
+    )
+    OIDC_RS_USER_CREATION_BACKEND_CLASS = (
+        "core.external_api.authentication.ResourceServerUserBackend"
+    )
     OIDC_RS_CLIENT_ID = values.Value(
         "meet", environ_name="OIDC_RS_CLIENT_ID", environ_prefix=None
     )
@@ -804,6 +813,9 @@ class Base(Configuration):
     )
     MENSHEN_TIMEOUT = values.FloatValue(
         3.0, environ_name="MENSHEN_TIMEOUT", environ_prefix=None
+    )
+    MENSHEN_CREATE_USER = values.BooleanValue(
+        True, environ_name="MENSHEN_CREATE_USER", environ_prefix=None
     )
 
     # Video conference configuration

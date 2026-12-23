@@ -48,7 +48,7 @@ def _create_room(token=TOKEN):
 def test_menshen_active_token(httpx2_mock):
     """An active token with a mapped scope should create a room owned by the user."""
 
-    user = UserFactory()
+    user = UserFactory(email="known@example.com", full_name="Known User")
 
     # Catch and mock external HTTP requests
     httpx2_mock.add_response(
@@ -64,6 +64,9 @@ def test_menshen_active_token(httpx2_mock):
     room = Room.objects.get(id=response.data["id"])
     assert room.get_role(user) == RoleChoices.OWNER
     assert httpx2_mock.get_request().headers["Authorization"].startswith("Basic ")
+    user.refresh_from_db()
+    assert user.email == "known@example.com"
+    assert user.full_name == "Known User"
 
 
 @mock.patch.object(ResourceServerAuthentication, "authenticate", return_value=None)
@@ -254,19 +257,26 @@ def test_menshen_missing_sub(httpx2_mock):
     assert "invalid token claims." in str(response.data).lower()
 
 
-def test_menshen_invalid_sub(settings, httpx2_mock):
-    """An active token with an invalid sub should be rejected without creating a user."""
+@pytest.mark.parametrize("sub", ["invalid\nsub", "nul\x00sub"])
+@pytest.mark.parametrize("menshen_create_user", [True, False])
+@pytest.mark.parametrize("oidc_create_user", [True, False])
+def test_menshen_invalid_sub(
+    settings, menshen_create_user, oidc_create_user, sub, httpx2_mock
+):
+    """An active token with an invalid sub should be rejected before any lookup,
+    without creating a user, whether user creation is allowed or not."""
 
-    settings.OIDC_CREATE_USER = True
+    settings.MENSHEN_CREATE_USER = menshen_create_user
+    settings.OIDC_CREATE_USER = oidc_create_user
 
     httpx2_mock.add_response(
-        method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("invalid\nsub")
+        method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection(sub)
     )
 
     response = _create_room()
 
     assert response.status_code == 401
-    assert "invalid sub claim" in str(response.data).lower()
+    assert response.data["detail"] == "Login failed"
     assert not User.objects.exists()
 
 
@@ -282,13 +292,16 @@ def test_menshen_inactive_user(httpx2_mock):
     response = _create_room()
 
     assert response.status_code == 401
-    assert "user account is disabled." in str(response.data).lower()
+    assert response.data["detail"] == "User inactive or deleted."
 
 
-def test_menshen_unknown_user_created(settings, httpx2_mock):
-    """An unknown sub should create a user when OIDC_CREATE_USER is set."""
+@mock.patch("core.authentication.backends.create_or_update_contact")
+def test_menshen_unknown_user_created(
+    mock_contact, audit_events, settings, httpx2_mock
+):
+    """An unknown sub should create a user with the email Menshen reports."""
 
-    settings.OIDC_CREATE_USER = True
+    settings.SIGNUP_NEW_USER_TO_MARKETING_EMAIL = True
 
     httpx2_mock.add_response(
         method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
@@ -300,12 +313,68 @@ def test_menshen_unknown_user_created(settings, httpx2_mock):
     user = User.objects.get(sub="new-sub")
     assert user.email == "user@example.com"
     assert user.is_active is True
+    assert not user.has_usable_password()
+    assert user.full_name is None
+
+    mock_contact.delay.assert_not_called()
+    [create] = find_events(audit_events, "room.create")
+    assert create["user"]["id"] == str(user.pk)
 
 
-def test_menshen_unknown_user_not_created(settings, httpx2_mock):
-    """An unknown sub should be rejected when OIDC_CREATE_USER is unset."""
+@pytest.mark.parametrize("email", [None, ""])
+def test_menshen_unknown_user_created_without_email(email, httpx2_mock):
+    """An unknown sub should get an account without email when Menshen reports none."""
 
-    settings.OIDC_CREATE_USER = False
+    httpx2_mock.add_response(
+        method="POST",
+        url=INTROSPECTION_ENDPOINT,
+        json=_introspection("new-sub", email=email),
+    )
+
+    response = _create_room()
+
+    assert response.status_code == 201
+    assert User.objects.get(sub="new-sub").email is None
+
+
+@pytest.mark.parametrize(
+    "essential_claims,email",
+    [(["email"], ""), (["email"], None), (["given_name"], "user@example.com")],
+)
+def test_menshen_unknown_user_without_essential_claim(
+    settings, essential_claims, email, httpx2_mock
+):
+    """An unknown sub should be refused when Menshen does not report one of the
+    OIDC_USERINFO_ESSENTIAL_CLAIMS: the email when it has none, and any other
+    claim, as it only reports the sub and the email."""
+
+    settings.OIDC_USERINFO_ESSENTIAL_CLAIMS = essential_claims
+
+    httpx2_mock.add_response(
+        method="POST",
+        url=INTROSPECTION_ENDPOINT,
+        json=_introspection("new-sub", email=email),
+    )
+
+    response = _create_room()
+
+    assert response.status_code == 401
+    assert response.data["detail"] == "Login failed"
+    assert not User.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "menshen_create_user,oidc_create_user",
+    [(False, True), (True, False), (False, False)],
+)
+def test_menshen_unknown_user_not_created(
+    settings, menshen_create_user, oidc_create_user, httpx2_mock
+):
+    """An unknown sub should be rejected unless both MENSHEN_CREATE_USER and
+    OIDC_CREATE_USER are set."""
+
+    settings.MENSHEN_CREATE_USER = menshen_create_user
+    settings.OIDC_CREATE_USER = oidc_create_user
 
     httpx2_mock.add_response(
         method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
@@ -314,21 +383,36 @@ def test_menshen_unknown_user_not_created(settings, httpx2_mock):
     response = _create_room()
 
     assert response.status_code == 401
-    assert "user not found." in str(response.data).lower()
-    assert not User.objects.filter(sub="new-sub").exists()
+    assert (
+        response.data["detail"]
+        == "Login failed: No user found for the given access token."
+    )
+    assert not User.objects.exists()
 
 
-@pytest.mark.parametrize("fallback", [True, False])
+def test_menshen_unknown_user_created_with_rs_creation_disabled(settings, httpx2_mock):
+    """An unknown sub should get its user created even when OIDC_RS_CREATE_USER is
+    unset, as it only applies to the user's OIDC tokens."""
+
+    settings.OIDC_RS_CREATE_USER = False
+
+    httpx2_mock.add_response(
+        method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
+    )
+
+    response = _create_room()
+
+    assert response.status_code == 201
+    assert User.objects.filter(sub="new-sub").exists()
+
+
 @pytest.mark.parametrize("existing_sub", [None, "other-sub"])
-def test_menshen_unknown_user_email_already_used(
-    settings, existing_sub, fallback, httpx2_mock
-):
+def test_menshen_unknown_user_email_already_used(settings, existing_sub, httpx2_mock):
     """An unknown sub should not create a second account with an email already
-    used, by a provisional user or a user with another sub, whether
-    OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION is set or not."""
+    used, by a pending user or a user with another sub, when users are not
+    identified by email."""
 
-    settings.OIDC_CREATE_USER = True
-    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = fallback
+    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = False
 
     existing_user = UserFactory(sub=existing_sub, email="user@example.com")
 
@@ -341,7 +425,7 @@ def test_menshen_unknown_user_email_already_used(
     response = _create_room()
 
     assert response.status_code == 401
-    assert "email already used by another account." in str(response.data).lower()
+    assert response.data["detail"] == "Login failed"
     assert User.objects.count() == 1
     existing_user.refresh_from_db()
     assert existing_user.sub == existing_sub
@@ -350,12 +434,11 @@ def test_menshen_unknown_user_email_already_used(
 
 @pytest.mark.parametrize("existing_sub", [None, "other-sub"])
 def test_menshen_unknown_user_email_already_used_allowed(
-    audit_events, settings, existing_sub, httpx2_mock
+    settings, existing_sub, httpx2_mock
 ):
     """An unknown sub should get its own account, even with an email already used,
     when OIDC_ALLOW_DUPLICATE_EMAILS=True."""
 
-    settings.OIDC_CREATE_USER = True
     settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = False
     settings.OIDC_ALLOW_DUPLICATE_EMAILS = True
 
@@ -377,11 +460,101 @@ def test_menshen_unknown_user_email_already_used_allowed(
     existing_user.refresh_from_db()
     assert existing_user.sub == existing_sub
 
-    [provision] = find_events(audit_events, "user.provision")
 
-    assert provision["event"]["outcome"] == "success"
-    assert provision["lasuite"]["outcome"] == "success"
-    assert provision["entity"]["target"]["id"] == str(user.pk)
+def test_menshen_pending_user_takes_the_sub(settings, httpx2_mock):
+    """With the email fallback, a pending user holding the email of an unknown sub
+    should become its account, even when subs are immutable."""
+
+    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
+    settings.OIDC_USER_SUB_FIELD_IMMUTABLE = True
+
+    pending_user = UserFactory(sub=None, email="user@example.com", full_name="Kept")
+
+    httpx2_mock.add_response(
+        method="POST",
+        url=INTROSPECTION_ENDPOINT,
+        json=_introspection("new-sub", email=" User@Example.COM "),
+    )
+
+    response = _create_room()
+
+    assert response.status_code == 201
+    assert User.objects.count() == 1
+    pending_user.refresh_from_db()
+    assert pending_user.sub == "new-sub"
+    assert pending_user.full_name == "Kept"
+    room = Room.objects.get(id=response.data["id"])
+    assert room.get_role(pending_user) == RoleChoices.OWNER
+
+
+def test_menshen_email_match_replaces_a_mutable_sub(settings, httpx2_mock):
+    """With the email fallback and mutable subs, the account holding the email of
+    an unknown sub should take that sub."""
+
+    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
+    settings.OIDC_USER_SUB_FIELD_IMMUTABLE = False
+
+    existing_user = UserFactory(sub="old-sub", email="user@example.com")
+
+    httpx2_mock.add_response(
+        method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
+    )
+
+    response = _create_room()
+
+    assert response.status_code == 201
+    assert User.objects.count() == 1
+    existing_user.refresh_from_db()
+    assert existing_user.sub == "new-sub"
+    room = Room.objects.get(id=response.data["id"])
+    assert room.get_role(existing_user) == RoleChoices.OWNER
+
+
+def test_menshen_email_match_keeps_an_immutable_sub(settings, httpx2_mock):
+    """With the email fallback and immutable subs, the account holding the email
+    of an unknown sub is not the user of the token: the call should be refused and
+    the account left as it was."""
+
+    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
+    settings.OIDC_USER_SUB_FIELD_IMMUTABLE = True
+
+    existing_user = UserFactory(sub="old-sub", email="user@example.com")
+
+    httpx2_mock.add_response(
+        method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
+    )
+
+    response = _create_room()
+
+    assert response.status_code == 401
+    assert response.data["detail"] == "Login failed"
+    assert User.objects.count() == 1
+    existing_user.refresh_from_db()
+    assert existing_user.sub == "old-sub"
+    assert not Room.objects.exists()
+
+
+def test_menshen_email_match_inactive_user(settings, httpx2_mock):
+    """With the email fallback, an unknown sub whose email belongs to an inactive
+    account should be refused."""
+
+    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
+    settings.OIDC_USER_SUB_FIELD_IMMUTABLE = False
+
+    existing_user = UserFactory(
+        sub="old-sub", email="user@example.com", is_active=False
+    )
+
+    httpx2_mock.add_response(
+        method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
+    )
+
+    response = _create_room()
+
+    assert response.status_code == 401
+    assert response.data["detail"] == "Login failed"
+    existing_user.refresh_from_db()
+    assert existing_user.sub == "old-sub"
 
 
 def test_menshen_is_audited_as_application(audit_events, httpx2_mock):
@@ -412,11 +585,9 @@ def test_menshen_is_audited_as_application(audit_events, httpx2_mock):
     assert "user@example.com" not in str(audit_events)
 
 
-def test_menshen_unknown_user_created_is_audited(audit_events, settings, httpx2_mock):
+def test_menshen_unknown_user_created_is_audited(audit_events, httpx2_mock):
     """A user created for an unknown sub is provisioned by the client Menshen reports,
     before the call it makes as that user."""
-
-    settings.OIDC_CREATE_USER = True
 
     httpx2_mock.add_response(
         method="POST", url=INTROSPECTION_ENDPOINT, json=_introspection("new-sub")
@@ -451,16 +622,21 @@ def test_menshen_unknown_user_created_is_audited(audit_events, settings, httpx2_
     assert create["user"]["id"] == str(user.pk)
 
 
+@pytest.mark.parametrize("fallback", [True, False])
 def test_menshen_unknown_user_email_already_used_is_audited(
-    audit_events, settings, httpx2_mock
+    audit_events, settings, fallback, httpx2_mock
 ):
     """A user that is not created because its email is already used is a conflict
-    with the existing account, recorded with the sub that was refused."""
+    with the newest active holder of the email, recorded with the sub that was
+    refused. With the email fallback, that takes several active holders, left from
+    before the fallback: nothing in the database prevents them."""
 
-    settings.OIDC_CREATE_USER = True
-    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = True
+    settings.OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION = fallback
 
-    existing_user = UserFactory(sub=None, email="user@example.com")
+    existing_user = UserFactory(sub="other-sub", email="user@example.com")
+    if fallback:
+        existing_user = UserFactory(sub="newest-sub", email="user@example.com")
+        UserFactory(sub="another-sub", email="user@example.com", is_active=False)
 
     httpx2_mock.add_response(
         method="POST",
