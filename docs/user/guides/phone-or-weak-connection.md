@@ -37,12 +37,14 @@ Meet remembers it in this browser.
   <figcaption>Settings → Video: the resolution you send and the one you receive</figcaption>
 </figure>
 
-Still breaking up? Turn your camera off with the camera button: you stop sending video, and everyone still hears you.
+Still breaking up? Set the resolution you receive to **No camera video (saves data)**: you stop receiving the other cameras, and still get the sound and shared screens.
+
+Then turn your camera off with the camera button: you stop sending video, and everyone still hears you.
 
 More tips are in the [FAQ](../../faq.md#others-sound-choppy).
 
 ## What Meet cannot do
 
 - A phone cannot share its screen or show live subtitles.
-- There is no audio-only mode: the lowest setting still receives video. In progress: [#1605](https://github.com/suitenumerique/meet/issues/1605).
+- There is no audio-only mode: shared screens are always received. In progress: [#1605](https://github.com/suitenumerique/meet/issues/1605).
 - Callers by phone only hear and speak: no chat, no video, no shared screen.

@@ -24,7 +24,7 @@ export type LocalUserChoices = Omit<LocalUserChoicesLK, 'username'> & {
   noiseReductionEnabled?: boolean
   audioOutputDeviceId?: string
   videoPublishResolution?: VideoResolution
-  videoSubscribeQuality?: VideoQuality
+  videoSubscribeQuality?: VideoQuality | 'off'
 }
 
 function getUserChoicesState(): LocalUserChoices {
@@ -121,7 +121,7 @@ export const saveVideoPublishResolution = (resolution: VideoResolution) => {
   userChoicesStore.videoPublishResolution = resolution
 }
 
-export const saveVideoSubscribeQuality = (quality: VideoQuality) => {
+export const saveVideoSubscribeQuality = (quality: VideoQuality | 'off') => {
   userChoicesStore.videoSubscribeQuality = quality
 }
 

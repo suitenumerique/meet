@@ -71,7 +71,8 @@
         "items": {
           "high": "Hoge definitie (automatisch)",
           "medium": "Standaarddefinitie",
-          "low": "Lage definitie"
+          "low": "Lage definitie",
+          "off": "Geen camerabeeld (bespaart data)"
         }
       }
     },

@@ -4,10 +4,10 @@ import {
   type RemoteTrack,
   type RemoteTrackPublication,
   RoomEvent,
-  Track,
 } from 'livekit-client'
 import { useSnapshot } from 'valtio'
 import { userChoicesStore } from '@/stores/userChoices'
+import { applyVideoReception } from '../utils/videoReception'
 
 /**
  * Applies the saved reception quality to every remote camera.
@@ -20,37 +20,26 @@ export const VideoResolutionSubscription = () => {
   useEffect(() => {
     if (!room || videoSubscribeQuality === undefined) return
 
-    const applyQuality = (publication: RemoteTrackPublication) => {
-      if (
-        publication.kind !== Track.Kind.Video ||
-        publication.source === Track.Source.ScreenShare ||
-        publication.videoQuality === videoSubscribeQuality
-      ) {
-        return
-      }
-      publication.setVideoQuality(videoSubscribeQuality)
-    }
+    const apply = (publication: RemoteTrackPublication) =>
+      applyVideoReception(publication, videoSubscribeQuality)
 
     // Cameras we are already receiving: those published before this effect ran,
     // and all of them again whenever the preference changes mid-call.
     room.remoteParticipants.forEach((participant) =>
-      participant.videoTrackPublications.forEach(applyQuality)
+      participant.videoTrackPublications.forEach(apply)
     )
-
-    const handleTrackPublished = (publication: RemoteTrackPublication) =>
-      applyQuality(publication)
 
     // TrackPublished is not raised for cameras that were already sending when we
     // joined, but it is the earliest point for the ones that start after us.
     const handleTrackSubscribed = (
       _track: RemoteTrack,
       publication: RemoteTrackPublication
-    ) => applyQuality(publication)
+    ) => apply(publication)
 
-    room.on(RoomEvent.TrackPublished, handleTrackPublished)
+    room.on(RoomEvent.TrackPublished, apply)
     room.on(RoomEvent.TrackSubscribed, handleTrackSubscribed)
     return () => {
-      room.off(RoomEvent.TrackPublished, handleTrackPublished)
+      room.off(RoomEvent.TrackPublished, apply)
       room.off(RoomEvent.TrackSubscribed, handleTrackSubscribed)
     }
   }, [room, videoSubscribeQuality])
