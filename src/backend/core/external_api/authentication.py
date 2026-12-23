@@ -405,7 +405,19 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         return "bearer"
 
 
-class ResourceServerUserBackend(OIDCAuthenticationBackend):
+class SubWithoutIssuerMixin:
+    """Drop the issuer of a user whose sub is replaced by one without issuer."""
+
+    def update_user_if_needed(self, user, claims):
+        """Update the user, and drop its issuer if its sub was replaced."""
+        former_sub = user.sub
+        super().update_user_if_needed(user, claims)
+        if user.sub != former_sub and user.issuer:
+            user.issuer = None
+            user.save(update_fields=["issuer"])
+
+
+class ResourceServerUserBackend(SubWithoutIssuerMixin, OIDCAuthenticationBackend):
     """Create the users of external API tokens, with the rules of an OIDC login."""
 
     audit_auth_method = "resource_server"
@@ -433,7 +445,7 @@ class ResourceServerUserBackend(OIDCAuthenticationBackend):
             )
 
 
-class MenshenUserBackend(OIDCAuthenticationBackend):
+class MenshenUserBackend(SubWithoutIssuerMixin, OIDCAuthenticationBackend):
     """Create the users of Menshen tokens, with the rules of an OIDC login."""
 
     audit_auth_method = "menshen_token"
