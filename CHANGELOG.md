@@ -8,6 +8,56 @@ and this project adheres to
 
 <!-- towncrier release notes start -->
 
+## [1.42.0] - 2026-12-23
+
+### Added
+
+- ✨(frontend) allow hosts to make a participant speaker #1803
+- ✨(addons) add a Thunderbird add-on that puts meeting links in events
+- ✨(addons) let a build set the Thunderbird add-on's version
+- ✨(addons) notify deployments of Thunderbird add-on changes and releases
+- ✨(agents) add Nemotron, served by NeMo-Speech.cpp, as a subtitles provider
+- ✨(frontend) show the app version in the settings dialogs
+- ✨(helm) allow disabling the optional workloads with an enabled flag
+- ✨(summary) tag Sentry task errors with the recording and its owner
+
+### Changed
+
+- ⬆️(dependencies) upgrade menshen-client to 0.4.0 #2047
+- ⚡️(agents) stop the subtitles agent when nobody displays them #2077
+- ♻️(backend) share one Menshen client, with a configurable timeout
+- ♻️(backend) use the user manager and sub validator from django-lasuite
+- ♻️(summary) adopt fastapi 0.165 features
+- ⚡️(agents) drop the unused turn detection of subtitles sessions
+- ⬆️(agents) require python 3.14 and adopt its features
+- ⬆️(all) upgrade uv to 0.13.9
+- ⬆️(backend) update django-lasuite to 1.4.0
+- ⬆️(backend) upgrade to django 6.1.4
+- ⬆️(dependencies) upgrade menshen-client to 0.5.0
+- ⬆️(dev) upgrade LiveKit server to v1.14.1
+- ⬆️(summary) upgrade fastapi to 0.165.0
+- ⬆️(summary) upgrade python to 3.15 and adopt its features
+- 🏗️(summary) install the image dependencies from uv.lock
+- 👷(ci) ignore glibc CVE-2026-146838 in trivy
+- 👷(ci) run only the checks relevant to a pull request
+- 📌(ci) pin uv to 0.13.9 to match the Dockerfiles
+- 🔖(helm) release chart 0.0.30
+
+### Fixed
+
+- ♿️(frontend) associate radio labels with their inputs #2007
+- 🐛(backend) fix the static files storage variable name #2062
+- ⚡️(summary) skip speaker-assignment debug output unless debug logging is on
+- ⬆️(frontend) upgrade nginx to 1.31.11 to fix security advisories
+- 🐛(backend) keep participant metadata on updates that omit it
+- 🐛(backend) validate display name length in bytes for LiveKit
+- 🐛(summary) apply a shared HTTP task retry policy
+- 🐛(summary) move redacted upstream URLs to Sentry event details
+- 🐛(summary) report the release to Sentry
+- 🐛(summary) show upstream errors and redacted URLs in Sentry
+- 🔒️(backend) keep menshen_client logs, which hold tokens, at INFO
+- 🔒️(summary) upgrade dnspython to 2.9.2 to fix security issues
+
 ## [1.41.0] - 2026-12-11
 
 ### Added

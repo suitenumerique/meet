@@ -16,6 +16,8 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+## v1.42.0 - 2026-12-23
+
 ### Summary: Python 3.15
 
 The summary image now runs Python 3.15 instead of 3.13.
