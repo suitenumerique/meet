@@ -30,6 +30,8 @@ from pydantic import ValidationError as PydanticValidationError
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import ignore_logger
 
+from meet.sentry import before_send
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = path.dirname(path.dirname(path.abspath(__file__)))
 
@@ -1786,6 +1788,8 @@ class Base(Configuration):
                         cache_spans=True,
                     )
                 ],
+                before_send=before_send,
+                before_send_transaction=before_send,
             )
             sentry_sdk.set_tag("application", "backend")
 
