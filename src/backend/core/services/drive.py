@@ -144,6 +144,7 @@ class LasuiteDriveClient:
                     if item["type"] == "folder"
                     and item["title"] == title
                     and item["depth"] == 1
+                    and not item["is_restricted"]
                 ),
                 None,
             )
