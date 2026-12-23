@@ -49,6 +49,7 @@ export class BackgroundProcessorFactory {
   private static get implementation() {
     if (supportsBackgroundProcessors()) return UnifiedBackgroundTrackProcessor
     if (BackgroundCustomProcessor.isSupported) return BackgroundCustomProcessor
+    return undefined
   }
 
   static isSupported() {
