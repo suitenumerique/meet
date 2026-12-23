@@ -1,6 +1,6 @@
-import type { TrackReferenceOrPlaceholder } from '@livekit/components-core'
+import { log, type TrackReferenceOrPlaceholder } from '@livekit/components-core'
 import { Track } from 'livekit-client'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { orderCarouselTiles } from './orderCarouselTiles'
 
 type Tile = TrackReferenceOrPlaceholder
@@ -66,7 +66,18 @@ const screenOf = (t: Tile) =>
     source: Track.Source.ScreenShare,
   })
 
+// The same tile once the camera is published: a track reference.
+const cameraOn = (t: Tile, trackSid = `TR_${t.participant.identity}`) =>
+  ({
+    ...t,
+    publication: { source: t.source, trackSid, kind: Track.Kind.Video },
+  }) as unknown as Tile
+
 describe('orderCarouselTiles', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it('follows the LiveKit sort on the first render', () => {
     expect(names(orderCarouselTiles([], [d, c, b, a, me], 3))).toEqual([
       'me',
@@ -197,5 +208,97 @@ describe('orderCarouselTiles', () => {
 
     const once = orderCarouselTiles(previous, tracks, 4)
     expect(names(orderCarouselTiles(once, tracks, 4))).toEqual(names(once))
+  })
+
+  describe('when the track of a tile changes', () => {
+    // `updateTilePages` falls back to the sorted order when `updatePages`
+    // throws: these make sure that is not where the result comes from.
+    const expectNoError = () => {
+      const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+      return () => expect(error).not.toHaveBeenCalled()
+    }
+
+    it('keeps the order when a camera is turned on', () => {
+      const verify = expectNoError()
+      const previous = orderCarouselTiles([], [me, a, b, c, d], 3)
+
+      const tiles = orderCarouselTiles(previous, [me, a, cameraOn(b), c, d], 3)
+
+      verify()
+      expect(names(tiles)).toEqual(['me', 'a', 'b', 'c', 'd'])
+      expect(tiles[2]).toHaveProperty('publication')
+    })
+
+    it('keeps the order when a camera is unpublished', () => {
+      const verify = expectNoError()
+      const previous = orderCarouselTiles(
+        [],
+        [me, cameraOn(a), cameraOn(b), c, cameraOn(d)],
+        3
+      )
+      expect(names(previous)).toEqual(['me', 'a', 'b', 'd', 'c'])
+
+      // `d` and `a` are placeholders again: one hidden, one visible.
+      const tiles = orderCarouselTiles(previous, [me, a, cameraOn(b), c, d], 3)
+
+      verify()
+      expect(names(tiles)).toEqual(['me', 'a', 'b', 'd', 'c'])
+      expect(tiles[1]).not.toHaveProperty('publication')
+      expect(tiles[3]).not.toHaveProperty('publication')
+    })
+
+    it('keeps the order when a camera is republished', () => {
+      const verify = expectNoError()
+      const previous = orderCarouselTiles(
+        [],
+        [me, cameraOn(a), cameraOn(b), c],
+        3
+      )
+
+      const tiles = orderCarouselTiles(
+        previous,
+        [me, cameraOn(a, 'TR_new'), cameraOn(b), c],
+        3
+      )
+
+      verify()
+      expect(names(tiles)).toEqual(['me', 'a', 'b', 'c'])
+      expect(tiles[1]).toHaveProperty('publication.trackSid', 'TR_new')
+    })
+
+    it('keeps both camera slots when the pin changes during a republish', () => {
+      const verify = expectNoError()
+      // The carousel excludes the pinned participant, initially `a`.
+      const previous = orderCarouselTiles(
+        [],
+        [me, cameraOn(b, 'TR_1'), cameraOn(b, 'TR_2'), c, d],
+        6
+      )
+
+      // Pin `c` instead. Both of `b`'s cameras must reclaim their slots
+      // before `a`, which sorts ahead of `b`, takes the place of `c`.
+      const tiles = orderCarouselTiles(
+        previous,
+        [me, cameraOn(a), cameraOn(b, 'TR_3'), cameraOn(b, 'TR_4'), d],
+        6
+      )
+
+      verify()
+      expect(names(tiles)).toEqual(['me', 'b', 'b', 'a', 'd'])
+      expect(tiles.slice(1, 3).map((t) => t.publication?.trackSid)).toEqual([
+        'TR_3',
+        'TR_4',
+      ])
+    })
+
+    it('gives the slot of a participant who left to one who joined', () => {
+      const verify = expectNoError()
+      const previous = orderCarouselTiles([], [me, a, b, c], 3)
+
+      const tiles = orderCarouselTiles(previous, [me, b, c, d], 3)
+
+      verify()
+      expect(names(tiles)).toEqual(['me', 'c', 'b', 'd'])
+    })
   })
 })
