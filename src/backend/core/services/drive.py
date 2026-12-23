@@ -256,15 +256,18 @@ class LasuiteDriveClient:
             ) from None
 
     def complete_upload(self, item_id: str) -> None:
-        """Inform Drive that the upload is over, making the file available."""
+        """Inform Drive that the upload is over.
+        
+        This launches file analysis (unless disabled) before making the file available.
+        """
 
         self._request("POST", f"/items/{item_id}/upload-ended/", json={})
 
     def share_with_emails(self, item_id: str, emails: list[str], role: str) -> None:
         """Give `role` on an item to these emails.
 
-        Lasuite Drive handles the notification of users. The batch is all or nothing,
-        of at most Drive's `BATCH_SHARE_MAX_ROWS` emails.
+        LaSuite Drive handles the notification of users. The batch is all or nothing,
+        of at most Drive's `SHARE_IMPORT_FILE_MAX_ROWS` emails.
         """
 
         self._request(

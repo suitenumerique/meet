@@ -371,7 +371,7 @@ def test_handle_egress_ended_does_not_call_metadata_collector_stop_when_conditio
 )
 @mock.patch("core.utils.notify_participants")
 @mock.patch("core.services.room_management.RoomManagement.update_metadata")
-def test_handle_egress_ended_logs_livekit_error(  # noqa: PLR0913, PLR0917
+def test_handle_egress_ended_logs_livekit_error(  # noqa: PLR0913
     mock_update_metadata,
     mock_notify,
     egress_status,
@@ -417,7 +417,7 @@ def test_handle_egress_ended_logs_livekit_error(  # noqa: PLR0913, PLR0917
 )
 @mock.patch("core.utils.notify_participants")
 @mock.patch("core.services.room_management.RoomManagement.update_metadata")
-def test_handle_egress_ended_does_not_log_error_on_successful_egress(  # noqa: PLR0913, PLR0917
+def test_handle_egress_ended_does_not_log_error_on_successful_egress(  # noqa: PLR0913
     mock_update_metadata,
     mock_notify,
     mock_notify_external_services,
@@ -614,7 +614,7 @@ def test_to_ended_recording_event_translates_egress_info(egress_info, expected_e
 )
 @mock.patch("core.utils.notify_participants")
 @mock.patch("core.services.room_management.RoomManagement.update_metadata")
-def test_handle_egress_ended_interrupted_saves_partial_recording(  # noqa: PLR0913, PLR0917
+def test_handle_egress_ended_interrupted_saves_partial_recording(  # noqa: PLR0913
     mock_update_metadata,
     mock_notify,
     mock_notify_external_services,
@@ -1491,7 +1491,7 @@ def test_participant_left_without_identity_is_ignored(mock_delete, service, sett
 )
 @mock.patch("core.utils.notify_participants")
 @mock.patch("core.services.room_management.RoomManagement.update_metadata")
-def test_handle_egress_ended_is_audited(  # noqa: PLR0913, PLR0917
+def test_handle_egress_ended_is_audited(  # noqa: PLR0913
     mock_update_metadata,
     mock_notify,
     mock_notify_external_services,

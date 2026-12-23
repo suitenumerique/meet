@@ -322,7 +322,7 @@ def test_sync_room_metadata_reports_unsynced_room(mock_update_metadata, exceptio
 )
 @mock.patch.object(SIPManagement, "ensure_dispatch_rule")
 @mock.patch.object(SIPManagement, "delete_dispatch_rule")
-def test_sync_dispatch_rule_encrypted_room(  # noqa: PLR0913, PLR0917
+def test_sync_dispatch_rule_encrypted_room(  # noqa: PLR0913
     mock_delete_dispatch_rule,
     mock_ensure_dispatch_rule,
     telephony_enabled,

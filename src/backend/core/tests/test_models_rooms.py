@@ -142,7 +142,7 @@ def test_models_rooms_is_subtitle_available(
         (True, True, "basic", False, False),
     ],
 )
-def test_models_rooms_is_sip_and_telephony_available(  # noqa: PLR0913, PLR0917
+def test_models_rooms_is_sip_and_telephony_available(  # noqa: PLR0913
     telephony, roomkit, encryption_mode, sip, by_phone, settings
 ):  # pylint: disable=too-many-arguments, too-many-positional-arguments
     """

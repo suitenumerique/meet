@@ -578,7 +578,7 @@ def test_summary_recipient_none_without_access():
 @mock.patch.object(
     NotificationService, "_get_recording_timestamps", new_callable=mock.AsyncMock
 )
-def test_notify_summary_service_is_audited(  # noqa: PLR0913, PLR0917
+def test_notify_summary_service_is_audited(  # noqa: PLR0913
     mock_get_recording_timestamps,
     mock_generate_download_s3_url,
     mock_post,

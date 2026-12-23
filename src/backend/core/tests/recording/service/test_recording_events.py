@@ -123,7 +123,7 @@ def test_handle_aborted_success(mock_notify, mode, notification_type, service):
     ),
 )
 @mock.patch("core.utils.notify_participants")
-def test_handle_event_notification_error(  # noqa: PLR0913, PLR0917
+def test_handle_event_notification_error(  # noqa: PLR0913
     mock_notify,
     handler,
     expected_status,
@@ -283,7 +283,7 @@ def test_handle_update_ignores_events_without_a_metadata_status(
     "notify_external_services"
 )
 @mock.patch("core.utils.notify_participants")
-def test_handle_terminal_event_dispatches_on_event_and_status(  # noqa: PLR0913, PLR0917
+def test_handle_terminal_event_dispatches_on_event_and_status(  # noqa: PLR0913
     mock_notify,
     mock_notify_external_services,
     event,
@@ -356,7 +356,7 @@ def test_handle_terminal_event_ignores_non_terminal_events(
     "notify_external_services"
 )
 @mock.patch("core.utils.notify_participants")
-def test_handle_terminal_event_survives_a_notification_failure(  # noqa: PLR0913, PLR0917
+def test_handle_terminal_event_survives_a_notification_failure(  # noqa: PLR0913
     mock_notify,
     mock_notify_external_services,
     event,
