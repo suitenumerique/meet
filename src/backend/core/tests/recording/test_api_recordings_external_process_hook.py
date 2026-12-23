@@ -145,7 +145,7 @@ def test_external_process_event_non_transcript_event_does_not_change_status(
 @pytest.mark.parametrize(
     "process_status,outcome", [("success", "success"), ("failure", "failure")]
 )
-def test_external_process_event_is_audited(  # noqa: PLR0913, PLR0917
+def test_external_process_event_is_audited(  # noqa: PLR0913
     external_process_settings,
     client,
     audit_events,

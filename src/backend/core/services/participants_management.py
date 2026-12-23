@@ -115,7 +115,7 @@ class ParticipantsManagement:
             await lkapi.aclose()
 
     @async_to_sync
-    async def update(  # noqa: PLR0917
+    async def update(
         self,
         room_name: str,
         identity: str,

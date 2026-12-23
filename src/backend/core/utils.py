@@ -78,7 +78,7 @@ def get_publish_sources(
     return room_sources
 
 
-def generate_token(  # noqa: PLR0917
+def generate_token(
     room: str,
     user,
     username: str | None = None,
@@ -166,7 +166,7 @@ def generate_token(  # noqa: PLR0917
     return token.to_jwt()
 
 
-def generate_livekit_config(  # noqa: PLR0917
+def generate_livekit_config(
     room_id: str,
     user,
     username: str,

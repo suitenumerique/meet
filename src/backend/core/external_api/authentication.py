@@ -139,7 +139,7 @@ def get_or_create_user_by_sub(sub, email=None, *, auth_method, client_id=None):
 class BaseJWTAuthentication(authentication.BaseAuthentication):
     """Base JWT authentication class."""
 
-    def __init__(  # noqa: PLR0917
+    def __init__(
         self,
         secret_key,
         algorithm,

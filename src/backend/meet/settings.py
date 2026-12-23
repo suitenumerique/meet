@@ -29,6 +29,7 @@ from pydantic import BaseModel, PositiveInt, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import ignore_logger
+from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = path.dirname(path.dirname(path.abspath(__file__)))
@@ -1522,6 +1523,11 @@ class Base(Configuration):
             "menshen_client": {
                 "level": "INFO",
             },
+            # httpx2 logs each request's full URL at INFO, presigned upload URLs
+            # and their signatures included.
+            "httpx2": {
+                "level": "WARNING",
+            },
         },
     }
 
@@ -1786,6 +1792,12 @@ class Base(Configuration):
                         cache_spans=True,
                     )
                 ],
+                # Presigned upload URLs let anyone write the object: keep them out
+                # of sentry logs.
+                event_scrubber=EventScrubber(
+                    denylist=DEFAULT_DENYLIST + ["policy", "policy_url", "http.query"],
+                    recursive=True,
+                ),
             )
             sentry_sdk.set_tag("application", "backend")
 
