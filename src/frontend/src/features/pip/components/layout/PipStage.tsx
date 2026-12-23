@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
-import { usePagination, useTracks } from '@livekit/components-react'
+import { useTracks } from '@livekit/components-react'
+import { usePagination } from '@/features/layout/hooks/usePagination'
 import { RoomEvent, Track } from 'livekit-client'
 import { styled } from '@/styled-system/jsx'
 import { PipFocusLayout } from './PipFocusLayout'

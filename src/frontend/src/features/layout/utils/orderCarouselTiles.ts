@@ -1,15 +1,9 @@
 import {
-  log,
   sortTrackReferences,
-  updatePages,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/components-core'
 import { Track } from 'livekit-client'
-
-// LiveKit's track reference id changes when a placeholder gets its track;
-// this key doesn't, so turning a camera on is not seen as a new tile.
-const keyOf = (tile: TrackReferenceOrPlaceholder) =>
-  `${tile.participant.identity}_${tile.source}`
+import { keyOf, updateTilePages } from './updateTilePages'
 
 /** When the participant raised their hand, if it is still raised. */
 const handRaisedAt = (tile: TrackReferenceOrPlaceholder) => {
@@ -45,8 +39,8 @@ const sortWithRaisedHands = (tracks: TrackReferenceOrPlaceholder[]) => {
  * This is what LiveKit's `useVisualStableUpdate` does, plus one step:
  * 1. `sortTrackReferences` decides which tiles deserve to be visible, with
  *    raised hands added to it, see `sortWithRaisedHands`;
- * 2. `updatePages` applies that to the `previous` order with as few moves as
- *    possible: an incoming tile is swapped with the outgoing one;
+ * 2. `updateTilePages` applies that to the `previous` order with as few moves
+ *    as possible: an incoming tile is swapped with the outgoing one;
  * 3. added here: within the visible tiles, the local camera goes first, then
  *    the screen shares, then the speakers and raised hands that step 2 just
  *    brought in. The other tiles keep the order step 2 gave them.
@@ -61,12 +55,7 @@ export function orderCarouselTiles(
 ): TrackReferenceOrPlaceholder[] {
   const sorted = sortWithRaisedHands(tracks)
 
-  let stable = sorted
-  try {
-    stable = updatePages(previous, sorted, maxVisibleTiles)
-  } catch (error) {
-    log.error('Error while running updatePages(): ', error)
-  }
+  const stable = updateTilePages(previous, sorted, maxVisibleTiles)
 
   const previouslyVisible = new Set(
     previous.slice(0, maxVisibleTiles).map(keyOf)
