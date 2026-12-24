@@ -391,7 +391,7 @@
           "close": "Schließen",
           "apply_failed": {
             "title": "Effekt konnte nicht angewendet werden",
-            "description": "Beim Anwenden dieses Effekts ist ein Fehler aufgetreten. Bitte versuchen Sie es erneut."
+            "description": "Beim Anwenden dieses Effekts ist ein Fehler aufgetreten. Bitte versuche es erneut."
           },
           "file_too_large": {
             "title": "Datei zu groß",

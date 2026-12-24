@@ -69,11 +69,12 @@ beforeEach(() => {
 })
 
 const makeOptions = (localTrack = {}) => {
-  const track = { stop: vi.fn(), getSettings: () => ({}) }
+  const track = { stop: vi.fn(), getSettings: () => ({ deviceId: 'usb' }) }
   const camera = {
     attachedElements: [] as unknown[],
     getProcessor: (): unknown => undefined,
     mute: vi.fn(async () => {}),
+    setDeviceId: vi.fn(),
     ...localTrack,
   }
   const options = { track, element: {}, localTrack: camera }
@@ -133,11 +134,12 @@ describe.each([
     expect(camera.mute).not.toHaveBeenCalled()
   })
 
-  it('mutes the camera when a restart fails', async () => {
+  it('mutes the camera and remembers it when a restart fails', async () => {
     failOnFirstFrame()
     const effect = make()
     const { camera, options } = makeOptions({ getProcessor: () => effect })
     await expect(effect.restart(options)).rejects.toThrow(BackgroundEffectError)
     expect(camera.mute).toHaveBeenCalledOnce()
+    expect(camera.setDeviceId).toHaveBeenCalledWith({ exact: 'usb' })
   })
 })

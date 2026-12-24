@@ -33,7 +33,9 @@ export const startEffect = async (
     })
     if (localTrack?.getProcessor() === effect) {
       // After a failed restart, the others would see a frozen picture.
-      void localTrack.mute()
+      // LiveKit also forgets which camera was chosen.
+      const deviceId = { exact: track.getSettings().deviceId! }
+      void localTrack.mute().then(() => localTrack.setDeviceId(deviceId))
     } else if (!localTrack?.sender && !localTrack?.attachedElements.length) {
       // LiveKit does not release a camera it opened for this effect.
       track.stop()
