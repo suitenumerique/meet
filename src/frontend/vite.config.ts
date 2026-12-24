@@ -118,6 +118,12 @@ export default defineConfig(({ mode }) => {
     resolve: {
       tsconfigPaths: true,
     },
+    optimizeDeps: {
+      // la-call locates its wasm and worklet files next to its own module via
+      // `new URL('./file', import.meta.url)`; pre-bundling would move the
+      // module away from those files and break loading in the dev server.
+      exclude: ['@libreaudio/la-call'],
+    },
     build: {
       sourcemap: env.VITE_BUILD_SOURCEMAP === 'true',
     },
