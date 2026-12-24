@@ -216,7 +216,7 @@ class ParticipantCapability(permissions.BasePermission):
         if obj.is_administrator_or_owner(user):
             return True
 
-        is_open_room = obj.access_level in (
+        is_open_room = obj.effective_access_level in (
             RoomAccessLevel.TRUSTED,
             RoomAccessLevel.PUBLIC,
         )

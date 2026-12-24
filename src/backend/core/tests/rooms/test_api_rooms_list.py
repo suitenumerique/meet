@@ -4,6 +4,8 @@ Test rooms API endpoints in the Meet core app: list.
 
 from unittest import mock
 
+from django.test.utils import override_settings
+
 import pytest
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.test import APIClient
@@ -176,3 +178,17 @@ def test_api_rooms_list_authenticated_with_user_access_token():
     assert response.data["count"] == 1
     assert response.data["results"][0]["id"] == str(room.id)
     assert "livekit" not in response.data["results"][0]
+
+
+@override_settings(ALLOW_PUBLIC_ROOMS=False)
+def test_api_rooms_list_answers_the_level_in_force():
+    """A room stored public is listed at the level it runs at."""
+    user = UserFactory()
+    RoomFactory(access_level=RoomAccessLevel.PUBLIC, users=[(user, "owner")])
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.get("/api/v1.0/rooms/")
+
+    assert response.status_code == 200
+    assert response.json()["results"][0]["access_level"] == "trusted"
