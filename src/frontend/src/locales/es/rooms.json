@@ -354,7 +354,6 @@
   "effects": {
     "activateCamera": "Tu cámara está desactivada. Elige una opción para activarla.",
     "cameraDisabled": "Tu cámara está desactivada.",
-    "unavailableHere": "Los efectos de fondo no pueden funcionar en este navegador y dispositivo. Tu cámara funciona sin ellos.",
     "notAvailable": "Los efectos de vídeo estarán disponibles pronto en tu navegador. ¡Estamos trabajando en ello! Mientras tanto, puedes usar Google Chrome para un mejor rendimiento, o Firefox :(",
     "heading": "Desenfoque",
     "clear": "Desactivar el efecto",
@@ -419,7 +418,6 @@
       }
     },
     "faceLandmarks": {
-      "warning": "Al usar un efecto facial, se desactivará el efecto de fondo y se verá tu entorno.",
       "title": "Efectos visuales",
       "glasses": {
         "apply": "Añadir gafas",

@@ -354,7 +354,6 @@
   "effects": {
     "activateCamera": "Deine Kamera ist deaktiviert. Wähle eine Option, um sie zu aktivieren.",
     "cameraDisabled": "Deine Kamera ist deaktiviert.",
-    "unavailableHere": "Hintergrundeffekte können in diesem Browser auf diesem Gerät nicht ausgeführt werden. Deine Kamera funktioniert ohne sie.",
     "notAvailable": "Videoeffekte werden bald in deinem Browser verfügbar sein. Wir arbeiten daran! In der Zwischenzeit kannst du Google Chrome für die beste Leistung oder Firefox verwenden :(",
     "heading": "Unschärfe",
     "clear": "Effekt deaktivieren",
@@ -419,7 +418,6 @@
       }
     },
     "faceLandmarks": {
-      "warning": "Ein Gesichtseffekt deaktiviert Ihren Hintergrundeffekt und macht Ihre Umgebung sichtbar.",
       "title": "Visuelle Effekte",
       "glasses": {
         "apply": "Brille hinzufügen",

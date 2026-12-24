@@ -12,6 +12,7 @@ import {
   VideoPresets,
   VideoQuality,
 } from 'livekit-client'
+import { BackgroundProcessorFactory } from '@/features/rooms/livekit/components/blur'
 import {
   saveVideoInputDeviceId,
   saveVideoPublishResolution,
@@ -35,8 +36,12 @@ export const VideoTab = ({ id }: VideoTabProps) => {
   const room = useRoomContext()
   const { localParticipant } = room
 
-  const { videoDeviceId, videoPublishResolution, videoSubscribeQuality } =
-    useSnapshot(userChoicesStore)
+  const {
+    videoDeviceId,
+    processorConfig,
+    videoPublishResolution,
+    videoSubscribeQuality,
+  } = useSnapshot(userChoicesStore)
 
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(
     null
@@ -71,16 +76,15 @@ export const VideoTab = ({ id }: VideoTabProps) => {
     const videoTrack = localParticipant.getTrackPublication(
       Track.Source.Camera
     )?.track
-    if (!videoTrack) return
-    if (videoTrack.isMuted) {
-      // Unmute would reuse the old constraints and ignore this resolution.
-      await localParticipant.unpublishTrack(videoTrack)
+    if (!videoTrack) {
       return
     }
 
     await videoTrack.restartTrack({
       resolution: VideoPresets[key].resolution,
       deviceId: { exact: videoDeviceId },
+      processor:
+        BackgroundProcessorFactory.fromProcessorConfig(processorConfig),
     })
   }
 

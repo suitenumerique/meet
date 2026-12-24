@@ -1,22 +1,16 @@
 import { useTranslation } from 'react-i18next'
-import {
-  useMaybeRoomContext,
-  useTrackToggle,
-  UseTrackToggleProps,
-} from '@livekit/components-react'
+import { useTrackToggle, UseTrackToggleProps } from '@livekit/components-react'
 import { Button, Popover } from '@/primitives'
 import { RiArrowUpSLine, RiImageCircleAiFill } from '@remixicon/react'
-import { Track } from 'livekit-client'
+import { Track, type VideoCaptureOptions, VideoPresets } from 'livekit-client'
 
 import { ToggleDevice } from './ToggleDevice'
 import { css } from '@/styled-system/css'
 import { useCanPublishTrack } from '../../../hooks/useCanPublishTrack'
 import { useCannotUseDevice } from '../../../hooks/useCannotUseDevice'
-import { PanelId, useSidePanel } from '../../../hooks/useSidePanel'
-import { layoutStore } from '@/stores/layout'
+import { useSidePanel } from '../../../hooks/useSidePanel'
 import { useEffectsPreload } from '../../../hooks/useEffectsPreload'
-import { BackgroundEffectError } from '../../blur/segmentationCheck'
-import { BackgroundProcessorFactory, cameraState } from '../../blur'
+import { BackgroundProcessorFactory } from '../../blur'
 import Source = Track.Source
 import * as React from 'react'
 import { SelectDevice } from './SelectDevice'
@@ -63,7 +57,6 @@ type VideoDeviceControlProps = Omit<
 
 export const VideoDeviceControl = ({
   hideMenu,
-  onDeviceError,
   ...props
 }: VideoDeviceControlProps) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'selectDevice' })
@@ -86,41 +79,33 @@ export const VideoDeviceControl = ({
   const kind = 'videoinput'
   const cannotUseDevice = useCannotUseDevice(kind)
 
-  const { toggleEffects } = useSidePanel()
-  const room = useMaybeRoomContext()
   const toggleWithProcessor = async () => {
-    if (!trackProps.enabled && cameraState.busy) return
-    try {
-      if (trackProps.enabled)
-        return (await trackProps.toggle(false)) ?? undefined
-      cameraState.starting = true
-      const options = BackgroundProcessorFactory.cameraOptions(
-        processorConfig,
-        videoPublishResolution
-      )
-      if (options) {
-        // A face filter can replace the saved background. LiveKit would
-        // unmute that track without applying the requested processor.
-        const track = trackProps.track?.videoTrack
-        if (
-          options.processor &&
-          track?.isMuted &&
-          !BackgroundProcessorFactory.active(track)
-        )
-          await room?.localParticipant.unpublishTrack(track)
-        return (await trackProps.toggle(true, options)) ?? undefined
-      }
-    } catch (error) {
-      if (!(error instanceof BackgroundEffectError)) {
-        if (!onDeviceError || !(error instanceof Error)) throw error
-        onDeviceError(error)
-        return
-      }
-    } finally {
-      cameraState.starting = false
-    }
-    if (layoutStore.activePanelId !== PanelId.EFFECTS) toggleEffects()
-    return false
+    /**
+     * We need to make sure that we apply the in-memory processor when re-enabling the camera.
+     * Before, we had the following bug:
+     * 1 - Configure a processor on join screen
+     * 2 - Turn off camera on join screen
+     * 3 - Join the room
+     * 4 - Turn on the camera
+     * 5 - No processor is applied to the camera
+     * Expected: The processor is applied.
+     *
+     * See https://github.com/numerique-gouv/meet/pull/309#issuecomment-2622404121
+     */
+    const processor =
+      BackgroundProcessorFactory.fromProcessorConfig(processorConfig)
+
+    const toggle = trackProps.toggle as (
+      forceState: boolean,
+      captureOptions: VideoCaptureOptions
+    ) => Promise<boolean | undefined>
+
+    return toggle(!trackProps.enabled, {
+      processor: processor,
+      ...(videoPublishResolution && {
+        resolution: VideoPresets[videoPublishResolution].resolution,
+      }),
+    } as VideoCaptureOptions)
   }
 
   const selectLabel = t(`settings.${SettingsDialogExtendedKey.VIDEO}`)

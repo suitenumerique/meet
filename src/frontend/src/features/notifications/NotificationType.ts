@@ -25,5 +25,5 @@ export enum NotificationType {
   PermissionsRemoved = 'permissionsRemoved',
   RoleChanged = 'roleChanged',
   SpeakerChanged = 'speakerChanged',
-  EffectsUnavailable = 'effectsUnavailable',
+  EffectFailed = 'effectFailed',
 }

@@ -23,6 +23,8 @@ import {
 import { captureMediaEvent } from '@/features/analytics/telemetry'
 import { getMediaDeviceFailure } from '../utils/mediaPermissions'
 import { getOS } from '@/utils/os'
+import { effectEvents } from '../components/blur/startEffect'
+import { notifyEffectFailed } from '@/features/notifications/utils'
 
 type MediaDeviceAlert = {
   error: MediaDeviceFailure | null
@@ -114,9 +116,11 @@ export const useWatchMediaDeviceErrors = (): MediaDeviceAlert & {
     }
     room.on(RoomEvent.MediaDevicesError, onDeviceError)
     room.on(RoomEvent.LocalTrackPublished, onTrackPublished)
+    effectEvents.addEventListener('failure', notifyEffectFailed)
     return () => {
       room.off(RoomEvent.MediaDevicesError, onDeviceError)
       room.off(RoomEvent.LocalTrackPublished, onTrackPublished)
+      effectEvents.removeEventListener('failure', notifyEffectFailed)
       clearDeviceInUse()
     }
   }, [room])

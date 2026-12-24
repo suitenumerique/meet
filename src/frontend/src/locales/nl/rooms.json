@@ -354,7 +354,6 @@
   "effects": {
     "activateCamera": "Uw camera is uitgeschakeld. Kies een optie om deze in te schakelen.",
     "cameraDisabled": "Uw camera is uitgeschakeld.",
-    "unavailableHere": "Achtergrondeffecten werken niet in deze browser op dit apparaat. Uw camera werkt zonder.",
     "notAvailable": "Video-effecten zijn binnenkort beschikbaar in uw browser. We werken eraan! In de tussentijd kunt u Google Chrome gebruiken voor de beste prestaties of Firefox :(",
     "heading": "Vervaging",
     "clear": "Effect uitschakelen",
@@ -419,7 +418,6 @@
       }
     },
     "faceLandmarks": {
-      "warning": "Een gezichtseffect schakelt je achtergrondeffect uit en maakt je omgeving zichtbaar.",
       "title": "Visuele effecten",
       "glasses": {
         "apply": "Bril toevoegen",

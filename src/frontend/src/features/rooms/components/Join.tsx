@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { isSegmentationUnavailable } from '../livekit/components/blur/segmentationCheck'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 import { css } from '@/styled-system/css'
@@ -15,15 +14,13 @@ import {
 } from '../livekit/components/effects/EffectsConfiguration'
 import { SelectDevice } from '../livekit/components/controls/Device/SelectDevice'
 import { ToggleDevice } from '../livekit/components/controls/Device/ToggleDevice'
-import {
-  BackgroundProcessorFactory,
-  cameraState,
-} from '../livekit/components/blur'
+import { BackgroundProcessorFactory } from '../livekit/components/blur'
 import { useEffectsPreload } from '../livekit/hooks/useEffectsPreload'
 import { Lobby } from './Lobby'
 import { openPermissionsDialog } from '@/stores/permissions'
 import { isSafari } from '@/utils/livekit'
 import { reportError } from '@/features/analytics/telemetry'
+import { BackgroundEffectError } from '../livekit/components/blur/startEffect'
 import {
   saveProcessorConfig,
   saveAudioInputDeviceId,
@@ -83,7 +80,6 @@ const styles = {
     position: 'absolute',
     top: 0,
     height: '5rem',
-    pointerEvents: 'none',
     width: '100%',
     backgroundImage:
       'linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.1) 80%, rgba(0, 0, 0, 0) 100%)',
@@ -93,7 +89,6 @@ const styles = {
     position: 'absolute',
     bottom: 0,
     height: '5rem',
-    pointerEvents: 'none',
     width: '100%',
     backgroundImage:
       'linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 35%, rgba(0, 0, 0, 0.1) 75%, rgba(0, 0, 0, 0) 100%)',
@@ -103,7 +98,6 @@ const styles = {
     position: 'relative',
     width: '100%',
     aspectRatio: '16 / 9',
-    '&[data-failed]': { minHeight: '16rem' },
   }),
   previewSurface: css({
     backgroundColor: 'black',
@@ -140,8 +134,6 @@ const styles = {
     objectFit: 'cover',
   }),
   hintOverlay: css({
-    position: 'relative',
-    '[data-failed] &': { paddingBottom: '4.5rem', gap: '0.5rem', zIndex: 1 },
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
@@ -154,7 +146,6 @@ const styles = {
     gap: '1rem',
   }),
   hintText: css({
-    '&[data-warning]': { background: 'rgba(0,0,0,0.75)', padding: '0.5rem' },
     fontWeight: '400',
     fontSize: { base: '1rem', sm: '1.25rem', lg: '1.5rem' },
     textWrap: 'balance',
@@ -209,6 +200,7 @@ const switchTrackDevice =
       await track?.setDeviceId({ exact: id })
       save(id)
     } catch (err) {
+      if (err instanceof BackgroundEffectError) return save(id)
       reportError('join_preview_failure', err as Error, {
         path: 'join_preview',
       })
@@ -333,7 +325,7 @@ const VideoPreview = ({
   audioTrack: LocalAudioTrack | undefined
 }) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join' })
-  const { t: effectText } = useTranslation('rooms', { keyPrefix: 'effects' })
+  const { t: tEffects } = useTranslation('rooms', { keyPrefix: 'effects' })
   const { audioEnabled, videoEnabled } = useSnapshot(userChoicesStore)
 
   const cameraDenied = useCannotUseDevice('videoinput')
@@ -342,7 +334,6 @@ const VideoPreview = ({
   const cameraInUse = useDeviceInUse('videoinput')
 
   const { videoEl, videoStarted } = useAttachedVideo(videoTrack, videoEnabled)
-  const canClear = effectFailed && !videoEnabled
 
   const { hint, permissionsButtonLabel } = getPreviewMessages({
     cameraFound: !cameraMissing,
@@ -359,7 +350,7 @@ const VideoPreview = ({
     <div className={styles.previewFrame}>
       <div className={styles.gradientTop} />
       <div className={styles.gradientBottom} />
-      <div className={styles.previewAspect} data-failed={canClear || undefined}>
+      <div className={styles.previewAspect}>
         <div className={styles.previewSurface}>
           <div
             aria-label={t(
@@ -382,30 +373,25 @@ const VideoPreview = ({
             </div>
           </div>
           <div className={styles.hintOverlay}>
-            <p
-              role="alert"
-              className={styles.hintText}
-              data-warning={(effectFailed && videoEnabled) || undefined}
-            >
-              {effectFailed &&
-                effectText(
-                  isSegmentationUnavailable()
-                    ? 'unavailableHere'
-                    : 'virtual.personal.errors.apply_failed.title'
-                )}{' '}
+            <p role="alert" className={styles.hintText}>
               {isError && hint ? t(hint) : null}
             </p>
             <p role="status" className={styles.hintText}>
-              {!canClear && !isError && hint ? t(hint) : null}
+              {!isError && hint ? t(hint) : null}
             </p>
-            {canClear && (
-              <Button
-                size="sm"
-                variant="tertiary"
-                onPress={() => saveProcessorConfig(undefined)}
-              >
-                {effectText('clear')}
-              </Button>
+            {effectFailed && (
+              <>
+                <p role="alert" className={styles.hintText}>
+                  {tEffects('virtual.personal.errors.apply_failed.title')}
+                </p>
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  onPress={() => saveProcessorConfig(undefined)}
+                >
+                  {tEffects('clear')}
+                </Button>
+              </>
             )}
             {permissionsButtonLabel && (
               <Button
@@ -498,13 +484,6 @@ export const Join = ({
   const { audioTrack, videoTrack, effectFailed } = useJoinTracks()
   usePreloadNotificationSound()
 
-  const join = () => {
-    // Admission can interrupt the first background load.
-    if (cameraState.pending && !userChoicesStore.processorConfig)
-      saveProcessorConfig(cameraState.pending)
-    enterRoom()
-  }
-
   return (
     <Screen footer={false}>
       <SilentMicDetector track={audioTrack} context="join" />
@@ -520,7 +499,7 @@ export const Join = ({
           </div>
         </div>
         <div className={styles.lobbyColumn}>
-          <Lobby roomId={roomId} enterRoom={join} />
+          <Lobby roomId={roomId} enterRoom={enterRoom} />
         </div>
       </div>
     </Screen>

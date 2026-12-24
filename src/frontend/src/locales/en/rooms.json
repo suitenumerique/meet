@@ -354,7 +354,6 @@
   "effects": {
     "activateCamera": "Your camera is disabled. Choose an option to enable it.",
     "cameraDisabled": "Your camera is disabled.",
-    "unavailableHere": "Background effects can't run on this browser and device. Your camera works without them.",
     "notAvailable": "Video effects will be available soon on your browser. We're working on it! In the meantime, you can use Google Chrome for best performance or Firefox :(",
     "heading": "Blur",
     "clear": "Disable effect",
@@ -419,7 +418,6 @@
       }
     },
     "faceLandmarks": {
-      "warning": "Using a face effect will disable your background effect and reveal your surroundings.",
       "title": "Visual Effects",
       "glasses": {
         "apply": "Add Glasses",

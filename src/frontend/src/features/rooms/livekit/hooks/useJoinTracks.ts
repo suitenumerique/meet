@@ -8,12 +8,8 @@ import {
   MediaDeviceFailure,
   TrackEvent,
 } from 'livekit-client'
-import {
-  BackgroundEffectError,
-  onEffectFailure,
-} from '../components/blur/segmentationCheck'
-import { NotificationDuration } from '@/features/notifications/NotificationDuration'
 import { BackgroundProcessorFactory } from '../components/blur'
+import { BackgroundEffectError } from '../components/blur/startEffect'
 import {
   isSystemPermissionError,
   type PermissionKind,
@@ -217,8 +213,8 @@ export function useJoinTracks(): {
   } = useSnapshot(userChoicesStore)
 
   const { audioReady, videoReady } = useWarmupPermissions()
+
   const [effectFailed, setEffectFailed] = useState(false)
-  const [applyFailed, setApplyFailed] = useState(false)
   const disableVideo = useCallback((error?: unknown) => {
     setEffectFailed(error instanceof BackgroundEffectError)
     saveVideoInputEnabled(false)
@@ -233,13 +229,15 @@ export function useJoinTracks(): {
     [audioDeviceId]
   )
 
-  const createVideo = useCallback(async () => {
-    setEffectFailed(false)
-    const options = BackgroundProcessorFactory.cameraOptions(processorConfig)
-    if (!options)
-      throw new BackgroundEffectError('Background effect unavailable')
-    return createLocalVideoTrack({ deviceId: videoDeviceId, ...options })
-  }, [videoDeviceId, processorConfig])
+  const createVideo = useCallback(
+    () =>
+      createLocalVideoTrack({
+        deviceId: videoDeviceId,
+        processor:
+          BackgroundProcessorFactory.fromProcessorConfig(processorConfig),
+      }),
+    [videoDeviceId, processorConfig]
+  )
 
   const audioTrack = useLocalTrack({
     ready: audioReady,
@@ -259,30 +257,17 @@ export function useJoinTracks(): {
     onFailure: disableVideo,
   })
 
-  // Listen while the preview is live, even after the picker closes.
+  // Changing the camera restarts the effect, and a failed restart mutes it.
   useEffect(() => {
-    if (!videoTrack) return
-    let timer: ReturnType<typeof setTimeout>
-    const unsubscribe = onEffectFailure(() => {
-      clearTimeout(timer)
-      setApplyFailed(true)
-      timer = setTimeout(
-        () => setApplyFailed(false),
-        NotificationDuration.EFFECTS_UNAVAILABLE
-      )
-    })
+    if (videoTrack) setEffectFailed(false)
     const onMuted = () => {
-      // The preview toggle saves "off" before calling mute().
+      // The camera button saves "off" before it mutes.
       if (userChoicesStore.videoEnabled)
         disableVideo(new BackgroundEffectError())
     }
-    videoTrack.on(TrackEvent.Muted, onMuted)
-    if (videoTrack.isMuted) onMuted()
+    videoTrack?.on(TrackEvent.Muted, onMuted)
     return () => {
-      unsubscribe()
-      clearTimeout(timer)
-      setApplyFailed(false)
-      videoTrack.off(TrackEvent.Muted, onMuted)
+      videoTrack?.off(TrackEvent.Muted, onMuted)
     }
   }, [videoTrack, disableVideo])
 
@@ -292,8 +277,6 @@ export function useJoinTracks(): {
   return {
     audioTrack: audioTrack ?? undefined,
     videoTrack: videoTrack ?? undefined,
-    effectFailed: videoEnabled
-      ? applyFailed
-      : effectFailed && !!processorConfig,
+    effectFailed: effectFailed && !videoEnabled && !!processorConfig,
   }
 }

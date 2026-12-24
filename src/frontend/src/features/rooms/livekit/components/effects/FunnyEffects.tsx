@@ -1,5 +1,5 @@
 import { css } from '@/styled-system/css'
-import { H, Text, ToggleButton } from '@/primitives'
+import { H, ToggleButton } from '@/primitives'
 import { ProcessorType } from '../blur'
 import { RiGlassesLine, RiGoblet2Fill } from '@remixicon/react'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +32,6 @@ export const FunnyEffects = ({
   }
 
   const options = getOptions()
-  const processor = videoTrack?.getProcessor()
 
   const toggleFaceLandmarkEffect = async (
     showEffect: 'showGlasses' | 'showFrench'
@@ -82,9 +81,6 @@ export const FunnyEffects = ({
       >
         {t('faceLandmarks.title')}
       </H>
-      {processor && !(processor instanceof FaceLandmarksProcessor) && (
-        <Text variant="sm">{t('faceLandmarks.warning')}</Text>
-      )}
       <div
         className={css({
           display: 'flex',

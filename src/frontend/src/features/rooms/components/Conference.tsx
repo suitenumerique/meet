@@ -25,10 +25,6 @@ import { InviteDialog } from './InviteDialog'
 import { VideoConference } from '../livekit/prefabs/VideoConference'
 import { css } from '@/styled-system/css'
 import { BackgroundProcessorFactory } from '../livekit/components/blur'
-import {
-  markSegmentationUnavailable,
-  notifyEffectFailure,
-} from '../livekit/components/blur/segmentationCheck'
 import { LocalUserChoices } from '@/stores/userChoices'
 import {
   captureEvent,
@@ -146,13 +142,6 @@ export const Conference = ({
   const { userChoices: userConfig } = usePersistentUserChoices() as {
     userChoices: LocalUserChoices
   }
-  const video = useMemo(
-    () =>
-      userConfig.videoEnabled &&
-      BackgroundProcessorFactory.cameraOptions(userConfig.processorConfig),
-    [userConfig.videoEnabled, userConfig.processorConfig]
-  )
-
   const { username } = useSnapshot(userStore)
   const userPreferencesSnap = useSnapshot(userPreferencesStore)
   const isMobile = useIsMobile()
@@ -244,11 +233,6 @@ export const Conference = ({
 
   const handleConnected = useCallback(async () => {
     hasConnectedRef.current = true
-    // Direct joins skip the preview. Wait for the room's warning UI to mount.
-    if (userConfig.videoEnabled && !video) {
-      if (BackgroundProcessorFactory.isSupported()) notifyEffectFailure()
-      else markSegmentationUnavailable()
-    }
     if (!apiConfig) return
     if (
       userPreferencesSnap.is_auto_mute_large_room_enabled &&
@@ -264,8 +248,6 @@ export const Conference = ({
     apiConfig,
     room,
     userConfig.audioEnabled,
-    userConfig.videoEnabled,
-    video,
     userPreferencesSnap.is_auto_mute_large_room_enabled,
   ])
 
@@ -332,7 +314,13 @@ export const Conference = ({
           token={createRoomData?.livekit?.token}
           connect={isConnectionWarmedUp}
           audio={userConfig.audioEnabled}
-          video={video}
+          video={
+            userConfig.videoEnabled && {
+              processor: BackgroundProcessorFactory.fromProcessorConfig(
+                userConfig.processorConfig
+              ),
+            }
+          }
           connectOptions={connectOptions}
           className={css({
             backgroundColor: 'primaryDark.50 !important',

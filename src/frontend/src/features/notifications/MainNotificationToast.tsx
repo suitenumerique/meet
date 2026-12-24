@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useRoomContext } from '@livekit/components-react'
 import { Participant, RemoteParticipant, RoomEvent } from 'livekit-client'
 import { type ChatMessage, isMobileBrowser } from '@livekit/components-core'
@@ -20,17 +20,13 @@ import { useParams } from 'wouter'
 import { getRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
 import { SPEAKER_ATTRIBUTE } from '@/features/participants/api/updateParticipantSpeaker'
 import { useHasLockedSource } from '@/features/rooms/livekit/hooks/useRoomPublishSources'
-import {
-  isSegmentationUnavailable,
-  onEffectFailure,
-} from '@/features/rooms/livekit/components/blur/segmentationCheck'
 
 export const MainNotificationToast = () => {
   const room = useRoomContext()
   const { data } = useConfig()
   const { roomId } = useParams()
   const { triggerNotificationSound } = useNotificationSound()
-  const { t } = useTranslation(['notifications', 'rooms'])
+  const { t } = useTranslation('notifications')
   const announce = useScreenReaderAnnounce()
 
   const { appendReaction } = useReactions()
@@ -66,34 +62,6 @@ export const MainNotificationToast = () => {
       room.off(RoomEvent.ChatMessage, handleChatMessage)
     }
   }, [room, triggerNotificationSound, announce, t])
-
-  // Warn once per room for a permanent failure. Replace a retry warning
-  // so a second failed download gets a fresh timeout.
-  const effectToast = useRef<{ key: string; unavailable: boolean } | null>(null)
-  useEffect(() => {
-    const show = () => {
-      const unavailable = isSegmentationUnavailable()
-      const previous = effectToast.current
-      if (
-        unavailable &&
-        (previous?.unavailable || layoutStore.activePanelId === PanelId.EFFECTS)
-      )
-        return
-      if (previous) toastQueue.close(previous.key)
-      const key = toastQueue.add(
-        {
-          type: NotificationType.EffectsUnavailable,
-          message: unavailable
-            ? t('rooms:effects.unavailableHere')
-            : t('rooms:effects.virtual.personal.errors.apply_failed.title'),
-        },
-        { timeout: NotificationDuration.EFFECTS_UNAVAILABLE }
-      )
-      effectToast.current = { key, unavailable }
-    }
-    if (isSegmentationUnavailable()) show()
-    return onEffectFailure(show)
-  }, [t])
 
   const handleEmoji = useCallback(
     (emoji: string, participant: Participant) => {
@@ -322,6 +290,10 @@ export const MainNotificationToast = () => {
       room.off(RoomEvent.Disconnected, closeAllToasts)
     }
   }, [room])
+
+  // Without this line, when the component first renders,
+  // the 'notifications' namespace might not be loaded yet
+  useTranslation(['notifications'])
 
   return <NotificationProvider />
 }
