@@ -317,6 +317,19 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
         ensure_room_not_deleted(obj)
         return obj
 
+    def get_livekit_room(self, user):
+        """Return the name of the room's meeting, if the user may join it directly.
+
+        Raises Http404 otherwise, the same answer a missing room gets.
+        """
+        room, slug = self._get_object_or_unregistered_slug()
+        if room is None:
+            return slug
+
+        if not room.is_joinable_by(user, room.get_role(user)):
+            raise Http404
+        return str(room.id)
+
     def _get_object_or_unregistered_slug(self):
         """Return the requested room, or the slug of an unregistered room."""
         try:
@@ -490,6 +503,39 @@ class RoomViewSet(  # pylint: disable=too-many-public-methods
 
             if "encryption_mode" in updated_fields:
                 RoomManagement.sync_dispatch_rule(room, is_live=is_live)
+
+    @decorators.action(
+        detail=True,
+        methods=["get"],
+        url_path="participants",
+        url_name="participants",
+        permission_classes=[permissions.IsAuthenticated],
+        throttle_classes=[throttling.ParticipantsUserRateThrottle],
+    )
+    def participants(self, request, pk=None):  # pylint: disable=unused-argument
+        """Tell who is in the room's meeting, for its join screen.
+
+        Only a user the room admits without approval is told, and an
+        unregistered room admits anyone signed in; a room that refuses the user
+        answers as a missing room would. Up to ROOM_PARTICIPANTS_NAMES_LIMIT
+        people are counted and named; past it the count is null, so no request
+        can read the roster of a large meeting.
+        """
+        livekit_room = self.get_livekit_room(request.user)
+
+        try:
+            roster = RoomManagement.get_participants(livekit_room)
+        except RoomManagementException:
+            return drf_response.Response(
+                {"error": "Could not reach the meeting."},
+                status=drf_status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        # A large meeting only says it has started, so its roster stays private.
+        if roster["count"] > settings.ROOM_PARTICIPANTS_NAMES_LIMIT:
+            return drf_response.Response({"count": None, "names": []})
+
+        return drf_response.Response(roster)
 
     @decorators.action(
         detail=True,
