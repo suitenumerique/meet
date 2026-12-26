@@ -5,6 +5,7 @@ import { MobileControlBar } from './MobileControlBar'
 import { DesktopControlBar } from './DesktopControlBar'
 import { useIsMobile } from '@/utils/useIsMobile'
 import { ReactionsToolbar } from '@/features/reactions/components/toolbar/ReactionsToolbar'
+import { PushToTalkStatusPill } from '@/features/pushToTalk'
 import { css } from '@/styled-system/css'
 
 export interface ControlBarProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -31,6 +32,7 @@ export function ControlBar({ onDeviceError }: ControlBarProps) {
       })}
     >
       <ReactionsToolbar />
+      <PushToTalkStatusPill />
       <div
         id="control-bar"
         className={css({
