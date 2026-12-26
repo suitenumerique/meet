@@ -326,6 +326,7 @@ class Base(Configuration):
             ("de-de", _("German")),
             ("es-es", _("Spanish")),
             ("pt-br", _("Portuguese")),
+            ("th-th", _("Thai")),
         )
     )
 

@@ -1,0 +1,690 @@
+# Thai translation for La Suite numérique Meet.
+# Copyright (C) 2026 La Suite numérique
+# This file is distributed under the same license as the Meet package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: lasuite-meet\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-09-02 22:52+0000\n"
+"PO-Revision-Date: 2026-12-12 00:00+0700\n"
+"Last-Translator: \n"
+"Language-Team: Thai\n"
+"Language: th_TH\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: core/admin.py:67
+msgid "Personal info"
+msgstr "ข้อมูลส่วนบุคคล"
+
+#: core/admin.py:80
+msgid "Permissions"
+msgstr "สิทธิ์"
+
+#: core/admin.py:92
+msgid "Important dates"
+msgstr "วันที่สำคัญ"
+
+#: core/admin.py:206
+msgid "Content"
+msgstr "เนื้อหา"
+
+#: core/admin.py:217
+#| msgid "Delete rooms"
+msgid "Deletion"
+msgstr "การลบ"
+
+#: core/admin.py:226
+msgid "Derived info"
+msgstr "ข้อมูลที่ได้มา"
+
+#: core/admin.py:237
+msgid "Timestamps"
+msgstr "เวลาที่บันทึก"
+
+#: core/admin.py:240
+msgid "File preview"
+msgstr "ตัวอย่างไฟล์"
+
+#: core/admin.py:300 core/admin.py:450
+msgid "No owner"
+msgstr "ไม่มีเจ้าของ"
+
+#: core/admin.py:303 core/admin.py:453
+msgid "Multiple owners"
+msgstr "มีเจ้าของหลายคน"
+
+#: core/admin.py:316
+msgid "Resend notification to external service"
+msgstr "ส่งการแจ้งเตือนไปยังบริการภายนอกอีกครั้ง"
+
+#: core/admin.py:339
+#, python-format
+msgid "Failed to notify for recording %(id)s"
+msgstr "แจ้งเตือนการบันทึก %(id)s ไม่สำเร็จ"
+
+#: core/admin.py:347
+#, python-format
+msgid "Failed to notify for recording %(id)s: %(error)s"
+msgstr "แจ้งเตือนการบันทึก %(id)s ไม่สำเร็จ: %(error)s"
+
+#: core/admin.py:355
+#, python-format
+msgid "Successfully sent notifications for %(count)s recording(s)."
+msgstr "ส่งการแจ้งเตือนสำหรับการบันทึก %(count)s รายการสำเร็จแล้ว"
+
+#: core/admin.py:363
+#, python-format
+msgid "Skipped %(count)s expired recording(s)."
+msgstr "ข้ามการบันทึกที่หมดอายุ %(count)s รายการ"
+
+#: core/admin.py:368
+msgid "Mark selected recordings as 'Failed to Stop'"
+msgstr "ทำเครื่องหมายการบันทึกที่เลือกเป็น 'หยุดไม่สำเร็จ'"
+
+#: core/admin.py:386
+#, python-format
+msgid "%(count)s recording(s) successfully marked as 'Failed to Stop'."
+msgstr "ทำเครื่องหมายการบันทึก %(count)s รายการเป็น 'หยุดไม่สำเร็จ' แล้ว"
+
+#: core/admin.py:394, python-format
+#| msgid "Skipped %(count)s expired recording(s)."
+msgid "Skipped %(count)s recording(s) with an ineligible status."
+msgstr "ข้ามการบันทึก %(count)s รายการที่สถานะไม่เข้าเงื่อนไข"
+
+#: core/admin.py:517
+msgid "No scopes"
+msgstr "ไม่มีขอบเขต"
+
+#: core/admin.py:519
+msgid "Scopes"
+msgstr "ขอบเขต"
+
+#: core/api/filters.py:25
+msgid "Creator is me"
+msgstr "ฉันเป็นผู้สร้าง"
+
+#: core/api/serializers.py:108
+msgid "You must be administrator or owner of a room to add accesses to it."
+msgstr "คุณต้องเป็นผู้ดูแลหรือเจ้าของห้องประชุมจึงจะเพิ่มสิทธิ์การเข้าถึงห้องนั้นได้"
+
+#: core/api/serializers.py:560
+msgid "This file extension is not allowed."
+msgstr "ไม่อนุญาตให้ใช้นามสกุลไฟล์นี้"
+
+#: core/api/viewsets.py:1268
+msgid "You have reached the maximum number of files for this type."
+msgstr "คุณมีไฟล์ประเภทนี้ครบจำนวนสูงสุดแล้ว"
+
+#: core/models.py:38
+msgid "Member"
+msgstr "สมาชิก"
+
+#: core/models.py:39
+msgid "Administrator"
+msgstr "ผู้ดูแล"
+
+#: core/models.py:40
+msgid "Owner"
+msgstr "เจ้าของ"
+
+#: core/models.py:56
+msgid "Initiated"
+msgstr "เริ่มต้นแล้ว"
+
+#: core/models.py:57
+msgid "Active"
+msgstr "กำลังดำเนินอยู่"
+
+#: core/models.py:58
+msgid "Stopped"
+msgstr "หยุดแล้ว"
+
+#: core/models.py:59
+msgid "Saved"
+msgstr "บันทึกแล้ว"
+
+#: core/models.py:60
+msgid "Aborted"
+msgstr "ยกเลิกกลางคัน"
+
+#: core/models.py:61
+msgid "Failed to Start"
+msgstr "เริ่มไม่สำเร็จ"
+
+#: core/models.py:62
+msgid "Failed to Stop"
+msgstr "หยุดไม่สำเร็จ"
+
+#: core/models.py:63
+msgid "Notification succeeded"
+msgstr "แจ้งเตือนสำเร็จ"
+
+#: core/models.py:66
+msgid "External process successful"
+msgstr "กระบวนการภายนอกสำเร็จ"
+
+#: core/models.py:68
+msgid "External process failed"
+msgstr "กระบวนการภายนอกล้มเหลว"
+
+#: core/models.py:97
+msgid "SCREEN_RECORDING"
+msgstr "การบันทึกหน้าจอ"
+
+#: core/models.py:98
+msgid "TRANSCRIPT"
+msgstr "การถอดเสียง"
+
+#: core/models.py:104
+msgid "Public Access"
+msgstr "เปิดสาธารณะ"
+
+#: core/models.py:105
+msgid "Trusted Access"
+msgstr "เปิดสำหรับผู้ที่ไว้วางใจ"
+
+#: core/models.py:106
+msgid "Restricted Access"
+msgstr "จำกัดการเข้าถึง"
+
+#: core/models.py:118
+msgid "id"
+msgstr "รหัส"
+
+#: core/models.py:119
+msgid "primary key for the record as UUID"
+msgstr "คีย์หลักของระเบียนในรูป UUID"
+
+#: core/models.py:125
+msgid "created on"
+msgstr "สร้างเมื่อ"
+
+#: core/models.py:126
+msgid "date and time at which a record was created"
+msgstr "วันและเวลาที่สร้างระเบียน"
+
+#: core/models.py:131
+msgid "updated on"
+msgstr "แก้ไขเมื่อ"
+
+#: core/models.py:132
+msgid "date and time at which a record was last updated"
+msgstr "วันและเวลาที่แก้ไขระเบียนล่าสุด"
+
+#: core/models.py:150
+msgid "sub"
+msgstr "sub"
+
+#: core/models.py:152
+msgid ""
+"Optional for pending users; required upon account activation. 255 characters "
+"or fewer. Printable ASCII characters only."
+msgstr "ไม่บังคับสำหรับผู้ใช้ที่รอดำเนินการ แต่จำเป็นเมื่อเปิดใช้บัญชี ไม่เกิน 255 ตัวอักษร และใช้ได้เฉพาะอักขระ ASCII ที่พิมพ์ได้"
+
+#: core/validators.py:22
+msgid "Enter a valid sub. This value should be printable ASCII only."
+msgstr "กรอก sub ให้ถูกต้อง ค่านี้ต้องเป็นอักขระ ASCII ที่พิมพ์ได้เท่านั้น"
+
+#: core/models.py:161
+msgid "identity email address"
+msgstr "อีเมลสำหรับยืนยันตัวตน"
+
+#: core/models.py:166
+msgid "admin email address"
+msgstr "อีเมลของผู้ดูแล"
+
+#: core/models.py:168
+msgid "full name"
+msgstr "ชื่อเต็ม"
+
+#: core/models.py:170
+msgid "short name"
+msgstr "ชื่อย่อ"
+
+#: core/models.py:176
+msgid "language"
+msgstr "ภาษา"
+
+#: core/models.py:177
+msgid "The language in which the user wants to see the interface."
+msgstr "ภาษาที่ผู้ใช้ต้องการใช้แสดงหน้าจอ"
+
+#: core/models.py:183
+msgid "The timezone in which the user wants to see times."
+msgstr "เขตเวลาที่ผู้ใช้ต้องการใช้แสดงเวลา"
+
+#: core/models.py:190
+msgid "default room access level"
+msgstr "ระดับการเข้าถึงห้องประชุมเริ่มต้น"
+
+#: core/models.py:192
+msgid ""
+"Access level applied by default to new rooms created by this user. When "
+"empty, the instance default is used."
+msgstr "ระดับการเข้าถึงที่ใช้เป็นค่าเริ่มต้นกับห้องประชุมใหม่ที่ผู้ใช้นี้สร้าง หากเว้นว่างไว้ จะใช้ค่าเริ่มต้นของระบบ"
+
+#: core/models.py:199
+#| msgid "Visio room configuration"
+msgid "default room configuration"
+msgstr "การกำหนดค่าห้องประชุมเริ่มต้น"
+
+#: core/models.py:201
+msgid "Configurations applied by default to new rooms created by this user."
+msgstr "การกำหนดค่าที่ใช้เป็นค่าเริ่มต้นกับห้องประชุมใหม่ที่ผู้ใช้นี้สร้าง"
+
+#: core/models.py:205
+msgid "device"
+msgstr "อุปกรณ์"
+
+#: core/models.py:207
+msgid "Whether the user is a device or a real user."
+msgstr "ระบุว่าผู้ใช้เป็นอุปกรณ์หรือผู้ใช้จริง"
+
+#: core/models.py:210
+msgid "staff status"
+msgstr "สถานะเจ้าหน้าที่"
+
+#: core/models.py:212
+msgid "Whether the user can log into this admin site."
+msgstr "ระบุว่าผู้ใช้เข้าสู่ระบบเว็บไซต์ผู้ดูแลนี้ได้หรือไม่"
+
+#: core/models.py:215
+msgid "active"
+msgstr "ใช้งานอยู่"
+
+#: core/models.py:218
+msgid ""
+"Whether this user should be treated as active. Unselect this instead of "
+"deleting accounts."
+msgstr "ระบุว่าควรถือว่าผู้ใช้นี้ใช้งานอยู่หรือไม่ ให้ยกเลิกการเลือกตัวเลือกนี้แทนการลบบัญชี"
+
+#: core/models.py:231
+msgid "user"
+msgstr "ผู้ใช้"
+
+#: core/models.py:232
+msgid "users"
+msgstr "ผู้ใช้"
+
+#: core/models.py:298
+msgid "Resource"
+msgstr "ทรัพยากร"
+
+#: core/models.py:299
+msgid "Resources"
+msgstr "ทรัพยากร"
+
+#: core/models.py:357
+msgid "Resource access"
+msgstr "สิทธิ์เข้าถึงทรัพยากร"
+
+#: core/models.py:358
+msgid "Resource accesses"
+msgstr "สิทธิ์เข้าถึงทรัพยากร"
+
+#: core/models.py:364
+msgid "Resource access with this User and Resource already exists."
+msgstr "มีสิทธิ์เข้าถึงทรัพยากรของผู้ใช้และทรัพยากรนี้อยู่แล้ว"
+
+#: core/models.py:421
+msgid "Visio room configuration"
+msgstr "การกำหนดค่าห้องประชุม Visio"
+
+#: core/models.py:422
+msgid "Values for Visio parameters to configure the room."
+msgstr "ค่าของพารามิเตอร์ Visio สำหรับกำหนดค่าห้องประชุม"
+
+#: core/models.py:429
+msgid "Room PIN code"
+msgstr "รหัส PIN ของห้องประชุม"
+
+#: core/models.py:430
+msgid "Unique n-digit code that identifies this room in telephony mode."
+msgstr "รหัสตัวเลข n หลักที่ไม่ซ้ำกัน ใช้ระบุห้องประชุมนี้ในโหมดโทรศัพท์"
+
+#: core/models.py:436 core/models.py:597
+msgid "Room"
+msgstr "ห้องประชุม"
+
+#: core/models.py:437
+msgid "Rooms"
+msgstr "ห้องประชุม"
+
+#: core/models.py:608
+msgid "Worker ID"
+msgstr "รหัสตัวทำงาน"
+
+#: core/models.py:610
+msgid ""
+"Enter an identifier for the worker recording.This ID is retained even when "
+"the worker stops, allowing for easy tracking."
+msgstr "กรอกตัวระบุสำหรับตัวทำงานที่บันทึก รหัสนี้จะยังคงอยู่แม้ตัวทำงานหยุดแล้ว เพื่อให้ติดตามได้ง่าย"
+
+#: core/models.py:618
+msgid "Recording mode"
+msgstr "โหมดการบันทึก"
+
+#: core/models.py:619
+msgid "Defines the mode of recording being called."
+msgstr "กำหนดโหมดการบันทึกที่เรียกใช้"
+
+#: core/models.py:624 core/models.py:625
+msgid "Recording options"
+msgstr "ตัวเลือกการบันทึก"
+
+#: core/models.py:632
+msgid "External Process ID"
+msgstr "รหัสกระบวนการภายนอก"
+
+#: core/models.py:633
+msgid "ID of the external process associated with the recording."
+msgstr "รหัสของกระบวนการภายนอกที่เกี่ยวข้องกับการบันทึก"
+
+#: core/models.py:639
+msgid "Recording"
+msgstr "การบันทึก"
+
+#: core/models.py:640
+msgid "Recordings"
+msgstr "การบันทึก"
+
+#: core/models.py:750
+msgid "Recording/user relation"
+msgstr "ความสัมพันธ์ระหว่างการบันทึกและผู้ใช้"
+
+#: core/models.py:751
+msgid "Recording/user relations"
+msgstr "ความสัมพันธ์ระหว่างการบันทึกและผู้ใช้"
+
+#: core/models.py:757
+msgid "This user is already in this recording."
+msgstr "ผู้ใช้นี้อยู่ในการบันทึกนี้แล้ว"
+
+#: core/models.py:763
+msgid "This team is already in this recording."
+msgstr "ทีมนี้อยู่ในการบันทึกนี้แล้ว"
+
+#: core/models.py:769
+msgid "Either user or team must be set, not both."
+msgstr "ต้องกำหนดผู้ใช้หรือทีมอย่างใดอย่างหนึ่ง ไม่ใช่ทั้งสองอย่าง"
+
+#: core/models.py:786
+#| msgid "created on"
+msgid "Create rooms"
+msgstr "สร้างห้องประชุม"
+
+#: core/models.py:787
+msgid "List rooms"
+msgstr "แสดงรายการห้องประชุม"
+
+#: core/models.py:788
+msgid "Retrieve room details"
+msgstr "ดูรายละเอียดห้องประชุม"
+
+#: core/models.py:789
+#| msgid "updated on"
+msgid "Update rooms"
+msgstr "แก้ไขห้องประชุม"
+
+#: core/models.py:790
+msgid "Delete rooms"
+msgstr "ลบห้องประชุม"
+
+#: core/models.py:803
+msgid "Application name"
+msgstr "ชื่อแอปพลิเคชัน"
+
+#: core/models.py:804
+msgid "Descriptive name for this application."
+msgstr "ชื่อที่บรรยายแอปพลิเคชันนี้"
+
+#: core/models.py:814
+msgid "Hashed on Save. Copy it now if this is a new secret."
+msgstr "จะถูกแฮชเมื่อบันทึก หากเป็นรหัสลับใหม่ ให้คัดลอกไว้ตอนนี้"
+
+#: core/models.py:825
+msgid "Application"
+msgstr "แอปพลิเคชัน"
+
+#: core/models.py:826
+msgid "Applications"
+msgstr "แอปพลิเคชัน"
+
+#: core/models.py:849
+msgid "Enter a valid domain"
+msgstr "กรอกโดเมนให้ถูกต้อง"
+
+#: core/models.py:852
+msgid "Domain"
+msgstr "โดเมน"
+
+#: core/models.py:853
+msgid "Email domain this application can act on behalf of."
+msgstr "โดเมนอีเมลที่แอปพลิเคชันนี้ดำเนินการแทนได้"
+
+#: core/models.py:865
+msgid "Application domain"
+msgstr "โดเมนของแอปพลิเคชัน"
+
+#: core/models.py:866
+msgid "Application domains"
+msgstr "โดเมนของแอปพลิเคชัน"
+
+#: core/models.py:884
+#| msgid "Recording"
+msgid "Pending"
+msgstr "รอดำเนินการ"
+
+#: core/models.py:885
+msgid "Analyzing"
+msgstr "กำลังวิเคราะห์"
+
+#: core/models.py:892
+msgid "Ready"
+msgstr "พร้อมใช้งาน"
+
+#: core/models.py:898
+msgid "Background image"
+msgstr "รูปภาพพื้นหลัง"
+
+#: core/models.py:910
+msgid "title"
+msgstr "ชื่อเรื่อง"
+
+#: core/models.py:934
+msgid "Malware detection info when the analysis status is unsafe."
+msgstr "ข้อมูลการตรวจจับมัลแวร์เมื่อผลการวิเคราะห์ไม่ปลอดภัย"
+
+#: core/models.py:939
+msgid "File"
+msgstr "ไฟล์"
+
+#: core/models.py:940
+msgid "Files"
+msgstr "ไฟล์"
+
+#: core/models.py:1060
+#| msgid "This user is already in this recording."
+msgid "This file is already hard deleted."
+msgstr "ไฟล์นี้ถูกลบถาวรไปแล้ว"
+
+#: core/models.py:1070
+msgid "To hard delete a file, it must first be soft deleted."
+msgstr "หากต้องการลบไฟล์ถาวร ต้องลบแบบชั่วคราวก่อน"
+
+#: core/recording/event/notification.py:124
+msgid "Your recording is ready"
+msgstr "การบันทึกของคุณพร้อมแล้ว"
+
+#: core/recording/event/notification.py:195
+msgid "Transcription"
+msgstr "การถอดเสียง"
+
+#: core/recording/event/notification.py:206
+#, python-brace-format
+msgid "Meeting \"{room}\" on {room_recording_date} at {room_recording_time}"
+msgstr "การประชุม \"{room}\" เมื่อ {room_recording_date} เวลา {room_recording_time}"
+
+#: core/services/invitation.py:44
+#, python-brace-format
+msgid "Video call in progress: {sender.email} is waiting for you to connect"
+msgstr "กำลังมีการโทรวิดีโอ: {sender.email} กำลังรอให้คุณเชื่อมต่อ"
+
+#: core/templates/mail/html/invitation.html:151
+#: core/templates/mail/html/screen_recording.html:151
+#: core/templates/mail/text/invitation.txt:4
+#: core/templates/mail/text/screen_recording.txt:4
+msgid "Logo email"
+msgstr "โลโก้อีเมล"
+
+#: core/templates/mail/html/invitation.html:181
+#: core/templates/mail/text/invitation.txt:6
+msgid "invites you to join an ongoing video call"
+msgstr "เชิญคุณเข้าร่วมการโทรวิดีโอที่กำลังดำเนินอยู่"
+
+#: core/templates/mail/html/invitation.html:192
+#: core/templates/mail/text/invitation.txt:8
+msgid "JOIN THE CALL"
+msgstr "เข้าร่วมการโทร"
+
+#: core/templates/mail/html/invitation.html:219
+#: core/templates/mail/text/invitation.txt:14
+msgid ""
+"If you can't click the button, copy and paste the URL into your browser to "
+"join the call."
+msgstr "หากคลิกปุ่มไม่ได้ ให้คัดลอก URL ไปวางในเบราว์เซอร์เพื่อเข้าร่วมการโทร"
+
+#: core/templates/mail/html/invitation.html:227
+#: core/templates/mail/text/invitation.txt:16
+msgid "Tips for a better experience:"
+msgstr "เคล็ดลับเพื่อประสบการณ์ที่ดียิ่งขึ้น:"
+
+#: core/templates/mail/html/invitation.html:229
+#: core/templates/mail/text/invitation.txt:18
+msgid "Use Chrome or Firefox for better call quality"
+msgstr "ใช้ Chrome หรือ Firefox เพื่อคุณภาพการโทรที่ดีกว่า"
+
+#: core/templates/mail/html/invitation.html:230
+#: core/templates/mail/text/invitation.txt:19
+msgid "Test your microphone and camera before joining"
+msgstr "ทดสอบไมโครโฟนและกล้องก่อนเข้าร่วม"
+
+#: core/templates/mail/html/invitation.html:231
+#: core/templates/mail/text/invitation.txt:20
+msgid "Make sure you have a stable internet connection"
+msgstr "ตรวจสอบให้แน่ใจว่าอินเทอร์เน็ตของคุณเสถียร"
+
+#: core/templates/mail/html/invitation.html:240
+#: core/templates/mail/html/screen_recording.html:237
+#: core/templates/mail/text/invitation.txt:22
+#: core/templates/mail/text/screen_recording.txt:24
+#, python-format
+msgid " Thank you for using %(brandname)s. "
+msgstr " ขอบคุณที่ใช้ %(brandname)s "
+
+#: core/templates/mail/html/invitation.html:271
+#, python-format
+msgid ""
+"This mail has been sent to %(email)s by <a href=\"%(href)s\">%(name)s</a>"
+msgstr "อีเมลนี้ถูกส่งถึง %(email)s โดย <a href=\"%(href)s\">%(name)s</a>"
+
+#: core/templates/mail/html/screen_recording.html:180
+#: core/templates/mail/text/screen_recording.txt:7
+msgid "Your recording is ready!"
+msgstr "การบันทึกของคุณพร้อมแล้ว!"
+
+#: core/templates/mail/html/screen_recording.html:187
+#: core/templates/mail/text/screen_recording.txt:9
+#, python-format
+msgid ""
+" Your recording of \"%(room_name)s\" on %(recording_date)s at "
+"%(recording_time)s is now ready to download. "
+msgstr " การบันทึกการประชุม \"%(room_name)s\" เมื่อ %(recording_date)s เวลา %(recording_time)s พร้อมให้ดาวน์โหลดแล้ว "
+
+#: core/templates/mail/html/screen_recording.html:187
+#: core/templates/mail/text/screen_recording.txt:9
+#, python-format
+msgid " The recording will expire in %(days)s days. "
+msgstr " การบันทึกนี้จะหมดอายุใน %(days)s วัน "
+
+#: core/templates/mail/html/screen_recording.html:192
+#: core/templates/mail/text/screen_recording.txt:10
+msgid ""
+" Sharing the recording via link is not yet available. Only organizers can "
+"download it. "
+msgstr " ยังไม่สามารถแชร์การบันทึกผ่านลิงก์ได้ เฉพาะโฮสต์เท่านั้นที่ดาวน์โหลดได้ "
+
+#: core/templates/mail/html/screen_recording.html:198
+#: core/templates/mail/text/screen_recording.txt:12
+msgid "To keep this recording permanently:"
+msgstr "หากต้องการเก็บการบันทึกนี้ไว้ถาวร:"
+
+#: core/templates/mail/html/screen_recording.html:200
+#, python-format
+msgid "Click the \"<a href=\"%(link)s\">Open</a>\" link below "
+msgstr "คลิกลิงก์ \"<a href=\"%(link)s\">เปิด</a>\" ด้านล่าง "
+
+#: core/templates/mail/html/screen_recording.html:201
+#: core/templates/mail/text/screen_recording.txt:15
+msgid "Use the \"Download\" button in the interface "
+msgstr "ใช้ปุ่ม \"ดาวน์โหลด\" ในหน้าจอ "
+
+#: core/templates/mail/html/screen_recording.html:202
+#: core/templates/mail/text/screen_recording.txt:16
+msgid "Save the file to your preferred location"
+msgstr "บันทึกไฟล์ไว้ในตำแหน่งที่คุณต้องการ"
+
+#: core/templates/mail/html/screen_recording.html:213
+#: core/templates/mail/text/screen_recording.txt:18
+msgid "Open"
+msgstr "เปิด"
+
+#: core/templates/mail/html/screen_recording.html:222
+#: core/templates/mail/text/screen_recording.txt:20
+#, python-format
+msgid ""
+" If you have any questions or need assistance, please contact our support "
+"team at %(support_email)s. "
+msgstr " หากมีคำถามหรือต้องการความช่วยเหลือ โปรดติดต่อทีมสนับสนุนของเราที่ %(support_email)s "
+
+#: core/templates/mail/text/invitation.txt:24
+#, python-format
+msgid "This mail has been sent to %(email)s by %(name)s [%(href)s]"
+msgstr "อีเมลนี้ถูกส่งถึง %(email)s โดย %(name)s [%(href)s]"
+
+#: core/templates/mail/text/screen_recording.txt:14, python-format
+#| msgid "Click the \"<a href=\"%(link)s\">Open</a>\" link below "
+msgid "Click the \"Open [%(link)s]\" link below "
+msgstr "คลิกลิงก์ \"เปิด [%(link)s]\" ด้านล่าง "
+
+#: meet/settings.py:238
+msgid "English"
+msgstr "ภาษาอังกฤษ"
+
+#: meet/settings.py:239
+msgid "French"
+msgstr "ภาษาฝรั่งเศส"
+
+#: meet/settings.py:240
+msgid "Dutch"
+msgstr "ภาษาดัตช์"
+
+#: meet/settings.py:241
+msgid "German"
+msgstr "ภาษาเยอรมัน"
+
+#: meet/settings.py:242
+msgid "Spanish"
+msgstr "ภาษาสเปน"
+
+#: meet/settings.py:243
+msgid "Portuguese"
+msgstr "ภาษาโปรตุเกส"
+
+#: meet/settings.py:244
+msgid "Thai"
+msgstr "ภาษาไทย"
