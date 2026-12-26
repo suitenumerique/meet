@@ -16,6 +16,11 @@
     "check": "prettier --check ./src"
   },
   "dependencies": {
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
     "@fontsource-variable/lexend": "5.3.0",
     "@fontsource/opendyslexic": "5.3.0",
@@ -36,6 +41,7 @@
     "i18next-browser-languagedetector": "8.2.1",
     "i18next-parser": "9.4.0",
     "i18next-resources-to-backend": "1.2.3",
+    "lib0": "0.2.120",
     "livekit-client": "2.26.0",
     "posthog-js": "1.418.10",
     "react": "18.3.1",
@@ -45,7 +51,10 @@
     "react-i18next": "17.0.12",
     "react-stately": "3.49.0",
     "valtio": "2.3.2",
-    "wouter": "3.10.0"
+    "wouter": "3.10.0",
+    "y-codemirror.next": "0.3.6",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@eslint/js": "9.39.4",

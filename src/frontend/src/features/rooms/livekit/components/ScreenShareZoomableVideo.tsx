@@ -1,12 +1,16 @@
 import { css } from '@/styled-system/css'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSnapshot } from 'valtio'
 import { useScreenShareZoom } from '../hooks/useScreenShareZoom'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 import { ScreenShareZoomControls } from './ScreenShareZoomControls'
+import { ScreenShareAnnotationOverlay } from '@/features/annotations'
+import { annotationsStore } from '@/stores/annotations'
 
 interface ScreenShareZoomableVideoProps {
   tileRef: React.RefObject<HTMLDivElement | null>
+  trackSid?: string
   children: ReactNode
 }
 
@@ -14,9 +18,14 @@ interface ScreenShareZoomableVideoProps {
 // this wrapper, leaves the video subtree untouched.
 export const ScreenShareZoomableVideo = ({
   tileRef,
+  trackSid,
   children,
 }: ScreenShareZoomableVideoProps) => {
   const zoom = useScreenShareZoom()
+  const annotationsSnap = useSnapshot(annotationsStore)
+  const isAnnotating = Boolean(
+    trackSid && annotationsSnap.activeTrackSid === trackSid
+  )
   const { t } = useTranslation('rooms', { keyPrefix: 'screenShareZoom' })
   const announce = useScreenReaderAnnounce()
 
@@ -69,22 +78,29 @@ export const ScreenShareZoomableVideo = ({
           // while still routing single-pointer drags to useMove for panning.
           touchAction: 'pinch-zoom',
         })}
-        {...zoom.moveProps}
+        {...(isAnnotating ? {} : zoom.moveProps)}
       >
         <div
           ref={zoom.transformElRef}
           style={{
             width: '100%',
             height: '100%',
+            position: 'relative',
             pointerEvents: 'none',
             transformOrigin: 'center center',
           }}
         >
           {children}
+          <ScreenShareAnnotationOverlay
+            trackSid={trackSid}
+            isAnnotating={isAnnotating}
+          />
         </div>
       </div>
       <ScreenShareZoomControls
         containerRef={tileRef}
+        trackSid={trackSid}
+        isAnnotating={isAnnotating}
         isZoomed={zoom.isZoomed}
         zoomPercentage={zoom.zoomPercentage}
         canZoomIn={zoom.canZoomIn}

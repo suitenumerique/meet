@@ -30,6 +30,8 @@ import { PipRoomPlaceholder } from '@/features/pip/components/PipRoomPlaceholder
 import { StageLayout } from '@/features/layout/components/StageLayout'
 import { PinAnnouncer } from '@/features/layout/components/PinAnnouncer'
 import { ChatProvider } from '@/features/chat/components/ChatProvider'
+import { ScratchpadProvider } from '@/features/scratchpad'
+import { AnnotationsProvider } from '@/features/annotations'
 import { SyncDevicePreferences } from '@/features/rooms/livekit/components/SyncDevicePreferences'
 import { RoomSilentMicDetector } from '@/features/rooms/components/SilentMicDetector'
 import { LowerHandOnSpeaking } from '@/features/rooms/livekit/components/LowerHandOnSpeaking'
@@ -125,6 +127,8 @@ export function VideoConference({ ...props }: VideoConferenceProps) {
       <LowerHandOnSpeaking />
       <MediaStateObserver />
       <ChatProvider />
+      <ScratchpadProvider />
+      <AnnotationsProvider />
       <LobbyProvider />
       <VideoResolutionSubscription />
       <div

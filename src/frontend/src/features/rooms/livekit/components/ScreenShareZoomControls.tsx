@@ -11,9 +11,12 @@ import { useEffect, useRef } from 'react'
 import { isMacintosh } from '@/utils/livekit'
 import { srOnly } from '@/styles/a11y'
 import { ScreenShareFullscreenButton } from './ScreenShareFullscreenButton'
+import { ScreenShareAnnotateButton } from '@/features/annotations'
 
 interface ScreenShareZoomControlsProps {
   containerRef: React.RefObject<HTMLDivElement | null>
+  trackSid?: string
+  isAnnotating?: boolean
   isZoomed: boolean
   zoomPercentage: number
   canZoomIn: boolean
@@ -25,6 +28,8 @@ interface ScreenShareZoomControlsProps {
 
 export const ScreenShareZoomControls = ({
   containerRef,
+  trackSid,
+  isAnnotating = false,
   isZoomed,
   zoomPercentage,
   canZoomIn,
@@ -73,6 +78,7 @@ export const ScreenShareZoomControls = ({
             opacity: 0.95,
           },
         })}
+        style={isAnnotating ? { opacity: 0.95 } : undefined}
       >
         <span className={srOnly}>
           {t(isMacintosh() ? 'wheelShortcutHintMac' : 'wheelShortcutHint')}
@@ -158,6 +164,7 @@ export const ScreenShareZoomControls = ({
         >
           <RiZoomInLine size={20} />
         </Button>
+        <ScreenShareAnnotateButton trackSid={trackSid} />
         <ScreenShareFullscreenButton containerRef={containerRef} />
       </Toolbar>
     </div>

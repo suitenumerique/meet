@@ -269,6 +269,10 @@
         }
       }
     },
+    "scratchpad": {
+      "open": "Masquer les notes partagées",
+      "closed": "Afficher les notes partagées"
+    },
     "info": {
       "open": "Masquer les informations",
       "closed": "Afficher les informations"
@@ -432,6 +436,7 @@
       "participants": "Participants",
       "effects": "Arrière-plans et effets",
       "chat": "Messages dans l'appel",
+      "scratchpad": "Notes partagées",
       "transcript": "Transcrire",
       "screenRecording": "Enregistrer",
       "admin": "Commandes de l'organisateur",
@@ -442,6 +447,7 @@
       "participants": "les participants",
       "effects": "les effets",
       "chat": "les messages",
+      "scratchpad": "les notes partagées",
       "transcript": "transcrire",
       "screenRecording": "enregistrer",
       "admin": "commandes de l'organisateur",
@@ -454,6 +460,18 @@
   "chat": {
     "disclaimer": "Les messages sont visibles par les participants uniquement au moment de\nleur envoi. Tous les messages sont supprimés à la fin de l'appel.",
     "messagesLog": "Messages du chat"
+  },
+  "scratchpad": {
+    "disclaimer": "Les notes sont partagées en temps réel avec tous les participants et effacées lorsque tout le monde quitte l'appel.",
+    "readOnlyDisclaimer": "Vous avez un accès en lecture seule aux notes partagées.",
+    "placeholder": "Rédigez vos notes de réunion en Markdown…",
+    "readOnlyPlaceholder": "Aucune note pour le moment.",
+    "editorLabel": "Éditeur de notes partagées",
+    "collaboratorsLabel": "Collaborateurs actifs",
+    "youLabel": "{{name}} (vous)",
+    "copy": "Copier les notes",
+    "copied": "Copié dans le presse-papiers",
+    "download": "Télécharger en Markdown"
   },
   "moreTools": {
     "body": "Accéder à davantage d'outils pour améliorer vos réunions.",
@@ -832,6 +850,11 @@
     "panHint": "Zoom {{level}} %. Glissez avec la souris, ou revenez sur le partage d'écran et utilisez les touches fléchées pour naviguer dans l'image.",
     "fullScreenEntered": "Plein écran activé",
     "fullScreenExited": "Plein écran désactivé"
+  },
+  "screenShareAnnotations": {
+    "startAnnotating": "Annoter le partage d'écran",
+    "stopAnnotating": "Arrêter d'annoter (Échap)",
+    "canvasLabel": "Zone d'annotation en direct du partage d'écran"
   },
   "shortcutsPanel": {
     "title": "Raccourcis clavier",
