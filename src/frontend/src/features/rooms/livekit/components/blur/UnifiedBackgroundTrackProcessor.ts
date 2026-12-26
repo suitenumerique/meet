@@ -1,8 +1,8 @@
 import type { ProcessorOptions, Track } from 'livekit-client'
 import { resolveMediaUrlOrFallback } from '@/features/files/utils/resolveMediaUrl'
 import {
-  ProcessorWrapper,
   BackgroundProcessor,
+  type BackgroundProcessorWrapper,
 } from '@livekit/track-processors'
 import {
   type ProcessorConfig,
@@ -11,9 +11,10 @@ import {
   MEDIAPIPE_PATH_WASM,
   SELFIE_SEGMENTER_MODEL_PATH,
 } from '.'
+import { startEffect } from './startEffect'
 
 export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInterface {
-  processor: ProcessorWrapper<{ imagePath?: string; blurRadius?: number }>
+  processor: BackgroundProcessorWrapper
   opts: ProcessorConfig
   processorType: ProcessorType
 
@@ -48,7 +49,7 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   }
 
   async init(opts: ProcessorOptions<Track.Kind>) {
-    await this.processor.init(opts)
+    await this.start(opts, 'init')
     // Embedded (token) mode: the constructor passed the raw imagePath,
     // whose native load cannot carry the Authorization header. Swap it
     // for a resolved blob object URL. No-op in regular mode.
@@ -61,7 +62,17 @@ export class UnifiedBackgroundTrackProcessor implements BackgroundProcessorInter
   }
 
   async restart(opts: ProcessorOptions<Track.Kind>) {
-    return this.processor.restart(opts)
+    return this.start(opts, 'restart')
+  }
+
+  private start(
+    opts: ProcessorOptions<Track.Kind>,
+    method: 'init' | 'restart'
+  ) {
+    return startEffect(this, opts, async () => {
+      await this.processor[method](opts)
+      return this.processor.transformer.imageSegmenter!
+    })
   }
 
   async destroy() {

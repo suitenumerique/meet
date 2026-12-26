@@ -389,6 +389,10 @@
         "deleteLabel": "Excluir plano de fundo.",
         "errors": {
           "close": "Fechar",
+          "apply_failed": {
+            "title": "Não foi possível aplicar o efeito",
+            "description": "Ocorreu um erro ao aplicar este efeito. Tente novamente."
+          },
           "file_too_large": {
             "title": "Arquivo muito grande",
             "description": "O arquivo é muito grande. Escolha um arquivo menor que {{maxSize, number}} MB."

@@ -389,6 +389,10 @@
         "deleteLabel": "Eliminar el fondo.",
         "errors": {
           "close": "Cerrar",
+          "apply_failed": {
+            "title": "No se pudo aplicar el efecto",
+            "description": "Se produjo un error al aplicar este efecto. Inténtalo de nuevo."
+          },
           "file_too_large": {
             "title": "Archivo demasiado grande",
             "description": "El archivo es demasiado grande. Elige un archivo de menos de {{maxSize, number}} MB."

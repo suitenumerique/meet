@@ -7,6 +7,7 @@ import {
   ProcessorConfig,
   ProcessorType,
 } from '../blur'
+import { BackgroundEffectError } from '../blur/startEffect'
 import {
   getPresetBackgroundPaths,
   PRESET_BACKGROUNDS_COUNT,
@@ -19,7 +20,7 @@ import { VisualOnlyTooltip } from '@/primitives/VisualOnlyTooltip'
 import { HStack, styled } from '@/styled-system/jsx'
 import { BlurOn } from '@/components/icons/BlurOn'
 import { BlurOnStrong } from '@/components/icons/BlurOnStrong'
-import { useTrackToggle } from '@livekit/components-react'
+import { useMaybeRoomContext, useTrackToggle } from '@livekit/components-react'
 import { Loader } from '@/primitives/Loader'
 import { useSyncAfterDelay } from '@/hooks/useSyncAfterDelay'
 import { FunnyEffects } from './FunnyEffects'
@@ -112,6 +113,7 @@ export const EffectsConfiguration = ({
   const blurLightRef = useRef<HTMLButtonElement | null>(null)
   const { t } = useTranslation('rooms', { keyPrefix: 'effects' })
   const { toggle, enabled } = useTrackToggle({ source: Track.Source.Camera })
+  const room = useMaybeRoomContext()
   const [processorPending, setProcessorPending] = useState(false)
   const processorPendingReveal = useSyncAfterDelay(processorPending)
   const hasFunnyEffectsAccess = useHasFunnyEffectsAccess()
@@ -208,18 +210,22 @@ export const EffectsConfiguration = ({
         const newProcessorTmp = BackgroundProcessorFactory.getProcessor(config)!
         await toggle(true, {
           processor: newProcessorTmp,
-        })
+        }).catch((error) =>
+          reportError('effects_processor_failure', error, {
+            context: 'Error starting the camera with an effect:',
+          })
+        )
         setTimeout(() => setProcessorPending(false))
         return
       }
 
-      if (!enabled) {
-        await toggle(true)
-      }
-
-      const processor =
-        videoTrack?.getProcessor() as BackgroundProcessorInterface
       try {
+        if (!enabled) {
+          await toggle(true)
+        }
+
+        const processor =
+          videoTrack?.getProcessor() as BackgroundProcessorInterface
         if (wasSelectedBeforeToggle) {
           // Stop processor.
           await videoTrack.stopProcessor()
@@ -250,12 +256,16 @@ export const EffectsConfiguration = ({
         reportError('effects_processor_failure', error, {
           context: 'Error applying effect:',
         })
+        // In a room, a notification already says the effect did not start.
+        if (room && error instanceof BackgroundEffectError) return
+        setPersonalBackgroundError('apply_failed')
+        setPersonalBackgroundHasError(true)
       } finally {
         // Without setTimeout the DOM is not refreshing when updating the options.
         setTimeout(() => setProcessorPending(false))
       }
     },
-    [enabled, selectedId, toggle, updateEffectStatusMessage, videoTrack]
+    [enabled, room, selectedId, toggle, updateEffectStatusMessage, videoTrack]
   )
 
   const { data: appConfig } = useConfig()
@@ -267,7 +277,7 @@ export const EffectsConfiguration = ({
   const [personalBackgroundHasError, setPersonalBackgroundHasError] =
     useState<boolean>(false)
   const [personalBackgroundError, setPersonalBackgroundError] = useState<
-    'file_too_large' | 'invalid_file_type' | null
+    'file_too_large' | 'invalid_file_type' | 'apply_failed' | null
   >(null)
   const createFileMutation = useCreateFile()
   const fileBeingUploadedObjectUrlRef = useRef<string | null>(null)
@@ -646,6 +656,24 @@ export const EffectsConfiguration = ({
             isPending={processorPendingReveal}
             onPending={setProcessorPending}
           />
+        )}
+        {processorConfig && (!videoTrack || videoTrack.isMuted) && (
+          <Button
+            size="sm"
+            className={css({ marginBottom: '1rem' })}
+            isDisabled={isDisabled || processorPending}
+            onPress={async () => {
+              // Or the camera would start the failed effect again. Chromium
+              // rejects once the effect is gone, as the capture has stopped.
+              // Firefox does not, and LiveKit then forgets the chosen camera.
+              const deviceId = videoTrack?.constraints.deviceId
+              await videoTrack?.stopProcessor().catch(() => {})
+              if (deviceId) await videoTrack?.setDeviceId(deviceId)
+              saveProcessorConfig(undefined)
+            }}
+          >
+            {t('clear')}
+          </Button>
         )}
         {isSupported ? (
           <div>

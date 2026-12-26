@@ -389,6 +389,10 @@
         "deleteLabel": "Delete background.",
         "errors": {
           "close": "Close",
+          "apply_failed": {
+            "title": "Couldn't apply the effect",
+            "description": "Something went wrong while applying this effect. Please try again."
+          },
           "file_too_large": {
             "title": "File too large",
             "description": "The file is too large. Please choose a file smaller than {{maxSize, number}} MB."

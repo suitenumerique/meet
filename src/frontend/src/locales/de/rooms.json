@@ -389,6 +389,10 @@
         "deleteLabel": "Benutzerdefinierten Hintergrund löschen.",
         "errors": {
           "close": "Schließen",
+          "apply_failed": {
+            "title": "Effekt konnte nicht angewendet werden",
+            "description": "Beim Anwenden dieses Effekts ist ein Fehler aufgetreten. Bitte versuche es erneut."
+          },
           "file_too_large": {
             "title": "Datei zu groß",
             "description": "Die Datei ist zu groß. Bitte wähle eine Datei mit weniger als {{maxSize, number}} MB."

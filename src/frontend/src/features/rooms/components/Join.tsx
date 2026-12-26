@@ -20,7 +20,9 @@ import { Lobby } from './Lobby'
 import { openPermissionsDialog } from '@/stores/permissions'
 import { isSafari } from '@/utils/livekit'
 import { reportError } from '@/features/analytics/telemetry'
+import { BackgroundEffectError } from '../livekit/components/blur/startEffect'
 import {
+  saveProcessorConfig,
   saveAudioInputDeviceId,
   saveAudioInputEnabled,
   saveAudioOutputDeviceId,
@@ -198,6 +200,7 @@ const switchTrackDevice =
       await track?.setDeviceId({ exact: id })
       save(id)
     } catch (err) {
+      if (err instanceof BackgroundEffectError) return save(id)
       reportError('join_preview_failure', err as Error, {
         path: 'join_preview',
       })
@@ -313,13 +316,16 @@ const Effects = ({
 }
 
 const VideoPreview = ({
+  effectFailed,
   videoTrack,
   audioTrack,
 }: {
+  effectFailed: boolean
   videoTrack: LocalVideoTrack | undefined
   audioTrack: LocalAudioTrack | undefined
 }) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join' })
+  const { t: tEffects } = useTranslation('rooms', { keyPrefix: 'effects' })
   const { audioEnabled, videoEnabled } = useSnapshot(userChoicesStore)
 
   const cameraDenied = useCannotUseDevice('videoinput')
@@ -373,6 +379,20 @@ const VideoPreview = ({
             <p role="status" className={styles.hintText}>
               {!isError && hint ? t(hint) : null}
             </p>
+            {effectFailed && (
+              <>
+                <p role="alert" className={styles.hintText}>
+                  {tEffects('virtual.personal.errors.apply_failed.title')}
+                </p>
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  onPress={() => saveProcessorConfig(undefined)}
+                >
+                  {tEffects('clear')}
+                </Button>
+              </>
+            )}
             {permissionsButtonLabel && (
               <Button
                 size="sm"
@@ -461,7 +481,7 @@ export const Join = ({
   enterRoom: () => void
   roomId: string
 }) => {
-  const { audioTrack, videoTrack } = useJoinTracks()
+  const { audioTrack, videoTrack, effectFailed } = useJoinTracks()
   usePreloadNotificationSound()
 
   return (
@@ -470,7 +490,11 @@ export const Join = ({
       <div className={styles.page}>
         <div className={styles.previewColumn}>
           <div className={styles.previewStack}>
-            <VideoPreview videoTrack={videoTrack} audioTrack={audioTrack} />
+            <VideoPreview
+              effectFailed={effectFailed}
+              videoTrack={videoTrack}
+              audioTrack={audioTrack}
+            />
             <DeviceSelectors videoTrack={videoTrack} audioTrack={audioTrack} />
           </div>
         </div>
