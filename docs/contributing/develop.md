@@ -284,6 +284,8 @@ Tilt's dashboard is at <http://localhost:10350/> and Meet at <https://meet.127.0
 
 The home page is `docs/index.md`. Do not add a `docs/README.md`: Zensical would build it into the same `index.html`.
 
+CI builds the site on every pull request that changes it, and publishes it when a release is tagged: a merged page appears on this site with the next release.
+
 A page follows these rules:
 
 - **One fact lives in one place.** Every other page links to it rather than repeating it.

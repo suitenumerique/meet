@@ -1,9 +1,14 @@
 name: Documentation Workflow
 
+# Pull requests and `main` only build the site, to check it. The site is
+# published when a release is tagged, so that it describes the released version
+# rather than what `main` holds since then.
 on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
     paths:
       - "docs/**"
       - "zensical.toml"
@@ -48,10 +53,10 @@ jobs:
       - name: Build the documentation site
         run: zensical build --strict
 
-      # Only on main: pushes the built site as a commit to the `gh-pages`
-      # branch of the website repository, using its deploy key.
+      # Only on release tags: pushes the built site as a commit to the
+      # `gh-pages` branch of the website repository, using its deploy key.
       - name: Publish the site to the website repository
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           deploy_key: ${{ secrets.WEBSITE_DEPLOY_KEY }}
