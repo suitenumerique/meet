@@ -665,7 +665,10 @@ export const EffectsConfiguration = ({
             onPress={async () => {
               // Or the camera would start the failed effect again. Chromium
               // rejects once the effect is gone, as the capture has stopped.
+              // Firefox does not, and LiveKit then forgets the chosen camera.
+              const deviceId = videoTrack?.constraints.deviceId
               await videoTrack?.stopProcessor().catch(() => {})
+              if (deviceId) await videoTrack?.setDeviceId(deviceId)
               saveProcessorConfig(undefined)
             }}
           >
