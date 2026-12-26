@@ -18,6 +18,18 @@
     "auto": "Sie haben an einer großen Besprechung teilgenommen. Ihr Mikrofon wurde automatisch stummgeschaltet.",
     "dismiss": "Stummschaltung aufheben"
   },
+  "cpuConstrained": {
+    "message": "Ihr Gerät ist stark ausgelastet. Die Videoqualität wurde reduziert, um das Gespräch flüssig zu halten.",
+    "action": "Ursprüngliche Qualität beibehalten"
+  },
+  "connectionConstrained": {
+    "message": "Ihre Verbindung ist instabil. Der Modus für schwache Verbindung reduziert die Videoqualität, damit der Ton klar bleibt.",
+    "action": "Modus für schwache Verbindung aktivieren"
+  },
+  "connectionRecovered": {
+    "message": "Ihre Verbindung scheint wieder stabil zu sein. Sie können zu Ihrer gewohnten Videoqualität zurückkehren.",
+    "action": "Modus für schwache Verbindung deaktivieren"
+  },
   "reaction": {
     "description": "{{name}} hat mit {{emoji}} reagiert"
   },

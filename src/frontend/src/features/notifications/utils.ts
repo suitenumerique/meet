@@ -15,6 +15,42 @@ export const notifyAutoMutedOnJoin = () => {
   )
 }
 
+const PERFORMANCE_MODE_TYPES: NotificationType[] = [
+  NotificationType.CpuConstrained,
+  NotificationType.ConnectionConstrained,
+  NotificationType.ConnectionRecovered,
+]
+
+const notifyPerformanceMode = (
+  type:
+    | NotificationType.CpuConstrained
+    | NotificationType.ConnectionConstrained
+    | NotificationType.ConnectionRecovered
+) => {
+  toastQueue.add({ type }, { timeout: NotificationDuration.PERFORMANCE_MODE })
+}
+
+/** Their buttons act on the meeting they were shown in. */
+export const closePerformanceModeToasts = () => {
+  toastQueue.visibleToasts.forEach((toast) => {
+    if (PERFORMANCE_MODE_TYPES.includes(toast.content.type)) {
+      toastQueue.close(toast.key)
+    }
+  })
+}
+
+/** Low CPU mode was turned on automatically, and can be refused. */
+export const notifyCpuConstrained = () =>
+  notifyPerformanceMode(NotificationType.CpuConstrained)
+
+/** The connection has been bad for a while: suggest low connection mode. */
+export const notifyConnectionConstrained = () =>
+  notifyPerformanceMode(NotificationType.ConnectionConstrained)
+
+/** The connection has been good for a while: suggest leaving the mode. */
+export const notifyConnectionRecovered = () =>
+  notifyPerformanceMode(NotificationType.ConnectionRecovered)
+
 export const showLowerHandToast = (
   participant: Participant,
   onClose: () => void

@@ -18,6 +18,18 @@
     "auto": "Você entrou em uma reunião grande. Seu microfone foi silenciado automaticamente.",
     "dismiss": "Ativar microfone"
   },
+  "cpuConstrained": {
+    "message": "Seu dispositivo está com pouca capacidade de processamento. A qualidade do vídeo foi reduzida para manter a chamada fluida.",
+    "action": "Manter a qualidade original"
+  },
+  "connectionConstrained": {
+    "message": "Sua conexão está instável. O modo de conexão limitada reduz a qualidade do vídeo para manter o som nítido.",
+    "action": "Ativar o modo de conexão limitada"
+  },
+  "connectionRecovered": {
+    "message": "Sua conexão parece estável novamente. Você pode voltar à sua qualidade de vídeo habitual.",
+    "action": "Desativar o modo de conexão limitada"
+  },
   "reaction": {
     "description": "{{name}} reagiu com {{emoji}}"
   },

@@ -18,6 +18,18 @@
     "auto": "Vous venez de rejoindre une grande réunion. Votre micro a été automatiquement coupé.",
     "dismiss": "Rétablir le micro"
   },
+  "cpuConstrained": {
+    "message": "Votre appareil manque de puissance. La qualité vidéo a été réduite pour préserver la fluidité de l'appel.",
+    "action": "Conserver la qualité d'origine"
+  },
+  "connectionConstrained": {
+    "message": "Votre connexion est instable. Le mode connexion limitée réduit la qualité vidéo pour préserver le son.",
+    "action": "Activer le mode connexion limitée"
+  },
+  "connectionRecovered": {
+    "message": "Votre connexion semble à nouveau stable. Vous pouvez retrouver votre qualité vidéo habituelle.",
+    "action": "Désactiver le mode connexion limitée"
+  },
   "reaction": {
     "description": "{{name}} a reagi avec {{emoji}}"
   },
