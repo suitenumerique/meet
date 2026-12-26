@@ -11,10 +11,14 @@ import { type ButtonRecipeProps } from '@/primitives/buttonRecipe'
 import { ToggleButtonProps } from '@/primitives/ToggleButton'
 import { TrackSource } from '@livekit/protocol'
 import { useCanPublishTrack } from '@/features/rooms/livekit/hooks/useCanPublishTrack'
+import {
+  SCREEN_SHARE_CAPTURE_OPTIONS,
+  SCREEN_SHARE_PUBLISH_OPTIONS,
+} from '@/features/rooms/livekit/utils/constants'
 
 type Props = Omit<
   UseTrackToggleProps<Track.Source.ScreenShare>,
-  'source' | 'captureOptions'
+  'source' | 'captureOptions' | 'publishOptions'
 > &
   Pick<NonNullable<ButtonRecipeProps>, 'variant'> &
   ToggleButtonProps
@@ -28,7 +32,8 @@ export const ScreenShareToggle = ({
   const { buttonProps, enabled } = useTrackToggle({
     ...props,
     source: Track.Source.ScreenShare,
-    captureOptions: { audio: true, selfBrowserSurface: 'include' },
+    captureOptions: SCREEN_SHARE_CAPTURE_OPTIONS,
+    publishOptions: SCREEN_SHARE_PUBLISH_OPTIONS,
   })
 
   const tooltipLabel = enabled ? 'stop' : 'start'
