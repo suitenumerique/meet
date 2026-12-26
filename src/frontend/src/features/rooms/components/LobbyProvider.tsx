@@ -24,7 +24,7 @@ export const LobbyProvider = () => {
   const { isParticipantsOpen } = useSidePanel()
   const isConnected = useConnectionState(room) === ConnectionState.Connected
 
-  const roomId = roomData?.id || '' // FIXME - bad practice
+  const roomId = roomData?.id
 
   const { error: waitingError, refetch: refetchWaiting } =
     useListWaitingParticipants(roomId, {
@@ -87,6 +87,7 @@ export const LobbyProvider = () => {
   ])
 
   const clearWaitingList = useCallback(() => {
+    if (!roomId) return
     const queryKey = [keys.waitingParticipants, roomId]
     queryClient.cancelQueries({ queryKey })
     queryClient.setQueryData(queryKey, { participants: [] })
