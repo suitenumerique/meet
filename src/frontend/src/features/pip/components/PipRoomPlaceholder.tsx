@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSnapshot } from 'valtio'
 import { styled } from '@/styled-system/jsx'
@@ -6,6 +7,8 @@ import { Button, Text } from '@/primitives'
 import { userPreferencesStore } from '@/stores/userPreferences'
 import { openSettingsDialog } from '@/stores/settings'
 import { SettingsDialogExtendedKey } from '@/features/settings'
+import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
+import { clearScreenReaderAnnouncement } from '@/stores/screenReaderAnnouncer'
 
 export const PipRoomPlaceholder = () => {
   const { t } = useTranslation('rooms', {
@@ -14,6 +17,17 @@ export const PipRoomPlaceholder = () => {
   const { close } = usePictureInPicture()
   const { is_auto_picture_in_picture_enabled: isAutoEnabled } =
     useSnapshot(userPreferencesStore)
+
+  const announce = useScreenReaderAnnounce()
+  const message = `${t('title')} ${t('description')}`
+
+  // The placeholder mounts together with its text, so a live region of its own
+  // would not be announced. Use the announcer that is already in the page, and
+  // empty it when the call comes back, so the message is not left in the page.
+  useEffect(() => {
+    announce(message)
+    return () => clearScreenReaderAnnouncement(message)
+  }, [message, announce])
 
   return (
     <Container>

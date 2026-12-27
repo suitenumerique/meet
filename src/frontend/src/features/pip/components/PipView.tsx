@@ -6,6 +6,7 @@ import { ReactionsToolbar } from '@/features/reactions/components/toolbar/Reacti
 import { useReactionsToolbar } from '@/features/reactions/hooks/useReactionsToolbar'
 import { NotificationProvider } from '@/features/notifications/NotificationProvider'
 import { ConnectionStateToast } from '@livekit/components-react'
+import { ScreenReaderAnnouncer } from '@/primitives'
 
 const Container = styled('div', {
   base: {
@@ -63,6 +64,9 @@ export const PipView = () => {
   const { isOpen: isReactionToolbarOpen } = useReactionsToolbar()
   return (
     <Container isReactionToolbarOpen={isReactionToolbarOpen}>
+      {/* Opening this window moves the screen reader into it, away from the
+          live region of the main page, so announcements need one here too. */}
+      <ScreenReaderAnnouncer />
       <ConnectionStateWrapper>
         <ConnectionStateToast />
       </ConnectionStateWrapper>
