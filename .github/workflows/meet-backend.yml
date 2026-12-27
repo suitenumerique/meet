@@ -50,7 +50,7 @@ jobs:
         # needed because the postgres container does not provide a healthcheck
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
       redis:
-        image: redis:5
+        image: redis:7
         ports:
           - 6379:6379
         # Set health checks to wait until redis has started
@@ -120,7 +120,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # keep in sync with the uv version of the Dockerfiles
-          version: "0.13.9"
+          version: "0.14.0"
       - name: Install the dependencies
         run: uv sync --locked --all-extras
 
