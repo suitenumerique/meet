@@ -44,6 +44,8 @@ STT_PROVIDERS = ("deepgram", "kyutai", "voxtral-vllm", "nemotron")
 
 SESSION_DRAIN_TIMEOUT_S = 15.0
 SUBTITLE_IDLE_TIMEOUT_S = float(os.getenv("SUBTITLE_IDLE_TIMEOUT_S", "30"))
+TRANSCRIBER_RESERVATION_S = 60.0
+_transcriber_reservations: dict[str, float] = {}
 
 
 def validate_configuration() -> None:
@@ -305,6 +307,17 @@ async def handle_transcriber_job_request(job_req: JobRequest) -> None:
     room_name = job_req.room.name
     transcriber_id = f"{TRANSCRIBER_AGENT_NAME}-{room_name}"
 
+    # Agent participants become visible only after the accepted job connects.
+    # Keep a short worker-local reservation across that gap so concurrent job
+    # requests cannot both pass the participant check.
+    now = asyncio.get_running_loop().time()
+    reservation = _transcriber_reservations.get(room_name)
+    if reservation is not None and reservation > now:
+        logger.info("Transcriber job already reserved for %s - rejecting", room_name)
+        await job_req.reject()
+        return
+    _transcriber_reservations[room_name] = now + TRANSCRIBER_RESERVATION_S
+
     async with api.LiveKitAPI() as lkapi:
         try:
             response = await lkapi.room.list_participants(
@@ -319,12 +332,14 @@ async def handle_transcriber_job_request(job_req: JobRequest) -> None:
 
             if transcriber_exists:
                 logger.info(f"Transcriber exists in {room_name} - rejecting")
+                _transcriber_reservations.pop(room_name, None)
                 await job_req.reject()
             else:
                 logger.info(f"Accepting job for {room_name}")
                 await job_req.accept(identity=transcriber_id)
 
         except Exception:
+            _transcriber_reservations.pop(room_name, None)
             logger.exception(f"Error processing job for {room_name}")
             await job_req.reject()
 
