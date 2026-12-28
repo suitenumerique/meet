@@ -5,6 +5,7 @@ Test RecordingEventsService service.
 # pylint: disable=redefined-outer-name,protected-access
 
 import logging
+from datetime import UTC, datetime
 from unittest import mock
 
 import pytest
@@ -216,23 +217,49 @@ def test_handle_successful_non_savable_recording(
 
 
 @pytest.mark.parametrize(
-    ("event", "recording_status"),
+    ("event", "metadata"),
     (
-        (RecordingWorkerEvent.STARTED, "started"),
-        (RecordingWorkerEvent.SAVING, "saving"),
+        (
+            RecordingWorkerEvent.STARTED,
+            {
+                "recording_status": "started",
+                "recording_started_at": "2026-01-01T10:00:05.000+00:00",
+            },
+        ),
+        (RecordingWorkerEvent.SAVING, {"recording_status": "saving"}),
     ),
 )
 @mock.patch("core.services.room_management.RoomManagement.update_metadata")
 def test_handle_update_syncs_room_metadata(
-    mock_update_metadata, event, recording_status, service
+    mock_update_metadata, event, metadata, service
 ):
     """Test handle_update updates the room's metadata."""
 
     recording = RecordingFactory(status="active")
-    service.handle_update(recording, event)
+    started_at = datetime(2026, 1, 1, 10, 0, 5, tzinfo=UTC)
+    service.handle_update(recording, event, started_at=started_at)
+
+    mock_update_metadata.assert_called_once_with(str(recording.room.id), metadata)
+
+
+@mock.patch("core.services.room_management.RoomManagement.update_metadata")
+@mock.patch("core.recording.services.recording_events.timezone")
+def test_handle_update_started_at_defaults_to_now(
+    mock_timezone, mock_update_metadata, service
+):
+    """Test handle_update uses the current time when the worker gives no start time."""
+
+    recording = RecordingFactory(status="active")
+    mock_timezone.now.return_value = datetime(2026, 1, 1, 10, 0, 5, tzinfo=UTC)
+
+    service.handle_update(recording, RecordingWorkerEvent.STARTED)
 
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), {"recording_status": recording_status}
+        str(recording.room.id),
+        {
+            "recording_status": "started",
+            "recording_started_at": "2026-01-01T10:00:05.000+00:00",
+        },
     )
 
 

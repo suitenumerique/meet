@@ -6,14 +6,14 @@ Test LiveKitEvents service.
 import json
 import logging
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from django.utils import timezone
 
 import pytest
 from faker import Faker
-from livekit.api import EgressStatus
+from livekit.api import EgressInfo, EgressStatus, FileInfo
 
 from core.audit.testing import find_events
 from core.factories import RecordingFactory, RoomFactory
@@ -29,6 +29,7 @@ from core.services.livekit_events import (
     InvalidPayloadError,
     LiveKitEventsService,
     api,
+    get_recording_started_at,
     to_ended_recording_event,
     to_recording_event,
 )
@@ -111,7 +112,8 @@ def test_handle_egress_ended_success(
         room_name=str(recording.room.id), notification_data={"type": notification_type}
     )
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status", "recording_started_at"],
     )
 
     recording.refresh_from_db()
@@ -121,15 +123,21 @@ def test_handle_egress_ended_success(
 
 
 @pytest.mark.parametrize(
-    ("egress_status", "status"),
+    ("egress_status", "metadata"),
     (
-        (EgressStatus.EGRESS_ACTIVE, "started"),
-        (EgressStatus.EGRESS_ENDING, "saving"),
+        (
+            EgressStatus.EGRESS_ACTIVE,
+            {
+                "recording_status": "started",
+                "recording_started_at": "2026-01-01T10:00:05.000+00:00",
+            },
+        ),
+        (EgressStatus.EGRESS_ENDING, {"recording_status": "saving"}),
     ),
 )
 @mock.patch("core.services.room_management.RoomManagement.update_metadata")
 def test_handle_egress_updated_success(
-    mock_update_metadata, egress_status, status, service
+    mock_update_metadata, egress_status, metadata, service
 ):
     """Should successfully update room's metadata."""
 
@@ -137,12 +145,23 @@ def test_handle_egress_updated_success(
     mock_data = mock.MagicMock()
     mock_data.egress_info.egress_id = recording.worker_id
     mock_data.egress_info.status = egress_status
+    file_started_at = datetime(2026, 1, 1, 10, 0, 5, tzinfo=UTC)
+    mock_data.egress_info.file_results = [
+        FileInfo(started_at=int(file_started_at.timestamp()) * 10**9)
+    ]
 
     service._handle_egress_updated(mock_data)
 
-    mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), {"recording_status": status}
-    )
+    mock_update_metadata.assert_called_once_with(str(recording.room.id), metadata)
+
+
+@pytest.mark.parametrize("file_results", ([], [FileInfo()]))
+def test_get_recording_started_at_ignores_request_time(file_results):
+    """Should not mistake the time of the egress request for the recording's start."""
+
+    egress_info = EgressInfo(started_at=10**18, file_results=file_results)
+
+    assert get_recording_started_at(egress_info) is None
 
 
 @pytest.mark.parametrize(
@@ -203,7 +222,8 @@ def test_handle_egress_ended_notification_fails(
         notification_data={"type": "screenRecordingLimitReached"},
     )
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status", "recording_started_at"],
     )
 
     recording.refresh_from_db()
@@ -258,7 +278,8 @@ def test_handle_egress_ended_recording_should_not_be_saved(
 
     mock_notify.assert_not_called()
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status", "recording_started_at"],
     )
 
     recording.refresh_from_db()
@@ -293,7 +314,8 @@ def test_handle_egress_ended_complete_does_not_notify_participants(
 
     mock_notify.assert_not_called()
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status", "recording_started_at"],
     )
     mock_notify_external_services.assert_called_once_with(recording)
 
@@ -646,7 +668,8 @@ def test_handle_egress_ended_interrupted_saves_partial_recording(  # noqa: PLR09
     )
     mock_notify_external_services.assert_called_once_with(recording)
     mock_update_metadata.assert_called_once_with(
-        str(recording.room.id), remove_keys=["recording_mode", "recording_status"]
+        str(recording.room.id),
+        remove_keys=["recording_mode", "recording_status", "recording_started_at"],
     )
     assert (
         f"Recording worker reported interrupted for recording {recording.id}"

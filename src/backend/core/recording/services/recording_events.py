@@ -1,6 +1,9 @@
 """Recording-related Events Service"""
 
+from datetime import datetime
 from logging import getLogger
+
+from django.utils import timezone
 
 from core import models, utils
 from core.models import Recording
@@ -133,20 +136,31 @@ class RecordingEventsService:
         )
 
     @staticmethod
-    def handle_update(recording: Recording, event: RecordingWorkerEvent):
+    def handle_update(
+        recording: Recording,
+        event: RecordingWorkerEvent,
+        started_at: datetime | None = None,
+    ):
         """Handle non-terminal worker events and sync recording state to room metadata.
 
         Terminal events are dispatched through `handle_terminal_event` instead.
+
+        `started_at` is when the worker began recording. Participants compute the
+        elapsed time from it, so it falls back to now when the worker omits it.
         """
 
         room_name = str(recording.room.id)
 
         recording_status = ROOM_METADATA_RECORDING_STATUSES.get(event)
         if recording_status:
+            metadata = {"recording_status": recording_status}
+            if event == RecordingWorkerEvent.STARTED:
+                metadata["recording_started_at"] = (
+                    started_at or timezone.now()
+                ).isoformat(timespec="milliseconds")
+
             try:
-                RoomManagement.update_metadata(
-                    room_name, {"recording_status": recording_status}
-                )
+                RoomManagement.update_metadata(room_name, metadata)
             except RoomNotFoundException:
                 logger.info(
                     "LiveKit room %s no longer exists, skipping metadata update",
