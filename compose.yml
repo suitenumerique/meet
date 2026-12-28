@@ -291,6 +291,8 @@ services:
       - ./src/summary/uv.lock:/app/uv.lock:ro
     depends_on:
         - redis
+    environment:
+        - RUFF_CACHE_DIR=/tmp/.ruff_cache
 
   celery-summary-transcribe:
     container_name: celery-summary-transcribe
