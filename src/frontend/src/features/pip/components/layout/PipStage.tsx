@@ -1,12 +1,14 @@
 import React, { useMemo } from 'react'
-import { usePagination, useTracks } from '@livekit/components-react'
+import { useTracks } from '@livekit/components-react'
 import { RoomEvent, Track } from 'livekit-client'
 import { styled } from '@/styled-system/jsx'
 import { PipFocusLayout } from './PipFocusLayout'
 import { PipGridLayout } from './PipGridLayout'
 import { PaginationControl } from '@/features/layout/components/PaginationControl'
+import { useCarouselTiles } from '@/features/layout/hooks/useCarouselTiles'
 import { PipScreenShareLayout } from './PipScreenShareLayout'
 import { StageFrame } from './StageFrame'
+import { usePages } from '../../hooks/usePages'
 import { MAX_PIP_TILES } from '../../utils/pipGrid'
 import {
   isTrackReference,
@@ -20,6 +22,9 @@ import {
  *   - Grid mode  (3+ camera tracks, no screen share): adaptive tiling.
  *   - Focus mode (≤ 2 camera tracks, no screen share): one main track
  *     + one thumbnail overlay.
+ *
+ * The first two cut the camera tiles into pages, in the order of the carousel
+ * of the main stage: see `orderCarouselTiles`.
  */
 export const PipStage = () => {
   const tracks = useTracks(
@@ -27,7 +32,14 @@ export const PipStage = () => {
       { source: Track.Source.Camera, withPlaceholder: true },
       { source: Track.Source.ScreenShare, withPlaceholder: false },
     ],
-    { updateOnlyOn: [RoomEvent.ActiveSpeakersChanged], onlySubscribed: false }
+    {
+      // Speakers and raised hands change which tiles come first.
+      updateOnlyOn: [
+        RoomEvent.ActiveSpeakersChanged,
+        RoomEvent.ParticipantAttributesChanged,
+      ],
+      onlySubscribed: false,
+    }
   )
 
   const screenShareTrack = useMemo(() => {
@@ -45,11 +57,11 @@ export const PipStage = () => {
     [tracks]
   )
 
-  // Cap camera tiles in screen-share mode. Called unconditionally for hook rules.
-  const paginatedCameraTracks = usePagination(MAX_PIP_TILES - 1, cameraTracks)
-
-  // Cap the grid at MAX_PIP_TILES per page for the non-screenshare grid mode.
-  const pagination = usePagination(MAX_PIP_TILES, cameraTracks)
+  // The screen share takes the place of a tile: the camera row above it shows
+  // one tile fewer than the grid.
+  const tilesPerPage = screenShareTrack ? MAX_PIP_TILES - 1 : MAX_PIP_TILES
+  const orderedCameraTracks = useCarouselTiles(cameraTracks, tilesPerPage)
+  const pagination = usePages(orderedCameraTracks, tilesPerPage)
 
   if (tracks.length === 0) return null
 
@@ -68,10 +80,10 @@ export const PipStage = () => {
     }
     // Multiple cameras: camera row at top, screen share below
     return (
-      <PaginatedStage pagination={paginatedCameraTracks}>
+      <PaginatedStage pagination={pagination}>
         <PipScreenShareLayout
           screenShareTrack={screenShareTrack}
-          cameraTracks={paginatedCameraTracks.tracks}
+          cameraTracks={pagination.items}
         />
       </PaginatedStage>
     )
@@ -81,7 +93,7 @@ export const PipStage = () => {
   if (cameraTracks.length > 2) {
     return (
       <PaginatedStage pagination={pagination}>
-        <PipGridLayout tracks={pagination.tracks} />
+        <PipGridLayout tracks={pagination.items} />
       </PaginatedStage>
     )
   }
