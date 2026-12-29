@@ -22,13 +22,12 @@ from django.utils.csp import CSP
 from django.utils.translation import gettext_lazy as _
 
 import dj_database_url
-import sentry_sdk
 from configurations import Configuration, values
 from lasuite.configuration.values import SecretFileValue
 from pydantic import BaseModel, PositiveInt, TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
-from sentry_sdk.integrations.django import DjangoIntegration
-from sentry_sdk.integrations.logging import ignore_logger
+
+from meet.sentry import init_sentry
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = path.dirname(path.dirname(path.abspath(__file__)))
@@ -1774,25 +1773,12 @@ class Base(Configuration):
 
         # The SENTRY_DSN setting should be available to activate sentry for an environment
         if cls.SENTRY_DSN is not None:
-            sentry_sdk.init(
+            init_sentry(
                 dsn=cls.SENTRY_DSN,
-                environment=cls.__name__.lower(),  # build, test, development, production
                 release=get_release(),
+                environment=cls.__name__.lower(),
                 traces_sample_rate=cls.SENTRY_TRACES_SAMPLE_RATE,
-                integrations=[
-                    DjangoIntegration(
-                        transaction_style="url",
-                        middleware_spans=True,
-                        cache_spans=True,
-                    )
-                ],
             )
-            sentry_sdk.set_tag("application", "backend")
-
-            # Ignore the logs added by the DockerflowMiddleware
-            ignore_logger("request.summary")
-            # Audit events are a data stream, not errors to report
-            ignore_logger("audit")
 
 
 class Build(Base):

@@ -1,4 +1,7 @@
-"""Sentry configuration."""
+"""Sentry configuration.
+
+Large parts of this code are duplicated in src/backend/meet/sentry.py.
+"""
 
 import importlib.metadata
 import re
