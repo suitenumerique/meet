@@ -1,0 +1,72 @@
+{
+  "backToHome": "กลับไปหน้าแรก",
+  "cancel": "ยกเลิก",
+  "closeDialog": "ปิดหน้าต่าง",
+  "error": {
+    "heading": "เกิดข้อผิดพลาดขณะโหลดหน้านี้"
+  },
+  "feedback": {
+    "context": "ความคิดเห็นของคุณช่วยพัฒนาผลิตภัณฑ์!",
+    "cta": "แสดงความคิดเห็น - เปิดในแท็บใหม่"
+  },
+  "forbidden": {
+    "heading": "คุณไม่มีสิทธิ์ดูหน้านี้"
+  },
+  "loading": "กำลังโหลด…",
+  "loggedInUserTooltip": "เข้าสู่ระบบในชื่อ ",
+  "login": {
+    "buttonLabel": "เข้าสู่ระบบ",
+    "proconnectButtonLabel": "เข้าสู่ระบบด้วย ProConnect",
+    "proconnectLinkLabel": "ProConnect คืออะไร - เปิดในแท็บใหม่",
+    "proconnectLink": "ProConnect คืออะไร"
+  },
+  "logout": "ออกจากระบบ",
+  "notFound": {
+    "heading": "ตรวจสอบรหัสการประชุมของคุณ",
+    "body": "ตรวจสอบว่าคุณใส่รหัสการประชุมใน URL ถูกต้อง ตัวอย่าง:"
+  },
+  "selected": "เลือกแล้ว",
+  "settingsButtonLabel": "การตั้งค่า",
+  "submit": "ตกลง",
+  "support": {
+    "buttonLabel": "ติดต่อฝ่ายสนับสนุน",
+    "openError": "ไม่สามารถเปิดแบบฟอร์มติดต่อได้ โปรดลองอีกครั้งในภายหลัง",
+    "sent": {
+      "title": "ส่งข้อความแล้ว",
+      "body": "ทีมสนับสนุนได้รับข้อความของคุณแล้ว",
+      "close": "ปิด"
+    }
+  },
+  "footer": {
+    "links": {
+      "legifrance": "legifrance.gouv.fr",
+      "infogouv": "info.gouv.fr",
+      "servicepublic": "service-public.fr",
+      "datagouv": "data.gouv.fr",
+      "legalsTerms": "ประกาศทางกฎหมาย",
+      "data": "ข้อมูลส่วนบุคคลและคุกกี้",
+      "accessibility": "การเข้าถึง: ยังไม่เป็นไปตามมาตรฐาน",
+      "connectionTest": "ทดสอบการกำหนดค่าของคุณ",
+      "ariaLabel": "หน้าต่างใหม่",
+      "codeAnnotation": "โค้ดของเราเปิดเผยและมีให้ที่",
+      "code": "คลังซอร์สโค้ดโอเพนซอร์ส",
+      "technicalDetails": "ประกาศทางเทคนิค",
+      "termsOfService": "ข้อกำหนดการใช้บริการ"
+    },
+    "mentions": "เว้นแต่จะระบุไว้เป็นอย่างอื่น เนื้อหาของเว็บไซต์นี้เผยแพร่ภายใต้",
+    "license": "สัญญาอนุญาต etalab 2.0"
+  },
+  "loginHint": {
+    "title": "เข้าสู่ระบบด้วยบัญชีของคุณ",
+    "body": "แทนที่จะรอ ให้เข้าสู่ระบบด้วยบัญชีของคุณ",
+    "button": {
+      "ariaLabel": "ปิดข้อเสนอแนะ",
+      "label": "ตกลง"
+    }
+  },
+  "skipLink": "ข้ามไปยังเนื้อหาหลัก",
+  "clipboardContent": {
+    "url": "หากต้องการเข้าร่วมการประชุมทางวิดีโอ ให้คลิกลิงก์นี้: {{roomUrl}}",
+    "numberAndPin": "หากต้องการเข้าร่วมทางโทรศัพท์ ให้โทร {{phoneNumber}} แล้วกรอกรหัสนี้: {{pinCode}}"
+  }
+}

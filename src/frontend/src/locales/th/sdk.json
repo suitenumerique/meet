@@ -1,0 +1,23 @@
+{
+  "createMeeting": {
+    "createButton": "สร้าง",
+    "joinButton": "เข้าร่วมด้วย Visio",
+    "copyLinkTooltip": "คัดลอกลิงก์",
+    "copyInfoTooltip": "คัดลอกข้อมูล",
+    "resetLabel": "รีเซ็ต",
+    "participantLimit": "รองรับผู้เข้าร่วมสูงสุด 150 คน",
+    "popupBlocked": "ป๊อปอัปถูกบล็อก โปรดอนุญาตป๊อปอัปสำหรับเว็บไซต์นี้",
+    "settingsTooltip": "การตั้งค่าการประชุม",
+    "phone": {
+      "call": "โทร:",
+      "pinCode": "รหัส:"
+    }
+  },
+  "roomSettings": {
+    "title": "การตั้งค่าการประชุม",
+    "description": "กำหนดค่าการประชุม {{roomSlug}}",
+    "notAllowed": "คุณไม่มีสิทธิ์แก้ไขการตั้งค่าของการประชุมนี้",
+    "error": "ไม่สามารถโหลดการตั้งค่าการประชุมได้",
+    "closeButton": "ปิด"
+  }
+}
