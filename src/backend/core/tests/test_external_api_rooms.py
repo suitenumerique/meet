@@ -2319,9 +2319,8 @@ def test_api_rooms_token_inactive_application(settings):
 def test_resource_server_creates_user_on_first_authentication(settings):
     """New user should be created during first authentication.
 
-    Verifies that the ResourceServerBackend.get_or_create_user() creates a user
-    in the database when authenticating with a token from an unknown subject (sub).
-    This tests the user creation workflow during the OIDC introspection process.
+    Verifies that a user is created in the database, from the userinfo of the OIDC
+    provider, when authenticating with a token from an unknown subject (sub).
     """
 
     with pytest.raises(
@@ -2332,7 +2331,7 @@ def test_resource_server_creates_user_on_first_authentication(settings):
 
     assert (
         settings.OIDC_RS_BACKEND_CLASS
-        == "core.external_api.authentication.ResourceServerBackend"
+        == "lasuite.oidc_resource_server.backend.ResourceServerBackend"
     )
 
     settings.OIDC_RS_CLIENT_ID = "some_client_id"
@@ -2345,6 +2344,7 @@ def test_resource_server_creates_user_on_first_authentication(settings):
     settings.OIDC_PROXY = None
     settings.OIDC_OP_JWKS_ENDPOINT = "https://oidc.example.com/jwks"
     settings.OIDC_OP_INTROSPECTION_ENDPOINT = "https://oidc.example.com/introspect"
+    settings.OIDC_OP_USER_ENDPOINT = "https://oidc.example.com/userinfo"
 
     responses.add(
         responses.POST,
@@ -2358,6 +2358,11 @@ def test_resource_server_creates_user_on_first_authentication(settings):
             "active": True,
         },
     )
+    responses.add(
+        responses.GET,
+        "https://oidc.example.com/userinfo",
+        json={"sub": "very-specific-sub", "email": "user@example.com"},
+    )
 
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION="Bearer some_token")
@@ -2370,12 +2375,12 @@ def test_resource_server_creates_user_on_first_authentication(settings):
 
     db_user = User.objects.get(sub="very-specific-sub")
     assert db_user is not None
-    assert db_user.email is None
+    assert db_user.email == "user@example.com"
 
 
 @responses.activate
 def test_resource_server_skips_user_creation_when_auto_creation_disabled(settings):
-    """Verify that ResourceServerBackend respects the user auto-creation setting.
+    """Verify that the resource server respects the user auto-creation setting.
 
     This ensures that the OIDC introspection process respects the configuration flag
     that controls whether new users should be automatically provisioned during
@@ -2393,7 +2398,7 @@ def test_resource_server_skips_user_creation_when_auto_creation_disabled(setting
 
     assert (
         settings.OIDC_RS_BACKEND_CLASS
-        == "core.external_api.authentication.ResourceServerBackend"
+        == "lasuite.oidc_resource_server.backend.ResourceServerBackend"
     )
 
     settings.OIDC_RS_CLIENT_ID = "some_client_id"
@@ -2405,6 +2410,7 @@ def test_resource_server_skips_user_creation_when_auto_creation_disabled(setting
     settings.OIDC_PROXY = None
     settings.OIDC_OP_JWKS_ENDPOINT = "https://oidc.example.com/jwks"
     settings.OIDC_OP_INTROSPECTION_ENDPOINT = "https://oidc.example.com/introspect"
+    settings.OIDC_OP_USER_ENDPOINT = "https://oidc.example.com/userinfo"
 
     responses.add(
         responses.POST,
@@ -2418,12 +2424,18 @@ def test_resource_server_skips_user_creation_when_auto_creation_disabled(setting
             "active": True,
         },
     )
+    responses.add(
+        responses.GET,
+        "https://oidc.example.com/userinfo",
+        json={"sub": "very-specific-sub", "email": "user@example.com"},
+    )
 
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION="Bearer some_token")
     response = client.get("/external-api/v1.0/rooms/")
 
     assert response.status_code == 401
+    assert not User.objects.filter(sub="very-specific-sub").exists()
 
 
 @responses.activate
@@ -2449,7 +2461,7 @@ def test_resource_server_authentication_successful(settings):
 
     assert (
         settings.OIDC_RS_BACKEND_CLASS
-        == "core.external_api.authentication.ResourceServerBackend"
+        == "lasuite.oidc_resource_server.backend.ResourceServerBackend"
     )
 
     settings.OIDC_RS_CLIENT_ID = "some_client_id"
@@ -2509,7 +2521,7 @@ def test_resource_server_authentication_successful_when_application_disabled(set
 
     assert (
         settings.OIDC_RS_BACKEND_CLASS
-        == "core.external_api.authentication.ResourceServerBackend"
+        == "lasuite.oidc_resource_server.backend.ResourceServerBackend"
     )
 
     settings.OIDC_RS_CLIENT_ID = "some_client_id"
@@ -2556,9 +2568,11 @@ def test_resource_server_denies_access_with_insufficient_scopes(settings):
     and returns 403 Forbidden when the token is missing required scopes for the endpoint.
     """
 
+    UserFactory(sub="very-specific-sub")
+
     assert (
         settings.OIDC_RS_BACKEND_CLASS
-        == "core.external_api.authentication.ResourceServerBackend"
+        == "lasuite.oidc_resource_server.backend.ResourceServerBackend"
     )
 
     settings.OIDC_RS_CLIENT_ID = "some_client_id"
@@ -3400,6 +3414,13 @@ def test_api_rooms_resource_server_user_creation_is_audited(audit_events, settin
             "scope": "openid lasuite_meet lasuite_meet:rooms:list",
             "active": True,
         },
+    )
+
+    settings.OIDC_OP_USER_ENDPOINT = "https://oidc.example.com/userinfo"
+    responses.add(
+        responses.GET,
+        "https://oidc.example.com/userinfo",
+        json={"sub": "very-specific-sub"},
     )
 
     client = APIClient()

@@ -130,7 +130,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `LOGOUT_REDIRECT_URL`{#LOGOUT_REDIRECT_URL} | No | -- | Redirect after logout |
 | `OIDC_USERINFO_FULLNAME_FIELDS`{#OIDC_USERINFO_FULLNAME_FIELDS} | No | `["given_name", "usual_name"]` | OIDC claims used to build the user's full name |
 | `OIDC_USERINFO_SHORTNAME_FIELD`{#OIDC_USERINFO_SHORTNAME_FIELD} | No | `given_name` | OIDC claim used for the user's short/display name |
-| `OIDC_USERINFO_ESSENTIAL_CLAIMS`{#OIDC_USERINFO_ESSENTIAL_CLAIMS} | No | `[]` | Claims that must be present in the userinfo response |
+| `OIDC_USERINFO_ESSENTIAL_CLAIMS`{#OIDC_USERINFO_ESSENTIAL_CLAIMS} | No | `[]` | Claims that must be present in the userinfo response, at sign-in and when the external API matches or creates the user of an unknown `sub` |
 | `OIDC_VERIFY_SSL`{#OIDC_VERIFY_SSL} | No | `True` | Verify SSL certificates when contacting the OIDC provider |
 | `OIDC_USE_NONCE`{#OIDC_USE_NONCE} | No | `True` | Use nonce to prevent replay attacks |
 | `OIDC_STORE_ID_TOKEN`{#OIDC_STORE_ID_TOKEN} | No | `True` | Store the ID token returned by the OIDC provider |
@@ -395,6 +395,8 @@ Lets an application call the external API with the access token its user got fro
 |---|---|---|---|
 | `OIDC_RS_CLIENT_SECRET`{#OIDC_RS_CLIENT_SECRET} | If used | -- | Client secret for the resource server |
 | `OIDC_RS_CLIENT_ID`{#OIDC_RS_CLIENT_ID} | No | `meet` | Meet's client at the provider, used to call the introspection endpoint |
+| `OIDC_RS_CREATE_USER`{#OIDC_RS_CREATE_USER} | No | `True` | When a token's `sub` is unknown, fetch its userinfo from [`OIDC_OP_USER_ENDPOINT`](#OIDC_OP_USER_ENDPOINT) with that token, unless [`OIDC_RS_FETCH_USERINFO`](#OIDC_RS_FETCH_USERINFO) is off, and match or create the account as at sign-in. Creating one also needs [`OIDC_CREATE_USER`](#OIDC_CREATE_USER) |
+| `OIDC_RS_FETCH_USERINFO`{#OIDC_RS_FETCH_USERINFO} | No | `True` | Fetch the userinfo of an unknown `sub` from [`OIDC_OP_USER_ENDPOINT`](#OIDC_OP_USER_ENDPOINT). When off, the email and names come from the introspection response, when it has them |
 | `OIDC_RS_SCOPES`{#OIDC_RS_SCOPES} | No | `["lasuite_meet"]` | A token must carry at least one of these scopes |
 | `OIDC_RS_SCOPES_PREFIX`{#OIDC_RS_SCOPES_PREFIX} | No | -- | Set it, to `lasuite_meet` for one, when your IdP issues namespaced scopes like `lasuite_meet:rooms:list`: the prefix is stripped from each scope before matching. |
 | `OIDC_RS_AUDIENCE_CLAIM`{#OIDC_RS_AUDIENCE_CLAIM} | No | `client_id` | Token claim used to identify the audience/client |
@@ -411,6 +413,7 @@ These settings connect Meet to the [Menshen token exchange](external-api.md#mens
 | `MENSHEN_CLIENT_ID`{#MENSHEN_CLIENT_ID} | If enabled | -- | Meet's client at Menshen, used to check tokens |
 | `MENSHEN_CLIENT_SECRET`{#MENSHEN_CLIENT_SECRET} | If enabled | -- | Secret of that client |
 | `MENSHEN_TIMEOUT`{#MENSHEN_TIMEOUT} | No | `3.0` | Timeout of Menshen calls, in seconds. An external API request waits for its token to be checked, and a user logging in for theirs to be exchanged: keep it short. |
+| `MENSHEN_CREATE_USER`{#MENSHEN_CREATE_USER} | No | `True` | When a token's `sub` is unknown, match or create the account as at sign-in, from the `sub` and email Menshen reports. Creating one also needs [`OIDC_CREATE_USER`](#OIDC_CREATE_USER) |
 
 ### Add-ons
 

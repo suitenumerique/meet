@@ -224,13 +224,13 @@ On each call, Meet sends the token to [`OIDC_OP_INTROSPECTION_ENDPOINT`](env-var
 - a `scope` containing at least one scope from [`OIDC_RS_SCOPES`](env-variables.md#OIDC_RS_SCOPES);
 - the claim named by [`OIDC_RS_AUDIENCE_CLAIM`](env-variables.md#OIDC_RS_AUDIENCE_CLAIM).
 
-Meet then finds the user by the token's `sub`. When no user has that `sub` and [`OIDC_CREATE_USER`](env-variables.md#OIDC_CREATE_USER) is on, Meet creates one with no email address.
+Meet then finds the user by the token's `sub`. When no user has that `sub` and [`OIDC_RS_CREATE_USER`](env-variables.md#OIDC_RS_CREATE_USER) is on, Meet forwards the token it received to the userinfo endpoint, [`OIDC_OP_USER_ENDPOINT`](env-variables.md#OIDC_OP_USER_ENDPOINT), takes the email and names from the userinfo, then matches or creates the account as at sign-in. If the provider refuses the token there, answers with an error, or returns another `sub` than the introspected one, the call gets 401 `Login failed` and no account is created. With [`OIDC_RS_FETCH_USERINFO`](env-variables.md#OIDC_RS_FETCH_USERINFO) off, Meet makes no userinfo call and takes the email and names from the introspection response, when it has them.
 
 ## Menshen token exchange
 
 Menshen is LaSuite's OAuth 2.0 token exchange server. A LaSuite service exchanges its user's access token there for one whose audience includes Meet, and sends it as `Authorization: Bearer <token>`.
 
-- Meet finds the user by the token's `sub`, or creates one with the token's email when [`OIDC_CREATE_USER`](env-variables.md#OIDC_CREATE_USER) is on. Unless [`OIDC_ALLOW_DUPLICATE_EMAILS`](env-variables.md#OIDC_ALLOW_DUPLICATE_EMAILS) is on, an email another account holds is refused with 401.
+- Meet finds the user by the token's `sub`. When no user has that `sub` and [`MENSHEN_CREATE_USER`](env-variables.md#MENSHEN_CREATE_USER) is on, Meet matches or creates the account as at sign-in, from the `sub` and email Menshen reports. Any other claim listed in [`OIDC_USERINFO_ESSENTIAL_CLAIMS`](env-variables.md#OIDC_USERINFO_ESSENTIAL_CLAIMS), or `email` when Menshen reports none, makes the call fail with 401.
 - Meet ignores every Menshen scope except `meet:room:create`, so a Menshen token can only create rooms.
 
 The settings are in [Environment Variables: Menshen](env-variables.md#external-api-menshen-token-exchange).
