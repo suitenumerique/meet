@@ -31,7 +31,7 @@ export const listWaitingParticipants = async ({
 }
 
 export const useListWaitingParticipants = (
-  roomId: string,
+  roomId: string | undefined,
   queryOptions?: Omit<
     UseQueryOptions<
       WaitingParticipantsResponse,
@@ -47,7 +47,13 @@ export const useListWaitingParticipants = (
     WaitingParticipantsResponse
   >({
     queryKey: [keys.waitingParticipants, roomId],
-    queryFn: () => listWaitingParticipants({ roomId }),
+    queryFn: () => {
+      if (!roomId) {
+        throw new Error('Room ID is required')
+      }
+      return listWaitingParticipants({ roomId })
+    },
+    enabled: !!roomId && (queryOptions?.enabled ?? true),
     ...queryOptions,
   })
 }

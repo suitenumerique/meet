@@ -384,6 +384,36 @@ class RecordingOptions(BaseModel):
     encoding: EncodingConfig | None = None
     model_config = {"extra": "forbid"}
 
+    @field_validator("language")
+    @classmethod
+    def _validate_language(cls, value):
+        """Reject language codes not supported by Whisper."""
+        if value is None:
+            return None
+
+        # Whisper-supported ISO 639-1 language codes
+        # Source: https://github.com/openai/whisper/blob/main/whisper/tokenizer.py
+        supported_languages = {
+            "en", "zh", "de", "es", "ru", "ko", "fr", "ja", "pt", "tr",
+            "pl", "ca", "nl", "ar", "sv", "it", "id", "hi", "fi", "vi",
+            "he", "uk", "el", "ms", "cs", "ro", "da", "hu", "ta", "no",
+            "th", "ur", "hr", "bg", "lt", "la", "mi", "ml", "cy", "sk",
+            "te", "fa", "lv", "bn", "sr", "az", "sl", "kn", "et", "mk",
+            "br", "eu", "is", "hy", "ne", "mn", "bs", "kk", "sq", "sw",
+            "gl", "mr", "pa", "si", "km", "sn", "yo", "so", "af", "oc",
+            "ka", "be", "tg", "sd", "gu", "am", "yi", "lo", "uz", "fo",
+            "ht", "ps", "tk", "nn", "mt", "sa", "lb", "my", "bo", "tl",
+            "mg", "as", "tt", "haw", "ln", "ha", "ba", "jw", "su", "yue",
+        }
+
+        if value not in supported_languages:
+            raise ValueError(
+                f"Invalid language code '{value}'. "
+                f"Must be a valid ISO 639-1 code supported by Whisper."
+            )
+
+        return value
+
 
 class StartRecordingSerializer(BaseValidationOnlySerializer):
     """Validate start recording requests."""

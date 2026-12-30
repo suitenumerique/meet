@@ -19,7 +19,7 @@ export const sortWaitingParticipants = (
 
 export const useWaitingParticipants = () => {
   const roomData = useRoomData()
-  const roomId = roomData?.id || '' // FIXME - bad practice
+  const roomId = roomData?.id
 
   const canManageLobby = useCanManageLobby()
 
@@ -43,6 +43,9 @@ export const useWaitingParticipants = () => {
     participant: WaitingParticipant,
     allowEntry: boolean
   ) => {
+    if (!roomId) {
+      return
+    }
     await enterRoom({
       roomId: roomId,
       allowEntry,
@@ -54,6 +57,9 @@ export const useWaitingParticipants = () => {
   const handleParticipantsEntry = async (
     allowEntry: boolean
   ): Promise<void> => {
+    if (!roomId) {
+      return
+    }
     try {
       await Promise.all(
         waitingParticipants.map((participant) =>

@@ -311,14 +311,11 @@ def test_start_recording_options_language_valid(
     assert recording.options == {"language": value}
 
 
-@pytest.mark.parametrize("value", ["invalid-value", "francais", "123"])
-def test_start_recording_options_language_not_validated(
+@pytest.mark.parametrize("value", ["invalid-value", "francais", "123", "en-us", ""])
+def test_start_recording_options_language_invalid(
     settings, mock_worker_service_factory, mock_worker_manager, value
 ):
-    """Invalid language codes are currently accepted — no format validation yet.
-
-    TODO: tighten this once language validation is introduced.
-    """
+    """Invalid language codes must be rejected."""
     settings.RECORDING_ENABLE = True
     room = RoomFactory()
     user = UserFactory()
@@ -332,7 +329,10 @@ def test_start_recording_options_language_not_validated(
         format="json",
     )
 
-    assert response.status_code == 201
+    assert response.status_code == 400
+    assert "detail" in response.json()
+    # Verify no recording was created
+    assert not Recording.objects.filter(room=room).exists()
 
 
 def test_start_recording_options_language_null(
@@ -1096,3 +1096,167 @@ def test_start_recording_room_encrypted_after_load(
     assert Recording.objects.count() == 0
     mock_worker_service_factory.assert_not_called()
     mock_worker_manager.start.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "zh",  # Chinese
+        "ar",  # Arabic
+        "ko",  # Korean
+        "ja",  # Japanese
+        "pt",  # Portuguese
+        "hi",  # Hindi
+        "yue",  # Cantonese
+    ],
+)
+def test_start_recording_options_language_valid_extended(
+    settings, mock_worker_service_factory, mock_worker_manager, value
+):
+    """Should accept all valid Whisper-supported ISO 639-1 language codes."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/",
+        {"mode": "screen_recording", "options": {"language": value}},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    recording = Recording.objects.get(room=room)
+    assert recording.options == {"language": value}
+
+
+def test_start_recording_options_language_empty_string_rejected(settings):
+    """Empty string language should be rejected."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/",
+        {"mode": "screen_recording", "options": {"language": ""}},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert not Recording.objects.filter(room=room).exists()
+
+
+def test_start_recording_options_language_non_string_rejected(settings):
+    """Non-string language values should be rejected."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/",
+        {"mode": "screen_recording", "options": {"language": 123}},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert not Recording.objects.filter(room=room).exists()
+
+
+def test_start_recording_options_language_unsupported_iso_code(settings):
+    """Should reject valid ISO 639-1 codes not supported by Whisper."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    # "na" is a valid ISO 639-1 code (Nauru) but not supported by Whisper
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/",
+        {"mode": "screen_recording", "options": {"language": "na"}},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert not Recording.objects.filter(room=room).exists()
+
+
+def test_start_recording_options_language_validation_preserves_existing_behavior(
+    settings, mock_worker_service_factory, mock_worker_manager
+):
+    """Ensure valid language requests continue to work as before."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/",
+        {
+            "mode": "screen_recording",
+            "options": {"language": "en", "transcribe": True},
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    recording = Recording.objects.get(room=room)
+    assert recording.options["language"] == "en"
+    assert recording.options["transcribe"] is True
+    assert recording.status == "initiated"
+
+
+def test_start_recording_options_language_does_not_affect_null_behavior(
+    settings, mock_worker_service_factory, mock_worker_manager
+):
+    """Null language (auto-detection) should still work."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/",
+        {"mode": "screen_recording", "options": {"language": None}},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    recording = Recording.objects.get(room=room)
+    assert recording.options == {}
+
+
+def test_start_recording_options_language_does_not_affect_omitted_behavior(
+    settings, mock_worker_service_factory, mock_worker_manager
+):
+    """Omitted language should still work."""
+    settings.RECORDING_ENABLE = True
+    room = RoomFactory()
+    user = UserFactory()
+    room.accesses.create(user=user, role="owner")
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        f"/api/v1.0/rooms/{room.id}/start-recording/",
+        {"mode": "screen_recording", "options": {}},
+        format="json",
+    )
+
+    assert response.status_code == 201
+    recording = Recording.objects.get(room=room)
+    assert recording.options == {}
+
