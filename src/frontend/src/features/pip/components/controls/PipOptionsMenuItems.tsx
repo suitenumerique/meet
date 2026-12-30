@@ -8,6 +8,10 @@ import { useRoomContext, useTrackToggle } from '@livekit/components-react'
 import { useRaisedHand } from '@/features/rooms/livekit/hooks/useRaisedHand'
 import { useTranslation } from 'react-i18next'
 import { Track } from 'livekit-client'
+import {
+  SCREEN_SHARE_CAPTURE_OPTIONS,
+  SCREEN_SHARE_PUBLISH_OPTIONS,
+} from '@/features/rooms/livekit/utils/constants'
 
 type PipOverflowItemsProps = {
   overflowControls: Set<CollapsibleControl>
@@ -24,7 +28,8 @@ export const PipOptionsMenuItems = ({
   const { buttonProps: screenShareProps, enabled: isScreenSharing } =
     useTrackToggle({
       source: Track.Source.ScreenShare,
-      captureOptions: { audio: true, selfBrowserSurface: 'include' },
+      captureOptions: SCREEN_SHARE_CAPTURE_OPTIONS,
+      publishOptions: SCREEN_SHARE_PUBLISH_OPTIONS,
     })
   const { toggle: toggleReactions } = useReactionsToolbar()
   const itemClass = menuRecipe({ icon: true, variant: 'dark' }).item
