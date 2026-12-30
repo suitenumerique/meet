@@ -21,6 +21,7 @@ Saves a video of the meeting.
 A red indicator shows everyone it is running.
 
 - It starts once someone's microphone, camera or screen share is on.
+- Everyone sees how long the recording has been running, in the top left corner.
 - It can stop on its own, at a time limit your Meet server sets.
 - The download link goes by email to whoever started it, the host and the co-hosts. Only they can open it, and it may expire after some days.
 - No email? Ask your administrator, who can find the recording.

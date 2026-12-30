@@ -10,7 +10,9 @@ import {
 import { FeatureFlags } from '@/features/analytics/enums'
 import { Button as RACButton } from 'react-aria-components'
 import { useSidePanel } from '@/features/rooms/livekit/hooks/useSidePanel'
+import { useClockOffset } from '../hooks/useClockOffset'
 import { useRoomMetadata } from '../hooks/useRoomMetadata'
+import { RecordingElapsedTime } from './RecordingElapsedTime'
 import { RecordingStatusIcon } from './RecordingStatusIcon'
 import { useIsRecording } from '@livekit/components-react'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
@@ -52,6 +54,7 @@ export const RecordingStateToast = () => {
 
   const metadata = useRoomMetadata()
   const isRecording = useIsRecording()
+  const clockOffset = useClockOffset()
 
   const key = useMemo(() => {
     if (!metadata?.recording_status || !metadata?.recording_mode) {
@@ -145,6 +148,12 @@ export const RecordingStateToast = () => {
           >
             {t(key)}
           </RACButton>
+        )}
+        {isStarted && metadata?.recording_started_at && (
+          <RecordingElapsedTime
+            startedAt={metadata.recording_started_at}
+            clockOffset={clockOffset}
+          />
         )}
       </div>
     </>

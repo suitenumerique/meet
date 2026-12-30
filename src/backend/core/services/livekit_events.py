@@ -5,6 +5,7 @@
 import json
 import re
 import uuid
+from datetime import UTC, datetime
 from enum import Enum
 from logging import getLogger
 
@@ -117,6 +118,19 @@ def to_recording_event(egress_status):
             egress_status,
         )
     return event
+
+
+def get_recording_started_at(egress_info):
+    """Return when the egress began writing the file, None if not reported.
+
+    `egress_info.started_at` is when the egress service received the request,
+    before it joined the room, so it would overstate the elapsed time.
+    """
+
+    if not egress_info.file_results or not egress_info.file_results[0].started_at:
+        return None
+
+    return datetime.fromtimestamp(egress_info.file_results[0].started_at / 1e9, tz=UTC)
 
 
 def to_ended_recording_event(egress_info):
@@ -248,7 +262,9 @@ class LiveKitEventsService:
         if event is None:
             return
 
-        self.recording_events.handle_update(recording, event)
+        self.recording_events.handle_update(
+            recording, event, started_at=get_recording_started_at(data.egress_info)
+        )
 
     def _handle_egress_ended(self, data):
         """Handle 'egress_ended' event.
@@ -283,7 +299,12 @@ class LiveKitEventsService:
         try:
             room_name = str(recording.room.id)
             RoomManagement.update_metadata(
-                room_name, remove_keys=["recording_mode", "recording_status"]
+                room_name,
+                remove_keys=[
+                    "recording_mode",
+                    "recording_status",
+                    "recording_started_at",
+                ],
             )
         except RoomNotFoundException:
             logger.info(
