@@ -7,4 +7,5 @@ export const STORAGE_KEYS = {
   USER: 'app_user',
   ACCESSIBILITY: 'app_accessibility_settings',
   RECORDING_ENCODING: 'app_recording_encoding',
+  PUSH_TO_TALK: 'app_push_to_talk',
 } as const

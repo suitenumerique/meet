@@ -19,7 +19,15 @@ import {
   saveNoiseReductionEnabled,
   userChoicesStore,
 } from '@/stores/userChoices'
+import {
+  PUSH_TO_TALK_RELEASE_DELAY_OPTIONS,
+  pushToTalkStore,
+  setPushToTalkEnabled,
+  setPushToTalkReleaseDelayMs,
+} from '@/stores/pushToTalk'
+import { PushToTalkKeyRecorder } from '@/features/pushToTalk'
 import { captureEvent } from '@/features/analytics/telemetry'
+import { css } from '@/styled-system/css'
 
 export type AudioTabProps = Pick<DialogProps, 'onOpenChange'> &
   Pick<TabPanelProps, 'id'>
@@ -32,6 +40,8 @@ export const AudioTab = ({ id }: AudioTabProps) => {
 
   const { noiseReductionEnabled, audioDeviceId, audioOutputDeviceId } =
     useSnapshot(userChoicesStore)
+  const { enabled: pushToTalkEnabled, releaseDelayMs } =
+    useSnapshot(pushToTalkStore)
 
   const isSpeaking = useIsSpeaking(localParticipant)
 
@@ -65,6 +75,13 @@ export const AudioTab = ({ id }: AudioTabProps) => {
       }
 
   const noiseReductionAvailable = useNoiseReductionAvailable()
+
+  const releaseDelayItems: DeviceItems = PUSH_TO_TALK_RELEASE_DELAY_OPTIONS.map(
+    (ms) => ({
+      value: String(ms),
+      label: t(`audio.pushToTalk.releaseDelay.options.${ms}`),
+    })
+  )
 
   return (
     <TabPanel padding={'md'} flex id={id}>
@@ -136,6 +153,56 @@ export const AudioTab = ({ id }: AudioTabProps) => {
           <div />
         </RowWrapper>
       )}
+      <RowWrapper heading={t('audio.pushToTalk.heading')}>
+        <div
+          className={css({
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1rem',
+          })}
+        >
+          <div
+            className={css({
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.25rem',
+            })}
+          >
+            <Switch
+              aria-label={t(
+                `audio.pushToTalk.ariaLabel.${pushToTalkEnabled ? 'disable' : 'enable'}`
+              )}
+              isSelected={pushToTalkEnabled}
+              onChange={(v) => {
+                setPushToTalkEnabled(v)
+              }}
+            >
+              {t('audio.pushToTalk.label')}
+            </Switch>
+            <Text variant="smNote">{t('audio.pushToTalk.description')}</Text>
+          </div>
+          {pushToTalkEnabled && (
+            <>
+              <PushToTalkKeyRecorder />
+              <Field
+                type="select"
+                label={t('audio.pushToTalk.releaseDelay.label')}
+                description={t('audio.pushToTalk.releaseDelay.description')}
+                items={releaseDelayItems}
+                selectedKey={String(releaseDelayMs)}
+                onSelectionChange={(key) => {
+                  setPushToTalkReleaseDelayMs(Number(key))
+                }}
+                wrapperProps={{
+                  noMargin: true,
+                  fullWidth: true,
+                }}
+              />
+            </>
+          )}
+        </div>
+        <div />
+      </RowWrapper>
     </TabPanel>
   )
 }

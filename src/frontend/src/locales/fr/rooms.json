@@ -884,5 +884,23 @@
   },
   "participantTile": {
     "screenShare": "Écran de {{name}}"
+  },
+  "pushToTalk": {
+    "buttonTooltip": "Appuyer pour parler : maintenez {{key}} ou le bouton pour parler",
+    "pill": {
+      "idle": "Maintenir pour parler",
+      "speaking": "Micro actif · Relâcher",
+      "idleMobile": "Maintenez le bouton micro pour parler",
+      "speakingMobile": "Micro actif"
+    },
+    "quickToggle": {
+      "label": "Appuyer pour parler",
+      "on": "Activé",
+      "off": "Désactivé"
+    },
+    "announced": {
+      "enabled": "Mode appuyer pour parler activé. Maintenez {{key}} pour parler.",
+      "disabled": "Mode appuyer pour parler désactivé."
+    }
   }
 }

@@ -1,5 +1,6 @@
 import type { Shortcut } from './types'
 import { isMacintosh } from '@/utils/livekit'
+import { formatPushToTalkKeyLabel } from '@/features/pushToTalk/utils'
 
 // Visible label for a shortcut (uses ⌘/Ctrl prefix when needed).
 export const formatShortcutLabel = (shortcut?: Shortcut) => {
@@ -51,12 +52,6 @@ export const formatShortcutLabelForSR = (
   return parts.join(` ${plusLabel} `)
 }
 
-// Extract displayable key name from KeyboardEvent.code (ex: KeyV -> V).
-export const getKeyLabelFromCode = (code?: string) => {
-  if (!code) return ''
-  if (code.startsWith('Key') && code.length === 4) return code.slice(3)
-  if (code.startsWith('Digit') && code.length === 6) return code.slice(5)
-  if (code === 'Space') return '␣'
-  if (code.startsWith('Arrow')) return code.slice(5) // Up, Down, Left, Right
-  return code
-}
+// Extract displayable key name from KeyboardEvent.code (ex: KeyV -> V, Space -> Space).
+export const getKeyLabelFromCode = (code?: string) =>
+  formatPushToTalkKeyLabel(code)
