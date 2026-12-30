@@ -831,7 +831,14 @@
     "currentZoomLevel": "Zoom {{level}} %",
     "panHint": "Zoom {{level}} %. Arraste com o mouse ou volte o foco para o compartilhamento de tela e use as setas do teclado para navegar pela imagem.",
     "fullScreenEntered": "Tela cheia ativada",
-    "fullScreenExited": "Tela cheia desativada"
+    "fullScreenExited": "Tela cheia desativada",
+    "openInSeparateWindow": "Abrir em uma janela separada",
+    "closeSeparateWindow": "Trazer o compartilhamento de tela de volta para a reunião",
+    "separateWindowOpened": "Compartilhamento de tela aberto em uma janela separada",
+    "separateWindowClosed": "Compartilhamento de tela trazido de volta para a reunião",
+    "separateWindowBlocked": "O navegador bloqueou a janela separada. Permita pop-ups para este site e tente novamente.",
+    "separateWindowTitle": "Compartilhamento de tela de {{name}}",
+    "separateWindowLabel": "Compartilhamento de tela de {{name}} em uma janela separada"
   },
   "shortcutsPanel": {
     "title": "Atalhos de teclado",
