@@ -71,7 +71,8 @@
         "items": {
           "high": "Hohe Auflösung (automatisch)",
           "medium": "Mittlere Auflösung",
-          "low": "Niedrige Auflösung"
+          "low": "Niedrige Auflösung",
+          "off": "Kein Kameravideo (spart Daten)"
         }
       }
     },

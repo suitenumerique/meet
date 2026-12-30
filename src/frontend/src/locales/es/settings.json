@@ -71,7 +71,8 @@
         "items": {
           "high": "Alta definición (automática)",
           "medium": "Definición estándar",
-          "low": "Baja definición"
+          "low": "Baja definición",
+          "off": "Sin cámaras (ahorra datos)"
         }
       }
     },

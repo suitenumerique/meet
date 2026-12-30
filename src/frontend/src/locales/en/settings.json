@@ -71,7 +71,8 @@
         "items": {
           "high": "High definition (automatic)",
           "medium": "Standard definition",
-          "low": "Low definition"
+          "low": "Low definition",
+          "off": "No camera video (saves data)"
         }
       }
     },

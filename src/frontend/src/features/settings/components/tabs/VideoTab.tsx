@@ -132,6 +132,7 @@ export const VideoTab = ({ id }: VideoTabProps) => {
         value: VideoQuality.LOW.toString(),
         label: t('resolution.subscribe.items.low'),
       },
+      { value: 'off', label: t('resolution.subscribe.items.off') },
     ]
   }, [t])
 
@@ -213,7 +214,7 @@ export const VideoTab = ({ id }: VideoTabProps) => {
           selectedKey={videoSubscribeQuality?.toString()}
           onSelectionChange={(key) => {
             if (key == undefined) return
-            saveVideoSubscribeQuality(Number(String(key)))
+            saveVideoSubscribeQuality(key === 'off' ? key : Number(key))
           }}
           style={{
             width: '100%',
