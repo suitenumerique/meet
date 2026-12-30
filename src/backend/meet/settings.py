@@ -1521,6 +1521,11 @@ class Base(Configuration):
             "menshen_client": {
                 "level": "INFO",
             },
+            # httpx2 logs each request's full URL at INFO, presigned upload URLs
+            # and their signatures included.
+            "httpx2": {
+                "level": "WARNING",
+            },
         },
     }
 
