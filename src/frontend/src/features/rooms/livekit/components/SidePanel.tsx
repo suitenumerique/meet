@@ -9,6 +9,7 @@ import { ParticipantsList } from '@/features/participants/components/Participant
 import { PanelId, useSidePanel } from '../hooks/useSidePanel'
 import React, { ReactNode, useCallback, useRef } from 'react'
 import { Chat } from '@/features/chat/components/Chat'
+import { Scratchpad } from '@/features/scratchpad'
 import { Effects } from './effects/Effects'
 import { Admin } from './Admin'
 import { Tools } from './Tools'
@@ -171,6 +172,7 @@ export const SidePanel = () => {
     isParticipantsOpen,
     isEffectsOpen,
     isChatOpen,
+    isScratchpadOpen,
     isSidePanelOpen,
     isToolsOpen,
     isAdminOpen,
@@ -192,7 +194,12 @@ export const SidePanel = () => {
   }, [])
 
   const handlePanelOpened = useCallback(() => {
-    if (activePanelId === PanelId.CHAT) return
+    if (
+      activePanelId === PanelId.CHAT ||
+      activePanelId === PanelId.SCRATCHPAD
+    ) {
+      return
+    }
     focusAside()
   }, [activePanelId, focusAside])
 
@@ -228,6 +235,9 @@ export const SidePanel = () => {
       </Panel>
       <Panel isOpen={isChatOpen}>
         <Chat />
+      </Panel>
+      <Panel isOpen={isScratchpadOpen}>
+        <Scratchpad />
       </Panel>
       <Panel isOpen={isToolsOpen} keepAlive={true}>
         <Tools />

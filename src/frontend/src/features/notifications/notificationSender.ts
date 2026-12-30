@@ -89,10 +89,11 @@ export const subscribeToNotifications = (
     payload,
     sender,
     _kind,
-    _topic,
+    topic,
     _encryptionType,
     senderIdentity
   ) => {
+    if (topic) return
     const notification = decodeNotificationDataReceived(payload)
     if (!notification) return
 
