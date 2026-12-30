@@ -6,6 +6,7 @@ import random
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.test.utils import override_settings
 from django.utils import timezone
 
 import pytest
@@ -882,3 +883,47 @@ def test_api_rooms_update_encryption_mode_recording_of_another_room(
     assert room.encryption_mode == EncryptionMode.BASIC
     mock_sync_room_metadata.assert_called_once()
     mock_sync_dispatch_rule.assert_called_once()
+
+
+@patch.object(RoomManagement, "update_metadata")
+def test_api_rooms_update_public_not_allowed(mock_update_metadata, settings):
+    """An access level the instance forbids should be rejected."""
+    settings.ALLOW_PUBLIC_ROOMS = False
+    user = UserFactory()
+    room = RoomFactory(
+        access_level=RoomAccessLevel.RESTRICTED,
+        users=[(user, random.choice(["administrator", "owner"]))],
+    )
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.patch(
+        f"/api/v1.0/rooms/{room.id!s}/",
+        {"access_level": RoomAccessLevel.PUBLIC},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    room.refresh_from_db()
+    assert room.access_level == RoomAccessLevel.RESTRICTED
+    mock_update_metadata.assert_not_called()
+
+
+@patch.object(RoomManagement, "sync_room_metadata")
+@override_settings(ALLOW_PUBLIC_ROOMS=False)
+def test_api_rooms_update_stores_the_level_it_is_given(_mock_sync_room_metadata):
+    """Patching a level the admin chose stores it, the level in force included."""
+    user = UserFactory()
+    room = RoomFactory(access_level=RoomAccessLevel.PUBLIC, users=[(user, "owner")])
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.patch(
+        f"/api/v1.0/rooms/{room.id!s}/",
+        {"access_level": RoomAccessLevel.TRUSTED},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    room.refresh_from_db()
+    assert room.access_level == RoomAccessLevel.TRUSTED

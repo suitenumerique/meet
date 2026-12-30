@@ -8,6 +8,7 @@ from unittest import mock
 from django.conf import settings
 from django.core.cache import cache
 from django.db import DatabaseError
+from django.test.utils import override_settings
 
 import pytest
 from rest_framework.test import APIClient
@@ -769,3 +770,39 @@ def test_api_rooms_create_encryption_mode_unknown(settings):
     assert response.status_code == 400
     assert response.json() == {"encryption_mode": ['"advanced" is not a valid choice.']}
     assert Room.objects.exists() is False
+
+
+def test_api_rooms_create_public_not_allowed(settings):
+    """Creating a public room should be rejected where the instance forbids them."""
+    settings.ALLOW_PUBLIC_ROOMS = False
+    client = APIClient()
+    client.force_login(UserFactory())
+
+    response = client.post(
+        "/api/v1.0/rooms/",
+        {"name": "my room", "access_level": RoomAccessLevel.PUBLIC},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert not Room.objects.exists()
+
+
+@override_settings(ALLOW_PUBLIC_ROOMS=False)
+def test_api_rooms_create_forbidden_user_default_falls_back_to_the_instance_default():
+    """A stored default the instance forbids no longer seeds the room's level."""
+    user = UserFactory(default_room_access_level=RoomAccessLevel.PUBLIC)
+    client = APIClient()
+    client.force_login(user)
+
+    # The instance default is read off the model field at import, so the
+    # assertion needs it moved to tell the fallback from the stored default.
+    with mock.patch.object(
+        Room._meta.get_field("access_level"),
+        "default",
+        RoomAccessLevel.TRUSTED,
+    ):
+        response = client.post("/api/v1.0/rooms/", {"name": "my room"})
+
+    assert response.status_code == 201
+    assert Room.objects.get().access_level == RoomAccessLevel.TRUSTED
