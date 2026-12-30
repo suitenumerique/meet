@@ -57,6 +57,7 @@
     },
     "resolution": {
       "heading": "Resolución",
+      "overridden": "Definida por el modo de rendimiento activado más abajo. Desactívalo para volver a elegir.",
       "publish": {
         "label": "Selecciona tu resolución de envío (máx.)",
         "items": {
@@ -73,6 +74,17 @@
           "medium": "Definición estándar",
           "low": "Baja definición"
         }
+      }
+    },
+    "performance": {
+      "heading": "Rendimiento",
+      "cpu": {
+        "label": "Modo de procesador limitado",
+        "description": "Para un dispositivo lento o que se calienta. Envía tu cámara en definición estándar con menos imágenes por segundo y recibe las demás cámaras en baja definición. Se activa automáticamente cuando tu dispositivo está sobrecargado. Válido para esta reunión."
+      },
+      "connection": {
+        "label": "Modo de conexión limitada",
+        "description": "Para una red débil o inestable. Envía tu cámara en baja definición y recibe las demás cámaras en baja definición, para mantener el sonido claro. Válido para esta reunión."
       }
     },
     "permissionsRequired": "Permisos necesarios"

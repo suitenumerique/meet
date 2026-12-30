@@ -57,6 +57,7 @@
     },
     "resolution": {
       "heading": "Resolutie",
+      "overridden": "Ingesteld door de prestatiemodus die hieronder is ingeschakeld. Schakel deze uit om opnieuw te kiezen.",
       "publish": {
         "label": "Selecteer uw verzendresolutie (max.)",
         "items": {
@@ -73,6 +74,17 @@
           "medium": "Standaarddefinitie",
           "low": "Lage definitie"
         }
+      }
+    },
+    "performance": {
+      "heading": "Prestaties",
+      "cpu": {
+        "label": "Modus voor beperkte rekenkracht",
+        "description": "Voor een traag of oververhit apparaat. Verzendt uw camera in standaarddefinitie met minder beelden per seconde en ontvangt de andere camera's in lage definitie. Wordt automatisch ingeschakeld wanneer uw apparaat overbelast is. Geldt voor deze vergadering."
+      },
+      "connection": {
+        "label": "Modus voor zwakke verbinding",
+        "description": "Voor een zwak of instabiel netwerk. Verzendt uw camera in lage definitie en ontvangt de andere camera's in lage definitie, zodat het geluid helder blijft. Geldt voor deze vergadering."
       }
     },
     "permissionsRequired": "Machtigingen vereist"

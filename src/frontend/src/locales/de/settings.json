@@ -57,6 +57,7 @@
     },
     "resolution": {
       "heading": "Auflösung",
+      "overridden": "Durch den unten aktivierten Leistungsmodus festgelegt. Deaktiviere ihn, um wieder selbst zu wählen.",
       "publish": {
         "label": "Wähle die maximale Auflösung beim Senden",
         "items": {
@@ -73,6 +74,17 @@
           "medium": "Mittlere Auflösung",
           "low": "Niedrige Auflösung"
         }
+      }
+    },
+    "performance": {
+      "heading": "Leistung",
+      "cpu": {
+        "label": "Modus für geringe Rechenleistung",
+        "description": "Für ein langsames oder überhitztes Gerät. Sendet deine Kamera in mittlerer Auflösung mit weniger Bildern pro Sekunde und empfängt die anderen Kameras in niedriger Auflösung. Wird automatisch aktiviert, wenn dein Gerät überlastet ist. Gilt für diese Besprechung."
+      },
+      "connection": {
+        "label": "Modus für schwache Verbindung",
+        "description": "Für ein schwaches oder instabiles Netzwerk. Sendet deine Kamera in niedriger Auflösung und empfängt die anderen Kameras in niedriger Auflösung, damit der Ton klar bleibt. Gilt für diese Besprechung."
       }
     },
     "permissionsRequired": "Berechtigungen erforderlich"

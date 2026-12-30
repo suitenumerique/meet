@@ -174,13 +174,13 @@ On a Mac, allow your browser to record the screen in **System Settings → Priva
 
 In a meeting, open **More Options** → **Settings**.
 
-Everything there stays in the browser you set it in, your name included. Only the language is also saved to your account, once you are signed in.
+Everything there stays in the browser you set it in, your name included. Only the language is also saved to your account, once you are signed in, and the low CPU and low connection modes last for the meeting only.
 
 | Tab | What you can change |
 |---|---|
 | Profile | Your name |
 | Audio | Microphone, speakers, noise suppression *(beta)* |
-| Video | Camera and resolution |
+| Video | Camera, resolution, and the [low CPU and low connection modes](guides/phone-or-weak-connection.md#sound-breaking-up) |
 | General | Language, leaving when alone, joining large meetings muted |
 | Notifications | Sounds |
 | Shortcuts | The list of [keyboard shortcuts](accessibility.md#keyboard) |

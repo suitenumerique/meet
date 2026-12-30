@@ -54,7 +54,7 @@ The echo comes from someone else's speakers feeding back into their microphone, 
 
 ### Others sound choppy
 
-Usually a network problem on one side. Close bandwidth-heavy tabs and apps, move closer to the Wi-Fi router, or ask the choppy participant to check their connection.
+Usually a network problem on one side. Close bandwidth-heavy tabs and apps, move closer to the Wi-Fi router, or ask the choppy participant to check their connection. If it is yours, turn on the [low connection mode](user/guides/phone-or-weak-connection.md#sound-breaking-up).
 
 ### How do I check my connection before a meeting?
 

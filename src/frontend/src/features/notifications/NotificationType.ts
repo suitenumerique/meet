@@ -25,4 +25,7 @@ export enum NotificationType {
   PermissionsRemoved = 'permissionsRemoved',
   RoleChanged = 'roleChanged',
   SpeakerChanged = 'speakerChanged',
+  CpuConstrained = 'cpuConstrained',
+  ConnectionConstrained = 'connectionConstrained',
+  ConnectionRecovered = 'connectionRecovered',
 }

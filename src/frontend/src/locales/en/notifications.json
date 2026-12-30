@@ -18,6 +18,18 @@
     "auto": "You have joined a large meeting. Your microphone has been automatically muted.",
     "dismiss": "Unmute"
   },
+  "cpuConstrained": {
+    "message": "Your device is running low on processing power. Video quality has been reduced to keep the call smooth.",
+    "action": "Keep original quality"
+  },
+  "connectionConstrained": {
+    "message": "Your connection is unstable. Low connection mode reduces video quality to keep the sound clear.",
+    "action": "Turn on low connection mode"
+  },
+  "connectionRecovered": {
+    "message": "Your connection looks stable again. You can go back to your usual video quality.",
+    "action": "Turn off low connection mode"
+  },
   "reaction": {
     "description": "{{name}} reacted with {{emoji}}"
   },

@@ -18,6 +18,18 @@
     "auto": "Acabas de unirte a una reunión numerosa. Tu micrófono se ha silenciado automáticamente.",
     "dismiss": "Reactivar el micrófono"
   },
+  "cpuConstrained": {
+    "message": "A tu dispositivo le falta potencia. Se ha reducido la calidad del vídeo para mantener la fluidez de la llamada.",
+    "action": "Mantener la calidad original"
+  },
+  "connectionConstrained": {
+    "message": "Tu conexión es inestable. El modo de conexión limitada reduce la calidad del vídeo para mantener el sonido claro.",
+    "action": "Activar el modo de conexión limitada"
+  },
+  "connectionRecovered": {
+    "message": "Tu conexión parece estable de nuevo. Puedes volver a tu calidad de vídeo habitual.",
+    "action": "Desactivar el modo de conexión limitada"
+  },
   "reaction": {
     "description": "{{name}} ha reaccionado con {{emoji}}"
   },
