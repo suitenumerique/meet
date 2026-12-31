@@ -25,10 +25,16 @@ export const statusSquareClass: Record<ConnectionTestStepStatus, string> = {
  * failure and warning.
  */
 export const statusTextClass: Record<ConnectionTestStepStatus, string> = {
-  pending: css({ color: 'greyscale.600' }),
-  running: css({ color: 'greyscale.700' }),
-  success: css({ color: 'greyscale.1000' }),
-  warning: css({ color: 'warning', fontWeight: 'medium' }),
-  failed: css({ color: 'danger.600', fontWeight: 'medium' }),
-  skipped: css({ color: 'greyscale.600' }),
+  pending: css({ color: 'gray.600' }),
+  running: css({ color: 'gray.750' }),
+  success: css({ color: 'gray.850' }),
+  warning: css({
+    color: 'content.semantic.warning.secondary',
+    fontWeight: 'medium',
+  }),
+  failed: css({
+    color: 'content.semantic.error.secondary',
+    fontWeight: 'medium',
+  }),
+  skipped: css({ color: 'gray.600' }),
 }

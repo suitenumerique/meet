@@ -69,7 +69,7 @@ const labelClass = css({
 const valueClass = css({
   fontFamily: 'mono',
   textStyle: 'xs',
-  color: 'greyscale.600',
+  color: 'gray.600',
   overflowWrap: 'anywhere',
 })
 
