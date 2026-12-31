@@ -18,6 +18,7 @@ export const CreateMeetingMenu = () => {
     <>
       <Menu>
         <Button variant="primary" data-attr="create-meeting">
+          <Icon name="meet" size={20} />
           {t('createMeeting')}
         </Button>
         <RACMenu>

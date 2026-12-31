@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { DialogTrigger } from 'react-aria-components'
-import { Button } from '@/primitives'
+import { Button, Icon } from '@/primitives'
 import { styled } from '@/styled-system/jsx'
 import { Screen } from '@/layout/Screen'
 import { UserAware } from '@/features/auth/components/UserAware'
@@ -214,6 +214,7 @@ const Home = () => {
                         : undefined, // Temporary, Align with ProConnect Button fixed height
                   }}
                 >
+                  <Icon name="login" size={20} />
                   {t('joinMeeting')}
                 </Button>
                 <JoinMeetingDialog />
