@@ -15,7 +15,6 @@ from livekit.agents import (
     JobContext,
     JobProcess,
     JobRequest,
-    RoomIO,
     TurnHandlingOptions,
     WorkerOptions,
     WorkerPermissions,
@@ -44,6 +43,8 @@ STT_PROVIDERS = ("deepgram", "kyutai", "voxtral-vllm", "nemotron")
 
 SESSION_DRAIN_TIMEOUT_S = 15.0
 SUBTITLE_IDLE_TIMEOUT_S = float(os.getenv("SUBTITLE_IDLE_TIMEOUT_S", "30"))
+SESSION_RETRY_INITIAL_DELAY_S = 2.0
+SESSION_RETRY_MAX_DELAY_S = 60.0
 
 
 def validate_configuration() -> None:
@@ -151,6 +152,8 @@ class MultiUserTranscriber:
         self.ctx = ctx
         self._sessions: dict[str, AgentSession] = {}
         self._starting: dict[str, asyncio.Task] = {}
+        self._retrying: dict[str, asyncio.Task] = {}
+        self._retry_attempts: dict[str, int] = {}
         self._tasks: set[asyncio.Task] = set()
         self._idle_timer: asyncio.TimerHandle | None = None
 
@@ -198,26 +201,44 @@ class MultiUserTranscriber:
             return
 
         logger.info(f"starting session for {identity}")
+        self._start_session_task(participant)
+
+    def _start_session_task(self, participant: rtc.RemoteParticipant) -> None:
+        """Start a session and track the task by participant identity."""
+        identity = participant.identity
         task = asyncio.create_task(self._start_session(participant))
         self._starting[identity] = task
         self._tasks.add(task)
-        task.add_done_callback(lambda t, i=identity: self._starting.pop(i, None))
+
+        def on_done(completed: asyncio.Task, participant_identity: str = identity):
+            if self._starting.get(participant_identity) is completed:
+                self._starting.pop(participant_identity, None)
+
+        task.add_done_callback(on_done)
         task.add_done_callback(
             done_callback(
-                logger,
-                self._tasks,
-                f"start transcription session for {identity}",
+                logger, self._tasks, f"start transcription session for {identity}"
             )
         )
 
     def on_participant_disconnected(self, participant: rtc.RemoteParticipant):
         """Handle participant disconnection by closing transcription session."""
-        if (start_task := self._starting.pop(participant.identity, None)) is not None:
-            logger.info(f"cancelling pending session start for {participant.identity}")
-            start_task.cancel()
-            return
+        identity = participant.identity
+        if (start_task := self._starting.pop(identity, None)) is not None:
+            if not start_task.done():
+                logger.info("cancelling pending session start for %s", identity)
+                start_task.cancel()
+                self._retry_attempts.pop(identity, None)
+                if (retry_task := self._retrying.pop(identity, None)) is not None:
+                    retry_task.cancel()
+                return
 
-        if (session := self._sessions.pop(participant.identity, None)) is None:
+        self._retry_attempts.pop(identity, None)
+
+        if (retry_task := self._retrying.pop(identity, None)) is not None:
+            retry_task.cancel()
+
+        if (session := self._sessions.pop(identity, None)) is None:
             return
 
         logger.info(f"closing session for {participant.identity}")
@@ -231,49 +252,137 @@ class MultiUserTranscriber:
             )
         )
 
-    async def _start_session(self, participant: rtc.RemoteParticipant) -> AgentSession:
-        """Create and start transcription session for participant.
+    def _participant_is_present(self, identity: str) -> bool:
+        return any(
+            p.identity == identity for p in self.ctx.room.remote_participants.values()
+        )
 
-        Deduplication happens synchronously in on_participant_connected via
-        self._starting; by the time this coroutine runs, the identity is
-        already reserved.
-        """
+    def _next_retry_delay(self, identity: str) -> float:
+        attempt = self._retry_attempts.get(identity, 0)
+        self._retry_attempts[identity] = attempt + 1
+        return min(
+            SESSION_RETRY_INITIAL_DELAY_S * (2**attempt), SESSION_RETRY_MAX_DELAY_S
+        )
+
+    async def _start_session(self, participant: rtc.RemoteParticipant) -> None:
+        """Start a participant session, retrying failures with backoff."""
+        identity = participant.identity
         vad = self.ctx.proc.userdata.get("vad", None)
-        session = AgentSession(
-            vad=session_vad(vad),
-            turn_handling=turn_handling(session_vad(vad)),
-            user_away_timeout=None,
-        )
-        room_io = RoomIO(
-            agent_session=session,
-            room=self.ctx.room,
-            participant=participant,
-            options=lk_room_io.RoomOptions(
-                text_input=False,
-                audio_input=audio_input_options(),
-                audio_output=False,
-                text_output=True,
-            ),
-        )
-        try:
-            await room_io.start()
-            await session.start(
-                agent=Transcriber(
-                    participant_identity=participant.identity,
-                    vad=vad,
-                )
+
+        while self._participant_is_present(identity):
+            session = AgentSession(
+                vad=session_vad(vad),
+                turn_handling=turn_handling(session_vad(vad)),
+                user_away_timeout=None,
             )
-        except BaseException:
-            with contextlib.suppress(Exception):
-                await session.aclose()
-            raise
-        self._sessions[participant.identity] = session
-        return session
+            session.on(
+                "close",
+                lambda event, s=session: self._on_session_close(identity, s, event),
+            )
+            self._sessions[identity] = session
+            try:
+                await session.start(
+                    agent=Transcriber(participant_identity=identity, vad=vad),
+                    room=self.ctx.room,
+                    room_options=lk_room_io.RoomOptions(
+                        text_input=False,
+                        audio_input=audio_input_options(),
+                        audio_output=False,
+                        text_output=True,
+                        participant_identity=identity,
+                    ),
+                )
+                # A recovered session starts a fresh retry cycle. Keep a long
+                # running participant from inheriting the capped delay if a
+                # later, unrelated provider failure closes this session.
+                self._retry_attempts.pop(identity, None)
+                return
+            except asyncio.CancelledError:
+                if self._sessions.get(identity) is session:
+                    self._sessions.pop(identity, None)
+                with contextlib.suppress(Exception):
+                    await session.aclose()
+                raise
+            except Exception:
+                if self._sessions.get(identity) is session:
+                    self._sessions.pop(identity, None)
+                logger.exception(
+                    "Failed to start transcription session for %s", identity
+                )
+                with contextlib.suppress(Exception):
+                    await session.aclose()
+
+                if not self._participant_is_present(identity):
+                    return
+                delay = self._next_retry_delay(identity)
+                logger.info(
+                    "Retrying transcription session for %s in %.0fs", identity, delay
+                )
+                await asyncio.sleep(delay)
+
+    def _on_session_close(self, identity: str, session: AgentSession, event) -> None:
+        """Restart a participant session when its STT or agent closes with an error."""
+        if event.error is None or not self._participant_is_present(identity):
+            return
+        if identity in self._retrying:
+            return
+
+        delay = self._next_retry_delay(identity)
+        logger.warning(
+            "Transcription session for %s closed with error %s; retrying in %.0fs",
+            identity,
+            event.error,
+            delay,
+        )
+        task = asyncio.create_task(self._restart_session(identity, session, delay))
+        self._retrying[identity] = task
+        self._tasks.add(task)
+
+        def on_done(completed: asyncio.Task, participant_identity: str = identity):
+            if self._retrying.get(participant_identity) is completed:
+                self._retrying.pop(participant_identity, None)
+
+        task.add_done_callback(on_done)
+        task.add_done_callback(
+            done_callback(
+                logger, self._tasks, f"restart transcription session for {identity}"
+            )
+        )
+
+    async def _restart_session(
+        self, identity: str, closed_session: AgentSession, delay: float
+    ) -> None:
+        """Wait with backoff, then replace a failed session if participant remains."""
+        await asyncio.sleep(delay)
+        if not self._participant_is_present(identity):
+            return
+
+        starting = self._starting.get(identity)
+        if starting is not None and starting is not asyncio.current_task():
+            await asyncio.gather(starting, return_exceptions=True)
+        if not self._participant_is_present(identity):
+            return
+
+        current_session = self._sessions.get(identity)
+        if current_session is not None and current_session is not closed_session:
+            return
+        if self._sessions.get(identity) is closed_session:
+            self._sessions.pop(identity, None)
+        if identity not in self._starting:
+            participant = next(
+                p
+                for p in self.ctx.room.remote_participants.values()
+                if p.identity == identity
+            )
+            self._start_session_task(participant)
 
     async def _close_session(self, sess: AgentSession) -> None:
         """Close and cleanup transcription session."""
         try:
             await asyncio.wait_for(sess.drain(), timeout=SESSION_DRAIN_TIMEOUT_S)
+        except RuntimeError:
+            # A session closed itself after an unrecoverable provider error.
+            return
         except TimeoutError:
             logger.warning(
                 "session drain timed out after %.0fs; forcing close",
