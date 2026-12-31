@@ -55,6 +55,7 @@ export const Info = () => {
       <ParticipantsCollapsibleSection
         heading={t('roomInformation.title')}
         isList={false}
+        defaultOpen={false}
       >
         <div
           className={css({
@@ -100,6 +101,7 @@ export const Info = () => {
         heading={t('attachments.title')}
         count={0}
         isList={false}
+        defaultOpen={false}
       >
         <Text
           as="p"

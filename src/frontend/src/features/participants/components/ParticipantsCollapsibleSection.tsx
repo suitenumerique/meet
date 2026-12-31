@@ -81,6 +81,8 @@ export type ParticipantsCollapsibleSectionProps = {
   children: ReactNode
   /** Whether the children are the items of a list. */
   isList?: boolean
+  /** Whether the section starts opened. */
+  defaultOpen?: boolean
 }
 
 export const ParticipantsCollapsibleSection = ({
@@ -89,8 +91,9 @@ export const ParticipantsCollapsibleSection = ({
   action,
   children,
   isList = true,
+  defaultOpen = true,
 }: ParticipantsCollapsibleSectionProps) => {
-  const [isOpen, setIsOpen] = useState(true)
+  const [isOpen, setIsOpen] = useState(defaultOpen)
   const listId = useId()
   return (
     <Container>
