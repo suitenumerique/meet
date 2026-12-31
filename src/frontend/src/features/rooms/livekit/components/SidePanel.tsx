@@ -110,7 +110,7 @@ const StyledSidePanel = React.forwardRef<HTMLElement, StyledSidePanelProps>(
             aria-label={backButtonLabel}
             onPress={onBack}
           >
-            <Icon name="arrow-left" size={20} />
+            <Icon name="chevron-left" />
           </Button>
         )}
         <Heading
