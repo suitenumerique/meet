@@ -12,17 +12,19 @@ const StyledContainer = styled('div', {
     gap: '0.75rem',
     padding: '0.75rem 0.25rem',
     marginTop: '0.5rem',
-    borderTop: '1px solid',
+    // longhands, so that the color below is not reset by a shorthand
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
     minHeight: '2.5rem',
   },
   variants: {
     theme: {
       light: {
-        borderColor: 'gray.100',
+        borderTopColor: 'gray.100',
         color: 'gray.600',
       },
       dark: {
-        borderColor: 'gray.550',
+        borderTopColor: 'gray.550',
         color: 'rgba(255 255 255 / 0.7)',
       },
     },

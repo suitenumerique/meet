@@ -24,15 +24,17 @@ const StyledContainer = styled('div', {
     gap: '0.5rem',
     paddingTop: '0.5rem',
     marginTop: '0.5rem',
-    borderTop: '1px solid',
+    // longhands, so that the color below is not reset by a shorthand
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
   },
   variants: {
     theme: {
       light: {
-        borderColor: 'gray.100',
+        borderTopColor: 'gray.100',
       },
       dark: {
-        borderColor: 'gray.550',
+        borderTopColor: 'gray.550',
       },
     },
   },
