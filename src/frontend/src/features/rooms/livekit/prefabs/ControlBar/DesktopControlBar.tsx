@@ -56,11 +56,7 @@ export function DesktopControlBar({
       className={css({
         width: '100vw',
         display: 'flex',
-        alignItems: 'center',
-        // The room leaves this height to the bar: its buttons are centered
-        // in it, as far from the tiles as from the bottom of the window.
-        height: 'var(--sizes-room-control-bar)',
-        paddingInline: '1.125rem',
+        padding: '1.125rem',
       })}
     >
       <div
