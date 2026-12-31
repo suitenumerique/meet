@@ -17,6 +17,8 @@ import { BackgroundProcessorFactory } from '../livekit/components/blur'
 import { useEffectsPreload } from '../livekit/hooks/useEffectsPreload'
 import { Lobby } from './Lobby'
 import { openPermissionsDialog } from '@/stores/permissions'
+import { userStore } from '@/stores/user'
+import { useUser } from '@/features/auth/api/useUser'
 import { isSafari } from '@/utils/livekit'
 import { reportError } from '@/features/analytics/telemetry'
 import {
@@ -90,6 +92,22 @@ const styles = {
     backgroundImage:
       'linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 35%, rgba(0, 0, 0, 0.1) 75%, rgba(0, 0, 0, 0) 100%)',
     zIndex: 1,
+  }),
+  // Name the participant will have in the meeting, written over the top
+  // gradient as on a participant tile.
+  previewName: css({
+    position: 'absolute',
+    top: '1rem',
+    left: '1.25rem',
+    maxWidth: 'calc(100% - 2.5rem)',
+    zIndex: 2,
+    margin: 0,
+    color: 'white',
+    fontWeight: 'medium',
+    textStyle: 'body',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
   }),
   previewAspect: css({
     position: 'relative',
@@ -321,6 +339,11 @@ const VideoPreview = ({
   const { t } = useTranslation('rooms', { keyPrefix: 'join' })
   const { audioEnabled, videoEnabled } = useSnapshot(userChoicesStore)
 
+  // same resolution as the name sent when joining
+  const { username } = useSnapshot(userStore)
+  const { user } = useUser()
+  const displayName = username || user?.full_name
+
   const cameraDenied = useCannotUseDevice('videoinput')
   const micDenied = useCannotUseDevice('audioinput')
   const cameraMissing = useDeviceMissing('videoinput')
@@ -343,6 +366,7 @@ const VideoPreview = ({
     <div className={styles.previewFrame}>
       <div className={styles.gradientTop} />
       <div className={styles.gradientBottom} />
+      {displayName && <p className={styles.previewName}>{displayName}</p>}
       <div className={styles.previewAspect}>
         <div className={styles.previewSurface}>
           <div
