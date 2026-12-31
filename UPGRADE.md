@@ -16,6 +16,23 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+### Frontend: theme colors follow the La Suite UI kit
+
+The color tokens are now those of the
+[La Suite UI kit](https://github.com/suitenumerique/ui-kit). The `primary`,
+`primaryDark` and `greyscale` scales (`--colors-primary-*`,
+`--colors-primary-dark-*`, `--colors-greyscale-*`) and the semantic names
+(`--colors-primary`, `--colors-primary-hover`, `--colors-danger`,
+`--colors-success`, `--colors-warning`, `--colors-alert` and their variants)
+are gone: a custom theme loaded through `FRONTEND_CUSTOM_CSS_URL` that sets
+them no longer changes anything. Palette names that remain, such as
+`--colors-gray-*` or `--colors-error-*`, now hold the kit's colors.
+
+Set the brand scale, `--colors-brand-050` to `--colors-brand-950`, instead.
+The [Theming guide](docs/self-hosting/configuration/theming.md#coming-from-the-former-tokens)
+maps each former variable to the new ones, and its
+[`custom.css`](docs/examples/meet/custom.css) is a complete example.
+
 ### Backend: Python 3.15
 
 The backend image now runs Python 3.15 instead of 3.13.

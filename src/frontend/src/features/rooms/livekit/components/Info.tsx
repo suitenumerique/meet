@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { css } from '@/styled-system/css'
 import { Bold, Button, Div, Text, Icon } from '@/primitives'
 import { getRouteUrl } from '@/navigation/getRouteUrl'
@@ -7,6 +7,7 @@ import { useRoomData } from '../hooks/useRoomData'
 import { formatPinCode } from '../../utils/telephony'
 import { useTelephony } from '../hooks/useTelephony'
 import { useCopyRoomToClipboard } from '../hooks/useCopyRoomToClipboard'
+import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 import { ParticipantsCollapsibleSection } from '@/features/participants/components/ParticipantsCollapsibleSection'
 import { sidePanelScrollArea } from '@/features/rooms/livekit/components/sidePanelScrollArea'
 
@@ -29,6 +30,16 @@ export const Info = () => {
     copyRoomUrlToClipboard,
   } = useCopyRoomToClipboard(data)
 
+  // The buttons tell it in their text, which screen readers do not read
+  // again on their own.
+  const announce = useScreenReaderAnnounce()
+  useEffect(() => {
+    if (isCopied) announce(t('roomInformation.button.copied'))
+  }, [isCopied, announce, t])
+  useEffect(() => {
+    if (isRoomUrlCopied) announce(t('roomInformation.address.copied'))
+  }, [isRoomUrlCopied, announce, t])
+
   return (
     <Div
       display="flex"
@@ -41,7 +52,6 @@ export const Info = () => {
       <Button
         fullWidth
         variant={isCopied ? 'success' : 'primary'}
-        aria-label={t('roomInformation.button.ariaLabel')}
         onPress={copyRoomToClipboard}
         data-attr="copy-info-sidepannel"
         className={css({
@@ -90,7 +100,6 @@ export const Info = () => {
           fullWidth
           size="sm"
           variant={isRoomUrlCopied ? 'success' : 'bordered'}
-          aria-label={t('roomInformation.address.ariaLabel')}
           onPress={copyRoomUrlToClipboard}
           data-attr="copy-address-sidepannel"
           className={css({ marginTop: '0.5rem', marginBottom: '0.25rem' })}
@@ -100,22 +109,6 @@ export const Info = () => {
             ? t('roomInformation.address.copied')
             : t('roomInformation.address.copy')}
         </Button>
-      </ParticipantsCollapsibleSection>
-      <ParticipantsCollapsibleSection
-        heading={t('attachments.title')}
-        count={0}
-        isList={false}
-        defaultOpen={false}
-      >
-        <Text
-          as="p"
-          variant="smNote"
-          centered
-          wrap="balance"
-          className={css({ width: 'full', paddingY: '1rem' })}
-        >
-          {t('attachments.empty')}
-        </Text>
       </ParticipantsCollapsibleSection>
     </Div>
   )

@@ -11,7 +11,7 @@ export const roomInfoCard = css({
   gap: '0.75rem',
   marginTop: '0.5rem',
   padding: '1rem',
-  backgroundColor: '#EEF1F4',
+  backgroundColor: 'background.semantic.neutral.tertiary',
   border: '1px solid',
   borderColor: 'border.semantic.neutral.tertiary',
   borderRadius: '4px',

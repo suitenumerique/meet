@@ -485,12 +485,10 @@
     "roomInformation": {
       "title": "Verbindingsinformatie",
       "button": {
-        "ariaLabel": "Kopieer de informatie van uw vergadering",
         "copy": "Informatie kopiëren",
         "copied": "Informatie gekopieerd"
       },
       "address": {
-        "ariaLabel": "Het adres van uw vergadering kopiëren",
         "copy": "Adres kopiëren",
         "copied": "Adres gekopieerd"
       },
@@ -498,10 +496,6 @@
         "call": "Bel:",
         "pinCode": "Code:"
       }
-    },
-    "attachments": {
-      "title": "Bijlagen",
-      "empty": "De bijlagen van de vergadering worden hier weergegeven"
     }
   },
   "transcript": {

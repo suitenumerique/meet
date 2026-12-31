@@ -484,12 +484,10 @@
     "roomInformation": {
       "title": "Datos de conexión",
       "button": {
-        "ariaLabel": "Copiar los datos de tu reunión",
         "copy": "Copiar los datos",
         "copied": "Datos copiados"
       },
       "address": {
-        "ariaLabel": "Copiar la dirección de su reunión",
         "copy": "Copiar la dirección",
         "copied": "Dirección copiada"
       },
@@ -497,10 +495,6 @@
         "call": "Llama al:",
         "pinCode": "Código:"
       }
-    },
-    "attachments": {
-      "title": "Archivos adjuntos",
-      "empty": "Los archivos adjuntos de la reunión se muestran aquí"
     }
   },
   "transcript": {

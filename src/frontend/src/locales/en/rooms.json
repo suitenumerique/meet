@@ -485,12 +485,10 @@
     "roomInformation": {
       "title": "Connection Information",
       "button": {
-        "ariaLabel": "Copy the information from your meeting",
         "copy": "Copy information",
         "copied": "Information copied"
       },
       "address": {
-        "ariaLabel": "Copy the address of your meeting",
         "copy": "Copy address",
         "copied": "Address copied"
       },
@@ -498,10 +496,6 @@
         "call": "Call:",
         "pinCode": "Code:"
       }
-    },
-    "attachments": {
-      "title": "Attachments",
-      "empty": "The attachments of the meeting show up here"
     }
   },
   "transcript": {

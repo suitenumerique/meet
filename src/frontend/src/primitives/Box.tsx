@@ -52,7 +52,7 @@ const box = cva({
       },
       dark: {
         backgroundColor: 'gray.900',
-        borderColord: 'gray.900',
+        borderColor: 'gray.900',
       },
     },
     size: {

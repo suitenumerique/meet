@@ -97,11 +97,18 @@ export const RecordingStateToast = () => {
           paddingY: '3px',
           paddingLeft: '3px',
           paddingRight: '7px',
-          backgroundColor: 'error.750',
+          // Tells everyone they are being recorded: it has to stand out
+          // from the room, 3.19:1 against gray.900, with white text 5.39:1.
+          backgroundColor: 'error.550',
           border: '1px solid',
-          borderColor: 'error.700',
-          color: 'error.100',
+          borderColor: 'error.550',
+          color: 'white',
           borderRadius: '4px',
+          // the focus ring of the room, brand.500, would be 1.21:1 on the red:
+          // white is 5.39:1
+          '& [data-focus-visible]': {
+            outlineColor: 'white!',
+          },
           gap: '3xs',
           '& svg': {
             width: '20px',

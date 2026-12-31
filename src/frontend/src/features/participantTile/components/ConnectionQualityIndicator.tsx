@@ -16,7 +16,7 @@ const LIT_BARS: Partial<Record<ConnectionQuality, number>> = {
 
 /**
  * Connection quality of a participant, shown while their tile is hovered
- * or focused.
+ * or has the focus, and always when it is poor, as LiveKit did.
  *
  * Tiles are always dark, so the colors are the dark values of the UI kit
  * tokens named in the comments.
@@ -47,7 +47,12 @@ export const ConnectionQualityIndicator = ({
         borderRadius: '4px',
         opacity: 0,
         transition: 'opacity 200ms ease-in-out 200ms',
-        '.lk-participant-tile:hover &, .lk-participant-tile:focus &': {
+        // within: the focus may be on a button of the tile
+        '.lk-participant-tile:hover &, .lk-participant-tile:focus-within &': {
+          opacity: 1,
+          transitionDelay: '0s',
+        },
+        '&[data-quality=poor]': {
           opacity: 1,
           transitionDelay: '0s',
         },
