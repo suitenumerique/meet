@@ -48,6 +48,8 @@ export function TrackRefContextIfNeeded(
 interface ParticipantTileExtendedProps extends ParticipantTileProps {
   disableMetadata?: boolean
   disableTileControls?: boolean
+  /** Leaves the name of a shared screen out, the rest of the tile as is. */
+  hideScreenShareName?: boolean
 }
 
 /**
@@ -97,6 +99,7 @@ export const ParticipantTile: (
     disableSpeakingIndicator,
     disableMetadata,
     disableTileControls,
+    hideScreenShareName,
     ...htmlProps
   }: ParticipantTileExtendedProps,
   ref
@@ -220,7 +223,7 @@ export const ParticipantTile: (
                   displayedNamed={participantName}
                 />
               </div>
-              {!disableMetadata && (
+              {!disableMetadata && !(hideScreenShareName && isScreenShare) && (
                 <ParticipantMetadata
                   displayedName={participantName}
                   isScreenShare={isScreenShare}
