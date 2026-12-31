@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { css } from '@/styled-system/css'
 import { RecordingStateToast } from '@/features/recording/components/RecordingStateToast'
 import { InfoToggle } from '../components/controls/InfoToggle'
+import { RaisedHandsBadge } from '../components/RaisedHandsBadge'
 import { useRoomData } from '../hooks/useRoomData'
 
 /**
@@ -34,7 +35,7 @@ const useCurrentTime = () => {
  *
  * On its left, what identifies the meeting: the time, its slug, and the button
  * opening its information. On its right, what is going on in it: for now the
- * state of a recording or of a transcription.
+ * raised hands, and the state of a recording or of a transcription.
  */
 export const TopBar = () => {
   const { t, i18n } = useTranslation('rooms', { keyPrefix: 'topBar' })
@@ -117,6 +118,7 @@ export const TopBar = () => {
           flexShrink: 0,
         })}
       >
+        <RaisedHandsBadge />
         <RecordingStateToast />
       </div>
     </div>

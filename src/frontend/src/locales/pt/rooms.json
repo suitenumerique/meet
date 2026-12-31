@@ -748,6 +748,11 @@
       "cancel": "Cancelar"
     },
     "raisedHands": "Mãos levantadas",
+    "raisedHandsBadge": {
+      "count_one": "{{count}} mão levantada",
+      "count_other": "{{count}} mãos levantadas",
+      "ariaLabel": "Mãos levantadas: {{label}}. Abrir a lista de participantes"
+    },
     "lowerParticipantHand": "Abaixar a mão de {{name}}",
     "lowerParticipantsHand": "Abaixar todas as mãos",
     "muteParticipants": "Silenciar todos os microfones",

@@ -748,6 +748,11 @@
       "cancel": "Annuleren"
     },
     "raisedHands": "Opgestoken handen",
+    "raisedHandsBadge": {
+      "count_one": "{{count}} opgestoken hand",
+      "count_other": "{{count}} opgestoken handen",
+      "ariaLabel": "Opgestoken handen: {{label}}. De deelnemerslijst openen"
+    },
     "lowerParticipantHand": "Laat {{name}}'s hand zakken",
     "lowerParticipantsHand": "Laat alle handen zakken",
     "muteParticipants": "Alle microfoons dempen",
