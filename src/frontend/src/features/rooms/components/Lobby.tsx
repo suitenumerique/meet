@@ -30,6 +30,7 @@ import { useLobby } from '../hooks/useLobby'
 
 const USERNAME_MAX_LENGTH = 50
 const USERNAME_INPUT_ID = 'input-name'
+const USERNAME_COUNTER_ID = 'input-name-counter'
 
 const LobbyMessage = ({
   title,
@@ -321,12 +322,16 @@ export const Lobby = ({
                 }}
                 autoComplete="name"
                 maxLength={USERNAME_MAX_LENGTH}
+                // the counter tells the limit, read with the field
+                aria-describedby={isGuest ? USERNAME_COUNTER_ID : undefined}
               />
             )}
             {isGuest && (
               <Text
+                id={USERNAME_COUNTER_ID}
                 variant="xsNote"
                 margin={false}
+                // read as the description of the field, not a second time
                 aria-hidden="true"
                 className={css({
                   alignSelf: 'flex-end',
