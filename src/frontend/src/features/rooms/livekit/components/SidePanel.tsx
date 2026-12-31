@@ -96,7 +96,8 @@ const StyledSidePanel = React.forwardRef<HTMLElement, StyledSidePanelProps>(
           alignItems: 'center',
           gap: '0.5rem',
           paddingTop: '1rem',
-          paddingBottom: 'heading',
+          // as on the sides of the title: panels start with framed blocks
+          paddingBottom: '1.5rem',
           paddingLeft: isSubmenu ? '1rem' : '1.5rem',
           paddingRight: '1.5rem',
         })}
