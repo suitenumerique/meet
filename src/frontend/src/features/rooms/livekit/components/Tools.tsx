@@ -1,4 +1,4 @@
-import { A, Div, Icon, Text } from '@/primitives'
+import { Div, Icon, Text, ExternalLink } from '@/primitives'
 import { css } from '@/styled-system/css'
 import { Button as RACButton } from 'react-aria-components'
 import { useTranslation } from 'react-i18next'
@@ -178,16 +178,13 @@ export const Tools = () => {
       >
         {t('body')}{' '}
         {data?.support?.help_article_more_tools && (
-          <A
+          <ExternalLink
             href={data.support.help_article_more_tools}
-            target="_blank"
-            rel="noopener noreferrer"
-            externalIcon
             color="note"
             aria-label={t('linkAriaLabel')}
           >
             {t('moreLink')}
-          </A>
+          </ExternalLink>
         )}
       </Text>
       {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}

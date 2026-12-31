@@ -1,4 +1,4 @@
-import { A, Text } from '@/primitives'
+import { Text, ExternalLink } from '@/primitives'
 import { useTranslation } from 'react-i18next'
 import { useConfig } from '@/api/useConfig'
 
@@ -12,15 +12,12 @@ export const MoreLink = () => {
 
   return (
     <Text as="p" variant="sm" style={{ padding: '1rem 0' }}>
-      <A
+      <ExternalLink
         href={data?.manifest_link}
-        target="_blank"
-        rel="noopener noreferrer"
-        externalIcon
         aria-label={t('moreLinkLabel', { appTitle })}
       >
         {t('moreLink')} {t('moreAbout', { appTitle })}
-      </A>
+      </ExternalLink>
     </Text>
   )
 }

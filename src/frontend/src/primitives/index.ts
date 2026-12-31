@@ -5,6 +5,7 @@
  * for other primitives and don't have any value being exposed.
  */
 export { A } from './A'
+export { ExternalLink } from './ExternalLink'
 export { Badge } from './Badge'
 export { Bold } from './Bold'
 export { Box } from './Box'

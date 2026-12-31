@@ -1,4 +1,4 @@
-import { A, Div, H, Picture, Text } from '@/primitives'
+import { Div, H, Picture, Text, ExternalLink } from '@/primitives'
 import { css } from '@/styled-system/css'
 import { useTranslation } from 'react-i18next'
 import { LoginPrompt } from './LoginPrompt'
@@ -97,16 +97,13 @@ export const NoAccessView = ({
           {helpArticle && (
             <>
               {' '}
-              <A
+              <ExternalLink
                 href={helpArticle}
-                target="_blank"
-                rel="noopener noreferrer"
-                externalIcon
                 color="note"
                 aria-label={t(`${i18nKey}.linkAriaLabel`)}
               >
                 {t(`${i18nKey}.linkMore`)}
-              </A>
+              </ExternalLink>
             </>
           )}
         </Text>

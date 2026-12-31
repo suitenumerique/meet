@@ -1,4 +1,4 @@
-import { A, Button, Div, Picture, Text } from '@/primitives'
+import { Button, Div, Picture, Text, ExternalLink } from '@/primitives'
 
 import { css } from '@/styled-system/css'
 import { useRoomId } from '@/features/rooms/livekit/hooks/useRoomId'
@@ -220,14 +220,9 @@ export const TranscriptSidePanel = () => {
               {data?.transcription_destination ? (
                 <>
                   {t('details.destination')}{' '}
-                  <A
-                    href={data.transcription_destination}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    externalIcon
-                  >
+                  <ExternalLink href={data.transcription_destination}>
                     {data.transcription_destination.replace('https://', '')}
-                  </A>
+                  </ExternalLink>
                 </>
               ) : (
                 t('details.destinationUnknown')

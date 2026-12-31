@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProgressBar } from 'react-aria-components'
 import { css, cx } from '@/styled-system/css'
-import { A } from '@/primitives'
+import { ExternalLink } from '@/primitives'
 import { useConfig } from '@/api/useConfig'
 import { srOnly } from '@/styles/a11y'
 import type { ConnectionTestStats } from '../types'
@@ -250,16 +250,13 @@ export const ConnectionTestSummary = ({
           {state === 'warning' && networkDocUrl && (
             <>
               {' '}
-              <A
+              <ExternalLink
                 href={networkDocUrl}
-                target="_blank"
-                rel="noopener noreferrer"
                 size="sm"
-                externalIcon
                 aria-label={t('summary.warningDocLinkAriaLabel')}
               >
                 {t('summary.warningDocLink')}
-              </A>
+              </ExternalLink>
             </>
           )}
         </p>

@@ -1,10 +1,10 @@
 import {
-  A,
   Button,
   Dialog,
   DialogActions,
   DialogBody,
   DialogTitle,
+  ExternalLink,
 } from '@/primitives'
 import { useTranslation } from 'react-i18next'
 import { getOS, type OS } from '@/utils/os'
@@ -44,26 +44,24 @@ export const ScreenShareErrorModal = ({
                 {settingsHref && (
                   <>
                     {t('settingsInstructions')}{' '}
-                    <A
+                    <ExternalLink
                       href={settingsHref}
-                      target="_blank"
                       color="primary"
                       aria-label={t(`settingsLabel.${os}`) + '-' + t('newTab')}
                     >
                       {t(`settingsLabel.${os}`)}
-                    </A>
+                    </ExternalLink>
                     .{' '}
                   </>
                 )}
                 {t('helpLinkText')}{' '}
-                <A
+                <ExternalLink
                   href="https://lasuite.crisp.help/fr/article/visio-probleme-de-presentation-1xkf799/"
                   aria-label={t('helpLinkLabel') + '-' + t('newTab')}
-                  target="_blank"
                   color="primary"
                 >
                   {t('helpLinkLabel')}
-                </A>
+                </ExternalLink>
                 .
               </p>
             </DialogBody>
