@@ -52,7 +52,10 @@ export const PipOptionsMenuItems = ({
           }
           className={itemClass}
         >
-          <Icon name="arrow-up" size={20} />
+          <Icon
+            name={isScreenSharing ? 'screen-share-off' : 'share-screen'}
+            size={20}
+          />
           {t(
             isScreenSharing
               ? 'controls.screenShare.stop'
