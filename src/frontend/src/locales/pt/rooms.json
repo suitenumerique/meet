@@ -715,6 +715,7 @@
     "cohost": "Co-anfitrião",
     "member": "Membro",
     "speaker": "Palestrante",
+    "visitor": "Visitante",
     "contributors": "Colaboradores",
     "collapsable": {
       "open": "Abrir lista {{name}}",

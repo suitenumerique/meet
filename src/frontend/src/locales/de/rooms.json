@@ -715,6 +715,7 @@
     "cohost": "Co-host",
     "member": "Mitglied",
     "speaker": "Sprecher",
+    "visitor": "Besucher",
     "contributors": "Teilnehmende",
     "collapsable": {
       "open": "{{name}}-Liste öffnen",
