@@ -153,16 +153,10 @@ const styles = {
     bottom: '1rem',
     zIndex: '1',
     display: 'flex',
-    gap: '1rem',
+    gap: '0.75rem',
     justifyContent: 'center',
     left: '50%',
     transform: 'translateX(-50%)',
-  }),
-  effectsOverlay: css({
-    position: 'absolute',
-    right: '1rem',
-    bottom: '1rem',
-    zIndex: '1',
   }),
   selectorsRow: css({
     display: 'flex',
@@ -404,8 +398,7 @@ const VideoPreview = ({
               videoTrack
             )}
           />
-        </div>
-        <div className={styles.effectsOverlay}>
+          {/* with the two others, centered under the preview */}
           {videoTrack && <Effects videoTrack={videoTrack} />}
         </div>
       </div>

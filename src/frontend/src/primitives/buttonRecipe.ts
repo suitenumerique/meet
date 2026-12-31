@@ -106,17 +106,19 @@ export const buttonRecipe = cva({
           color: 'gray.400',
         },
       },
+      // Round button laid over a video. Filled, to stay readable on any
+      // picture, as its red counterpart `errorCircle`.
       whiteCircle: {
         color: 'white',
-        border: '1px white solid',
+        backgroundColor: 'gray.900/70',
         width: '56px',
         height: '56px',
         borderRadius: '100%',
         '&[data-hovered]': {
-          backgroundColor: 'gray.050/20',
+          backgroundColor: 'gray.800/85',
         },
         '&[data-pressed]': {
-          backgroundColor: 'gray.050/50',
+          backgroundColor: 'gray.700',
         },
       },
       bigSquare: {
