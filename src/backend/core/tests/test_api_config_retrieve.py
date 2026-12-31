@@ -49,3 +49,22 @@ def test_api_config_retrieve_encryption(settings, is_enabled):
 
     assert response.status_code == 200
     assert response.json()["encryption"] == {"is_enabled": is_enabled}
+
+
+def test_api_config_retrieve_prejoin_sign_in_prompt_default():
+    """The sign-in prompt of the prejoin should be disabled by default."""
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == 200
+    assert response.json()["prejoin"] == {"sign_in_prompt_enabled": False}
+
+
+@pytest.mark.parametrize("is_enabled", [True, False])
+def test_api_config_retrieve_prejoin_sign_in_prompt(settings, is_enabled):
+    """The sign-in prompt of the prejoin should follow its setting."""
+    settings.PREJOIN_SIGN_IN_PROMPT_ENABLED = is_enabled
+
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == 200
+    assert response.json()["prejoin"] == {"sign_in_prompt_enabled": is_enabled}

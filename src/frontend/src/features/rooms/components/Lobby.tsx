@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
 import { useSnapshot } from 'valtio'
@@ -16,6 +16,7 @@ import { useLoginHint } from '@/hooks/useLoginHint'
 import { useUser } from '@/features/auth/api/useUser'
 import { useConfig } from '@/api/useConfig'
 import { saveUsername, userStore } from '@/stores/user'
+import { layoutStore } from '@/stores/layout'
 import { joinRoom, type JoinRoomParams } from '../api/joinRoom'
 import { ApiAccessLevel, type ApiRoom } from '../api/ApiRoom'
 import { ApiLobbyStatus } from '../api/requestEntry'
@@ -103,7 +104,9 @@ export const Lobby = ({
   const [guestStep, setGuestStep] = useState<'choice' | 'name'>(
     username ? 'name' : 'choice'
   )
-  const isGuest = isLoggedIn === false
+  // Opt-in: without it, a visitor is asked for a name right away, as before.
+  const isGuest =
+    isLoggedIn === false && !!configData?.prejoin?.sign_in_prompt_enabled
   const [nameLength, setNameLength] = useState((displayName ?? '').length)
 
   // Join strategy:
@@ -144,6 +147,24 @@ export const Lobby = ({
   const isRoomDeleted = isError && error?.statusCode == 410
   const lobbyStatus = isRoomDeleted ? ApiLobbyStatus.DELETED : status
   const hasJoinFailed = isError && !isRoomDeleted && error?.statusCode != 404
+
+  const isChoosing =
+    isGuest &&
+    guestStep === 'choice' &&
+    ![
+      ApiLobbyStatus.DELETED,
+      ApiLobbyStatus.TIMEOUT,
+      ApiLobbyStatus.DENIED,
+      ApiLobbyStatus.WAITING,
+    ].includes(lobbyStatus)
+
+  // The choice offers to sign in: the header does not repeat it.
+  useEffect(() => {
+    layoutStore.isSignInPromptShown = isChoosing
+    return () => {
+      layoutStore.isSignInPromptShown = false
+    }
+  }, [isChoosing])
 
   const handleSubmit = () => {
     join(
@@ -188,7 +209,7 @@ export const Lobby = ({
       )
 
     default:
-      if (isGuest && guestStep === 'choice') {
+      if (isChoosing) {
         return <GuestChoice onContinue={() => setGuestStep('name')} />
       }
       return (

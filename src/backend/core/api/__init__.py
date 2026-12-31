@@ -99,6 +99,9 @@ def get_frontend_configuration(request):
             settings.AUTHENTICATED_PARTICIPANTS_CAN_EDIT_DISPLAY_NAME
         ),
         "encryption": {"is_enabled": settings.ENCRYPTION_ENABLED},
+        "prejoin": {
+            "sign_in_prompt_enabled": settings.PREJOIN_SIGN_IN_PROMPT_ENABLED,
+        },
     }
     frontend_configuration.update(settings.FRONTEND_CONFIGURATION)
     return Response(frontend_configuration)

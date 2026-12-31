@@ -913,6 +913,13 @@ class Base(Configuration):
         environ_name="AUTHENTICATED_PARTICIPANTS_CAN_EDIT_DISPLAY_NAME",
         environ_prefix=None,
     )
+    # Before joining, first offer someone who is not signed in to continue as
+    # a guest or to sign in, instead of asking for a name right away
+    PREJOIN_SIGN_IN_PROMPT_ENABLED = values.BooleanValue(
+        False,
+        environ_name="PREJOIN_SIGN_IN_PROMPT_ENABLED",
+        environ_prefix=None,
+    )
 
     # Recording settings
     RECORDING_ENABLE = values.BooleanValue(

@@ -158,6 +158,7 @@ The browser login. See [SSO & Authentication](../self-hosting/configuration/sso.
 | `LIVEKIT_API_TIMEOUT_SECONDS`{#LIVEKIT_API_TIMEOUT_SECONDS} | No | `10` | Seconds the backend waits for a LiveKit API call, including its response, before giving up |
 | `LIVEKIT_WEBHOOK_EVENTS_FILTER_REGEX`{#LIVEKIT_WEBHOOK_EVENTS_FILTER_REGEX} | No | -- | Regex to filter LiveKit webhook events by room name. Only matching events are processed. |
 | `AUTHENTICATED_PARTICIPANTS_CAN_EDIT_DISPLAY_NAME`{#AUTHENTICATED_PARTICIPANTS_CAN_EDIT_DISPLAY_NAME} | No | `True` | Allow authenticated participants to change their display name in a room |
+| `PREJOIN_SIGN_IN_PROMPT_ENABLED`{#PREJOIN_SIGN_IN_PROMPT_ENABLED} | No | `False` | Before joining a room, first offer someone who is not signed in to continue as a guest or to sign in, instead of asking for a name right away. The login button of the header is hidden while this choice is shown. |
 | `PARTICIPANT_FORBIDDEN_PERMISSION_FIELDS`{#PARTICIPANT_FORBIDDEN_PERMISSION_FIELDS} | No | `["hidden", "recorder", "agent"]` | LiveKit participant permission fields that can never be granted through the API |
 
 ### Rooms and waiting room

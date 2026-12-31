@@ -16,6 +16,8 @@ import { VisualOnlyTooltip } from '@/primitives/VisualOnlyTooltip'
 import { useLoginHint } from '@/hooks/useLoginHint'
 import { logout } from '@/features/auth/utils/logout'
 import { useMemo } from 'react'
+import { useSnapshot } from 'valtio'
+import { layoutStore } from '@/stores/layout'
 
 const Logo = () => (
   <img
@@ -97,6 +99,7 @@ export const Header = () => {
   const { user, isLoggedIn } = useUser()
 
   const loginButtonDisabledByUrl = useMemo(() => isLoginButtonHidden(), [])
+  const { isSignInPromptShown } = useSnapshot(layoutStore)
 
   const userLabel = user?.full_name || user?.email
   const loggedInTooltip = t('loggedInUserTooltip')
@@ -160,6 +163,7 @@ export const Header = () => {
                 !isLegalTerms &&
                 !isAccessibility &&
                 !isTermsOfService &&
+                !isSignInPromptShown &&
                 !loginButtonDisabledByUrl && (
                   <>
                     <div
