@@ -97,10 +97,9 @@ export const RaisedHandMetadataWrapper = ({
         minWidth: 0,
         height: 'var(--metadata-item-size)',
         paddingX: '0.375rem',
-        color: 'content.semantic.neutral.secondary',
-        backgroundColor: 'background.surface.tertiary',
-        border: '1px solid',
-        borderColor: 'border.surface.primary',
+        // See-through, to hide as little as possible of a small tile.
+        color: 'white',
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
         borderRadius: '4px',
         transition: 'background 200ms ease',
       })}
