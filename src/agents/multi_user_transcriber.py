@@ -292,6 +292,10 @@ class MultiUserTranscriber:
                         participant_identity=identity,
                     ),
                 )
+                # A recovered session starts a fresh retry cycle. Keep a long
+                # running participant from inheriting the capped delay if a
+                # later, unrelated provider failure closes this session.
+                self._retry_attempts.pop(identity, None)
                 return
             except asyncio.CancelledError:
                 if self._sessions.get(identity) is session:
