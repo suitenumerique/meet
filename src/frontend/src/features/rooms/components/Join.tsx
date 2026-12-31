@@ -265,7 +265,10 @@ function useAttachedVideo(
 
 const Effects = ({
   videoTrack,
-}: Pick<EffectsConfigurationProps, 'videoTrack'>) => {
+}: {
+  // Without a camera to apply them to, effects cannot be opened.
+  videoTrack?: EffectsConfigurationProps['videoTrack']
+}) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join.effects' })
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const { hoverProps, focusProps } = useEffectsPreload()
@@ -289,10 +292,13 @@ const Effects = ({
         <Text variant="subTitle" className={styles.effectsSubTitle}>
           {t('subTitle')}
         </Text>
-        <EffectsConfiguration videoTrack={videoTrack} />
+        {videoTrack && <EffectsConfiguration videoTrack={videoTrack} />}
       </Dialog>
       <Button
         variant="whiteCircle"
+        // Disabled rather than removed: the buttons next to it stay in place
+        // when the camera is turned off.
+        isDisabled={!videoTrack}
         onPress={() => setIsDialogOpen(true)}
         tooltip={t('description')}
         aria-label={t('description')}
@@ -399,7 +405,7 @@ const VideoPreview = ({
             )}
           />
           {/* with the two others, centered under the preview */}
-          {videoTrack && <Effects videoTrack={videoTrack} />}
+          <Effects videoTrack={videoTrack} />
         </div>
       </div>
     </div>
