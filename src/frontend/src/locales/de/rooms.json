@@ -485,12 +485,10 @@
     "roomInformation": {
       "title": "Verbindungsinformationen",
       "button": {
-        "ariaLabel": "Kopiere die Informationen aus dem Meeting",
         "copy": "Informationen kopieren",
         "copied": "Informationen kopiert"
       },
       "address": {
-        "ariaLabel": "Adresse Ihrer Besprechung kopieren",
         "copy": "Adresse kopieren",
         "copied": "Adresse kopiert"
       },

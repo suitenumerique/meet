@@ -484,12 +484,10 @@
     "roomInformation": {
       "title": "Datos de conexión",
       "button": {
-        "ariaLabel": "Copiar los datos de tu reunión",
         "copy": "Copiar los datos",
         "copied": "Datos copiados"
       },
       "address": {
-        "ariaLabel": "Copiar la dirección de su reunión",
         "copy": "Copiar la dirección",
         "copied": "Dirección copiada"
       },
