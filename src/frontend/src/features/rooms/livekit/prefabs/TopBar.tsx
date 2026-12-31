@@ -95,6 +95,9 @@ export const TopBar = () => {
             <span
               className={css({
                 minWidth: 0,
+                // the name of the meeting stands out from the time
+                fontSize: 'md',
+                fontWeight: 'bold',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
@@ -104,7 +107,7 @@ export const TopBar = () => {
             </span>
           </>
         )}
-        <InfoToggle size="sm" />
+        <InfoToggle size="sm" iconSize={18} />
       </div>
       <div
         className={css({
