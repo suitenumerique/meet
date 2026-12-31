@@ -156,7 +156,8 @@ export const Header = () => {
             </Stack>
           </header>
           <div>
-            <Stack gap="base" direction="row" align="center">
+            {/* the buttons bring their own padding: a small gap is enough */}
+            <Stack gap="3xs" direction="row" align="center">
               {isLoggedIn === false &&
                 !isHome &&
                 !isLegalTerms &&
