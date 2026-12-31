@@ -74,7 +74,8 @@ const radii = defineTokens.radii({
 
 /*
  * The app ships no font of its own: a custom theme brings one by overriding
- * `--fonts-sans` (see docs/theming.md), like Marianne in the DINUM image.
+ * `--fonts-sans` (see docs/self-hosting/configuration/theming.md), like
+ * Marianne in the DINUM image.
  */
 const fonts = defineTokens.fonts({
   sans: {
