@@ -38,7 +38,7 @@ export const SpeakerMenuItem = React.memo(
         className={menuRecipe({ icon: true }).item}
         onAction={toggleSpeaker}
       >
-        <HStack gap={0.25} minWidth={280}>
+        <HStack gap="3xs" minWidth={280}>
           <Icon size={20} aria-hidden />
           {t(`${label}.label`)}
         </HStack>

@@ -156,7 +156,9 @@ const OpenFeedback = ({
         aria-describedby={optionalId}
         name="feedback"
         placeholder={t('placeholder')}
-        css={{ _placeholder: { color: 'default.subtle-text' } }}
+        css={{
+          _placeholder: { color: 'content.semantic.neutral.secondary' },
+        }}
         value={feedback}
         onChange={(e) => setFeedback(e.target.value)}
         style={{
