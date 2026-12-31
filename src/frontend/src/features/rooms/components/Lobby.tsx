@@ -278,15 +278,11 @@ export const Lobby = ({
                 className={css({
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
                   gap: '0.5rem',
                   width: 'full',
                 })}
               >
-                {/* the title of a card, not of the page: one step smaller */}
-                <H lvl={1} variant="h2" margin={false}>
-                  {t('guest.name.title')}
-                </H>
+                {/* back to the previous step, as in a side panel submenu */}
                 <Button
                   variant="tertiaryNeutral"
                   size="sm"
@@ -295,8 +291,12 @@ export const Lobby = ({
                   tooltip={t('guest.name.back')}
                   onPress={() => goToGuestStep('choice')}
                 >
-                  <Icon name="x-mark" />
+                  <Icon name="chevron-left" />
                 </Button>
+                {/* the title of a card, not of the page: one step smaller */}
+                <H lvl={1} variant="h2" margin={false}>
+                  {t('guest.name.title')}
+                </H>
               </div>
             ) : (
               <H lvl={1} margin="sm" centered>
