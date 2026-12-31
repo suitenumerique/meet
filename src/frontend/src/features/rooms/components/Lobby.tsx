@@ -1,4 +1,10 @@
-import { type ReactNode, useEffect, useState } from 'react'
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
 import { useSnapshot } from 'valtio'
@@ -23,6 +29,7 @@ import { ApiLobbyStatus } from '../api/requestEntry'
 import { useLobby } from '../hooks/useLobby'
 
 const USERNAME_MAX_LENGTH = 50
+const USERNAME_INPUT_ID = 'input-name'
 
 const LobbyMessage = ({
   title,
@@ -62,14 +69,25 @@ const guestCard = css({
  * First step for a visitor: joining as a guest is the main action, signing in
  * is offered under it.
  */
-const GuestChoice = ({ onContinue }: { onContinue: () => void }) => {
+const GuestChoice = ({
+  onContinue,
+  continueRef,
+}: {
+  onContinue: () => void
+  continueRef: RefObject<HTMLButtonElement>
+}) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join' })
   return (
     <VStack gap="1.5rem" alignItems="center" width="full">
       <H lvl={1} margin={false} centered>
         {t('heading')}
       </H>
-      <Button variant="primary" onPress={onContinue} data-attr="join-as-guest">
+      <Button
+        ref={continueRef}
+        variant="primary"
+        onPress={onContinue}
+        data-attr="join-as-guest"
+      >
         {t('guest.continue')}
         <Icon name="chevron-right" size={20} />
       </Button>
@@ -107,6 +125,23 @@ export const Lobby = ({
   const [guestStep, setGuestStep] = useState<'choice' | 'name'>(
     username ? 'name' : 'choice'
   )
+  // Switching steps unmounts the focused button: the step that replaces it
+  // takes the focus, on the name field or on the button to continue as a
+  // guest. Not on the first render, where the page keeps its focus order.
+  const hasSwitchedStep = useRef(false)
+  const continueRef = useRef<HTMLButtonElement>(null)
+  const goToGuestStep = (step: 'choice' | 'name') => {
+    hasSwitchedStep.current = true
+    setGuestStep(step)
+  }
+  useEffect(() => {
+    if (!hasSwitchedStep.current) return
+    if (guestStep === 'name') {
+      document.getElementById(USERNAME_INPUT_ID)?.focus()
+    } else {
+      continueRef.current?.focus()
+    }
+  }, [guestStep])
   // Opt-in: without it, a visitor is asked for a name right away, as before.
   const isNewPrejoin = !!configData?.prejoin?.sign_in_prompt_enabled
   const isGuest = isLoggedIn === false && isNewPrejoin
@@ -219,7 +254,12 @@ export const Lobby = ({
 
     default:
       if (isChoosing) {
-        return <GuestChoice onContinue={() => setGuestStep('name')} />
+        return (
+          <GuestChoice
+            onContinue={() => goToGuestStep('name')}
+            continueRef={continueRef}
+          />
+        )
       }
       return (
         <Form
@@ -253,7 +293,7 @@ export const Lobby = ({
                   square
                   aria-label={t('guest.name.back')}
                   tooltip={t('guest.name.back')}
-                  onPress={() => setGuestStep('choice')}
+                  onPress={() => goToGuestStep('choice')}
                 >
                   <Icon name="x-mark" />
                 </Button>
@@ -272,7 +312,7 @@ export const Lobby = ({
                 }}
                 label={t('usernameLabel')}
                 aria-label={t('usernameLabel')}
-                id="input-name"
+                id={USERNAME_INPUT_ID}
                 defaultValue={displayName}
                 validate={(value) => !value && t('errors.usernameEmpty')}
                 wrapperProps={{
