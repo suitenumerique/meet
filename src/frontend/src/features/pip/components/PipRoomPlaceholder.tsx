@@ -45,23 +45,25 @@ export const PipRoomPlaceholder = () => {
       >
         {t('description')}
       </Text>
+      {/* the main action: the other one only changes a preference */}
       <Button
-        variant="primaryTextDark"
+        variant="primary"
         onPress={close}
-        className={css({
-          marginTop: '1.5rem',
-          color: 'brand.250!',
-        })}
+        className={css({ marginTop: '1.5rem' })}
       >
         {t('bringBack')}
       </Button>
       {isAutoEnabled && (
         <Button
           size="sm"
-          variant="text"
+          variant="primaryTextDark"
           onPress={() => openSettingsDialog(SettingsDialogExtendedKey.GENERAL)}
           // the container no longer sets a gap between its children
-          className={css({ marginTop: '0.5rem' })}
+          className={css({
+            marginTop: '0.75rem',
+            color: 'content.semantic.neutral.tertiary!',
+            fontWeight: 'normal!',
+          })}
         >
           {t('disableAuto')}
         </Button>
