@@ -83,13 +83,17 @@ export const ScreenShareZoomControls = ({
             alignItems: 'center',
             gap: '0.25rem',
             overflow: 'hidden',
-            transition: 'max-width 200ms ease-out, opacity 200ms ease-out',
+            transition:
+              'max-width 200ms ease-out, opacity 200ms ease-out, margin-right 200ms ease-out',
             padding: '3px',
             margin: '-3px',
           })}
           style={{
             maxWidth: isZoomed ? '12rem' : '0',
             opacity: isZoomed ? 1 : 0,
+            // Collapsed, it still counts for the gap of the toolbar, which
+            // left more room before the zoom in button than around it.
+            marginRight: isZoomed ? undefined : 'calc(-3px - 0.25rem)',
           }}
           aria-hidden={!isZoomed}
           onFocus={() => {
