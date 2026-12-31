@@ -98,7 +98,7 @@ export const TopBar = () => {
                 minWidth: 0,
                 // the name of the meeting stands out from the time
                 fontSize: 'md',
-                fontWeight: 'bold',
+                fontWeight: 'medium',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
