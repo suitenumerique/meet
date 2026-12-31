@@ -23,7 +23,6 @@ import { useCanMute } from '@/features/rooms/livekit/hooks/useCanMute'
 import { ParticipantMenuButton } from './menu/ParticipantMenuButton'
 import { PinBadge } from './PinBadge'
 import { UnauthenticatedBadge } from './UnauthenticatedBadge'
-import { getParticipantIsAuthenticated } from '@/features/rooms/utils/getParticipantIsAuthenticated'
 import { openMuteDialog } from '@/stores/muteDialog'
 import { ParticipantName } from './ParticipantName'
 
@@ -99,9 +98,9 @@ export const ParticipantRow = ({ participant }: ParticipantListItemProps) => {
     isSpeaker && t('participants.speaker'),
   ].filter(Boolean)
 
-  // Someone who joined without an account has no role in the room: say so,
-  // until they are given one.
-  if (!roleLabels.length && !getParticipantIsAuthenticated(participant)) {
+  // Someone with no role in the room is a visitor, signed in or not, until
+  // they are given one.
+  if (!roleLabels.length) {
     roleLabels.push(t('participants.visitor'))
   }
 
