@@ -15,13 +15,12 @@ const Container = styled('div', {
 const Header = styled('button', {
   base: {
     minHeight: '2.5rem',
-    paddingLeft: '1.25rem',
+    paddingLeft: '0.75rem',
     paddingRight: '1rem',
     paddingY: '0.5rem',
     gap: '0.5rem',
     cursor: 'pointer',
     display: 'flex',
-    justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
     fontSize: '1rem',
@@ -34,13 +33,23 @@ const Header = styled('button', {
   },
 })
 
-const HeaderCell = styled('span', {
+// Number of items, on a disc that widens for more than one digit.
+const Count = styled('span', {
   base: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    width: '34px',
+    minWidth: '1.5rem',
+    height: '1.5rem',
+    paddingInline: '0.375rem',
+    borderRadius: '0.75rem',
+    backgroundColor: 'gray.100',
+    color: 'gray.900',
+    fontSize: 'xs',
+    fontWeight: 'bold',
+    lineHeight: 1,
+    fontVariantNumeric: 'tabular-nums',
   },
 })
 
@@ -92,13 +101,11 @@ export const ParticipantsCollapsibleSection = ({
         aria-controls={listId}
         onClick={() => setIsOpen((open) => !open)}
       >
+        <Chevron name="chevron-up" size={22} isOpen={isOpen} />
         <span className={css({ flex: 1, minWidth: 0, textAlign: 'start' })}>
           {heading}
         </span>
-        {count !== undefined && <HeaderCell>{count}</HeaderCell>}
-        <HeaderCell>
-          <Chevron name="chevron-up" size={22} isOpen={isOpen} />
-        </HeaderCell>
+        {count !== undefined && <Count>{count}</Count>}
       </Header>
       {isOpen && (
         <List id={listId} role={isList ? 'list' : undefined}>

@@ -498,6 +498,10 @@
         "call": "Ruf an:",
         "pinCode": "Code:"
       }
+    },
+    "attachments": {
+      "title": "Anhänge",
+      "empty": "Die Anhänge der Besprechung werden hier angezeigt"
     }
   },
   "transcript": {

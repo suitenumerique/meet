@@ -498,6 +498,10 @@
         "call": "Appelez le :",
         "pinCode": "Code :"
       }
+    },
+    "attachments": {
+      "title": "Pièces jointes",
+      "empty": "Les pièces jointes de la réunion s'affichent ici"
     }
   },
   "transcript": {

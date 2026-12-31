@@ -498,6 +498,10 @@
         "call": "Call:",
         "pinCode": "Code:"
       }
+    },
+    "attachments": {
+      "title": "Attachments",
+      "empty": "The attachments of the meeting show up here"
     }
   },
   "transcript": {

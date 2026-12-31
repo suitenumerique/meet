@@ -498,6 +498,10 @@
         "call": "Bel:",
         "pinCode": "Code:"
       }
+    },
+    "attachments": {
+      "title": "Bijlagen",
+      "empty": "De bijlagen van de vergadering worden hier weergegeven"
     }
   },
   "transcript": {

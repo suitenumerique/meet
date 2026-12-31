@@ -497,6 +497,10 @@
         "call": "Llama al:",
         "pinCode": "Código:"
       }
+    },
+    "attachments": {
+      "title": "Archivos adjuntos",
+      "empty": "Los archivos adjuntos de la reunión se muestran aquí"
     }
   },
   "transcript": {
