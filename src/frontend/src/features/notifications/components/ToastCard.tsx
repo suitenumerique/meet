@@ -34,9 +34,11 @@ const toastCard = cva({
     boxSizing: 'border-box',
     minHeight: '48px',
     overflow: 'hidden',
-    border: '1px solid',
     borderRadius: '8px',
-    boxShadow: '0 6px 18px 0 rgba(0, 0, 0, 0.3)',
+    // The border is drawn inside the card, under its content: a picture
+    // reaching the edges covers it, where a real border would frame it.
+    boxShadow:
+      'inset 0 0 0 1px var(--toast-border), 0 6px 18px 0 rgba(0, 0, 0, 0.3)',
     fontSize: 'sm',
     fontWeight: 'medium',
     lineHeight: '1.125rem',
@@ -46,7 +48,7 @@ const toastCard = cva({
     variant: {
       neutral: {
         backgroundColor: 'background.semantic.neutral.tertiary',
-        borderColor: 'border.semantic.neutral.tertiary',
+        '--toast-border': '{colors.border.semantic.neutral.tertiary}',
         '--toast-ink': '{colors.content.semantic.neutral.primary}',
         '--toast-action': '{colors.content.semantic.neutral.tertiary}',
         '--toast-action-hover':
@@ -54,7 +56,7 @@ const toastCard = cva({
       },
       warning: {
         backgroundColor: 'background.semantic.warning.tertiary',
-        borderColor: 'border.semantic.warning.tertiary',
+        '--toast-border': '{colors.border.semantic.warning.tertiary}',
         '--toast-ink': '{colors.content.semantic.warning.primary}',
         '--toast-action': '{colors.content.semantic.warning.tertiary}',
         '--toast-action-hover':
@@ -62,7 +64,7 @@ const toastCard = cva({
       },
       error: {
         backgroundColor: 'background.semantic.error.tertiary',
-        borderColor: 'border.semantic.error.tertiary',
+        '--toast-border': '{colors.border.semantic.error.tertiary}',
         '--toast-ink': '{colors.content.semantic.error.primary}',
         '--toast-action': '{colors.content.semantic.error.tertiary}',
         '--toast-action-hover': '{colors.background.semantic.error.secondary}',
@@ -84,7 +86,8 @@ const body = css({
   display: 'flex',
   alignItems: 'center',
   gap: '8px',
-  padding: '8px',
+  // 1px more than the 8px of the kit, for the border drawn inside
+  padding: '9px',
   textAlign: 'start',
   color: 'inherit',
   font: 'inherit',
@@ -109,29 +112,54 @@ const content = css({
   textWrap: 'pretty',
 })
 
-const actionButton = css({
-  flexShrink: 0,
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  height: '32px',
-  minWidth: '32px',
-  paddingInline: '8px',
-  border: '1px solid transparent',
-  borderRadius: '4px',
-  background: 'transparent',
-  color: 'var(--toast-action)',
-  font: 'inherit',
-  whiteSpace: 'nowrap',
-  cursor: 'pointer',
-  transition: 'background 150ms',
-  '&[data-hovered]': {
-    background: 'var(--toast-action-hover)',
+const actionButton = cva({
+  base: {
+    flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: '32px',
+    minWidth: '32px',
+    paddingInline: '10px',
+    border: '1px solid',
+    borderRadius: '4px',
+    font: 'inherit',
+    whiteSpace: 'nowrap',
+    cursor: 'pointer',
+    transition: 'background 150ms',
+    '&[data-focus-visible]': {
+      outline: '2px solid!',
+      outlineColor: 'var(--toast-ink)!',
+      outlineOffset: '2px!',
+    },
   },
-  '&[data-focus-visible]': {
-    outline: '2px solid!',
-    outlineColor: 'var(--toast-action)!',
-    outlineOffset: '-2px!',
+  variants: {
+    emphasis: {
+      // the action expected from the notification
+      primary: {
+        borderColor: 'transparent',
+        background: 'brand.550',
+        color: 'white',
+        '&[data-hovered]': { background: 'brand.650' },
+      },
+      // any other action: a button one can tell from the message
+      secondary: {
+        borderColor: 'var(--toast-action)',
+        background: 'transparent',
+        color: 'var(--toast-ink)',
+        '&[data-hovered]': { background: 'var(--toast-action-hover)' },
+      },
+      // an icon, as the cross closing the notification
+      quiet: {
+        borderColor: 'transparent',
+        background: 'transparent',
+        color: 'var(--toast-action)',
+        '&[data-hovered]': { background: 'var(--toast-action-hover)' },
+      },
+    },
+  },
+  defaultVariants: {
+    emphasis: 'secondary',
   },
 })
 
@@ -140,11 +168,14 @@ const actionButton = css({
  */
 export const ToastAction = ({
   className,
+  emphasis,
   ...props
-}: ComponentProps<typeof RACButton>) => (
+}: ComponentProps<typeof RACButton> & {
+  emphasis?: 'primary' | 'secondary' | 'quiet'
+}) => (
   <RACButton
     className={cx(
-      actionButton,
+      actionButton({ emphasis }),
       typeof className === 'string' ? className : undefined
     )}
     {...props}
@@ -258,7 +289,7 @@ export const ToastCard = forwardRef<HTMLDivElement, ToastCardProps>(
                   flexShrink: 0,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '1px',
+                  gap: '6px',
                   marginInlineStart: 'auto',
                 })}
               >
@@ -266,6 +297,7 @@ export const ToastCard = forwardRef<HTMLDivElement, ToastCardProps>(
                 {closeButtonProps && (
                   <ToastAction
                     {...closeButtonProps}
+                    emphasis="quiet"
                     className={css({ paddingInline: '0!' })}
                   >
                     <Icon name="x-mark" size={20} />

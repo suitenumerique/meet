@@ -51,7 +51,7 @@ export function ToastJoined({ state, ...props }: Readonly<ToastProps>) {
           width="96"
           height="54"
           // up to the edges of the notification
-          margin="-8px 0 -8px -8px"
+          margin="-9px 0 -9px -9px"
         >
           <ParticipantTile
             trackRef={trackReference}
