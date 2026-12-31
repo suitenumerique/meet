@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
 import { useMemo } from 'react'
-import { VStack } from '@/styled-system/jsx'
 import { css } from '@/styled-system/css'
 import { Bold, Button, Div, Text, Icon } from '@/primitives'
 import { getRouteUrl } from '@/navigation/getRouteUrl'
@@ -8,6 +7,7 @@ import { useRoomData } from '../hooks/useRoomData'
 import { formatPinCode } from '../../utils/telephony'
 import { useTelephony } from '../hooks/useTelephony'
 import { useCopyRoomToClipboard } from '../hooks/useCopyRoomToClipboard'
+import { ParticipantsCollapsibleSection } from '@/features/participants/components/ParticipantsCollapsibleSection'
 import { sidePanelScrollArea } from '@/features/rooms/livekit/components/sidePanelScrollArea'
 
 export const Info = () => {
@@ -22,34 +22,47 @@ export const Info = () => {
     return telephony?.enabled && data?.pin_code
   }, [telephony?.enabled, data?.pin_code])
 
-  const { isCopied, copyRoomToClipboard } = useCopyRoomToClipboard(data)
+  const {
+    isCopied,
+    copyRoomToClipboard,
+    isRoomUrlCopied,
+    copyRoomUrlToClipboard,
+  } = useCopyRoomToClipboard(data)
 
   return (
     <Div
       display="flex"
-      className={sidePanelScrollArea()}
+      className={sidePanelScrollArea({ inset: 'xs' })}
       flexGrow={1}
       flexDirection="column"
-      alignItems="start"
+      alignItems="stretch"
+      gap="0.625rem"
     >
-      <VStack alignItems="stretch" width="full">
-        <Text
-          as="h3"
-          className={css({
-            display: 'flex',
-            alignItems: 'center',
-          })}
-        >
-          {t('roomInformation.title')}
-        </Text>
+      {/* The main action of the panel: everything needed to join, at once. */}
+      <Button
+        fullWidth
+        variant={isCopied ? 'success' : 'primary'}
+        aria-label={t('roomInformation.button.ariaLabel')}
+        onPress={copyRoomToClipboard}
+        data-attr="copy-info-sidepannel"
+        className={css({ minHeight: '3rem', flexShrink: 0 })}
+      >
+        <Icon name={isCopied ? 'checkmark-1' : 'copy'} />
+        {isCopied
+          ? t('roomInformation.button.copied')
+          : t('roomInformation.button.copy')}
+      </Button>
+      <ParticipantsCollapsibleSection
+        heading={t('roomInformation.title')}
+        isList={false}
+      >
         <div
           className={css({
-            gap: '0.15rem',
             display: 'flex',
             flexDirection: 'column',
-            padding: '0.5rem 0.625rem',
-            borderRadius: '4px',
-            backgroundColor: 'background.semantic.neutral.tertiary',
+            gap: '0.15rem',
+            width: 'full',
+            paddingY: '0.25rem',
           })}
         >
           <Text as="p" variant="smNote" wrap="pretty">
@@ -70,24 +83,19 @@ export const Info = () => {
         </div>
         <Button
           fullWidth
-          variant={isCopied ? 'success' : 'bordered'}
-          aria-label={t('roomInformation.button.ariaLabel')}
-          onPress={copyRoomToClipboard}
-          data-attr="copy-info-sidepannel"
+          size="sm"
+          variant={isRoomUrlCopied ? 'success' : 'bordered'}
+          aria-label={t('roomInformation.address.ariaLabel')}
+          onPress={copyRoomUrlToClipboard}
+          data-attr="copy-address-sidepannel"
+          className={css({ marginTop: '0.5rem', marginBottom: '0.25rem' })}
         >
-          {isCopied ? (
-            <>
-              <Icon name="checkmark-1" style={{ marginRight: '6px' }} />
-              {t('roomInformation.button.copied')}
-            </>
-          ) : (
-            <>
-              <Icon name="copy" style={{ marginRight: '6px' }} />
-              {t('roomInformation.button.copy')}
-            </>
-          )}
+          <Icon name={isRoomUrlCopied ? 'checkmark-1' : 'copy'} size={20} />
+          {isRoomUrlCopied
+            ? t('roomInformation.address.copied')
+            : t('roomInformation.address.copy')}
         </Button>
-      </VStack>
+      </ParticipantsCollapsibleSection>
     </Div>
   )
 }

@@ -66,9 +66,12 @@ const List = styled(VStack, {
 
 export type ParticipantsCollapsibleSectionProps = {
   heading: string
-  count: number
+  /** Number of items, shown in the header of a list. */
+  count?: number
   action?: ReactNode
   children: ReactNode
+  /** Whether the children are the items of a list. */
+  isList?: boolean
 }
 
 export const ParticipantsCollapsibleSection = ({
@@ -76,6 +79,7 @@ export const ParticipantsCollapsibleSection = ({
   count,
   action,
   children,
+  isList = true,
 }: ParticipantsCollapsibleSectionProps) => {
   const [isOpen, setIsOpen] = useState(true)
   const listId = useId()
@@ -91,13 +95,13 @@ export const ParticipantsCollapsibleSection = ({
         <span className={css({ flex: 1, minWidth: 0, textAlign: 'start' })}>
           {heading}
         </span>
-        <HeaderCell>{count}</HeaderCell>
+        {count !== undefined && <HeaderCell>{count}</HeaderCell>}
         <HeaderCell>
           <Chevron name="chevron-up" size={22} isOpen={isOpen} />
         </HeaderCell>
       </Header>
       {isOpen && (
-        <List id={listId} role="list">
+        <List id={listId} role={isList ? 'list' : undefined}>
           {action}
           {children}
         </List>

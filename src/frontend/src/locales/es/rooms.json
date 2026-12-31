@@ -477,6 +477,11 @@
         "copy": "Copiar los datos",
         "copied": "Datos copiados"
       },
+      "address": {
+        "ariaLabel": "Copiar la dirección de su reunión",
+        "copy": "Copiar la dirección",
+        "copied": "Dirección copiada"
+      },
       "phone": {
         "call": "Llama al:",
         "pinCode": "Código:"

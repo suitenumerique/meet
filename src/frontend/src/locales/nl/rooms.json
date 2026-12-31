@@ -478,6 +478,11 @@
         "copy": "Informatie kopiëren",
         "copied": "Informatie gekopieerd"
       },
+      "address": {
+        "ariaLabel": "Het adres van uw vergadering kopiëren",
+        "copy": "Adres kopiëren",
+        "copied": "Adres gekopieerd"
+      },
       "phone": {
         "call": "Bel:",
         "pinCode": "Code:"

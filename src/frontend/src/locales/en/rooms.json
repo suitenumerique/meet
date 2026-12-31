@@ -478,6 +478,11 @@
         "copy": "Copy information",
         "copied": "Information copied"
       },
+      "address": {
+        "ariaLabel": "Copy the address of your meeting",
+        "copy": "Copy address",
+        "copied": "Address copied"
+      },
       "phone": {
         "call": "Call:",
         "pinCode": "Code:"

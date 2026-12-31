@@ -478,6 +478,11 @@
         "copy": "Copiar informações",
         "copied": "Informações copiadas"
       },
+      "address": {
+        "ariaLabel": "Copiar o endereço da sua reunião",
+        "copy": "Copiar o endereço",
+        "copied": "Endereço copiado"
+      },
       "phone": {
         "call": "Ligar:",
         "pinCode": "Código:"
