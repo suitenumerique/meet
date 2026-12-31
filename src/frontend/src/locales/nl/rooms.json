@@ -64,6 +64,17 @@
     },
     "heading": "Deelnemen aan de vergadering",
     "joinLabel": "Deelnemen",
+    "guest": {
+      "continue": "Doorgaan als gast",
+      "signIn": {
+        "title": "Of meld u aan om deel te nemen",
+        "note": "Als u zich aanmeldt, is uw naam zichtbaar voor de andere deelnemers."
+      },
+      "name": {
+        "title": "Voer uw naam in om deel te nemen",
+        "back": "Terug"
+      }
+    },
     "joinMeeting": "Deelnemen aan de vergadering",
     "toggleOff": "Klik om uit te schakelen",
     "toggleOn": "Klik om in te schakelen",

@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
 import { useSnapshot } from 'valtio'
@@ -6,7 +6,8 @@ import { css } from '@/styled-system/css'
 import { VStack } from '@/styled-system/jsx'
 import { H } from '@/primitives/H'
 import { Field } from '@/primitives/Field'
-import { Form, Text } from '@/primitives'
+import { Button, Form, Icon, Text } from '@/primitives'
+import { LoginButton } from '@/components/LoginButton'
 import { Spinner } from '@/primitives/Spinner'
 import { keys } from '@/api/queryKeys'
 import { queryClient } from '@/api/queryClient'
@@ -19,6 +20,8 @@ import { joinRoom, type JoinRoomParams } from '../api/joinRoom'
 import { ApiAccessLevel, type ApiRoom } from '../api/ApiRoom'
 import { ApiLobbyStatus } from '../api/requestEntry'
 import { useLobby } from '../hooks/useLobby'
+
+const USERNAME_MAX_LENGTH = 50
 
 const LobbyMessage = ({
   title,
@@ -44,6 +47,42 @@ const LobbyMessage = ({
   </VStack>
 )
 
+// Frame around what a visitor is asked for: signing in, or giving a name.
+const guestCard = css({
+  width: 'full',
+  padding: '1.25rem',
+  borderRadius: '8px',
+  backgroundColor: 'background.semantic.neutral.tertiary',
+})
+
+/**
+ * First step for a visitor: joining as a guest is the main action, signing in
+ * is offered under it.
+ */
+const GuestChoice = ({ onContinue }: { onContinue: () => void }) => {
+  const { t } = useTranslation('rooms', { keyPrefix: 'join' })
+  return (
+    <VStack gap="1.5rem" alignItems="center" width="full">
+      <H lvl={1} margin={false} centered>
+        {t('heading')}
+      </H>
+      <Button variant="primary" onPress={onContinue} data-attr="join-as-guest">
+        {t('guest.continue')}
+        <Icon name="chevron-right" size={20} />
+      </Button>
+      <VStack gap="1rem" alignItems="center" className={guestCard}>
+        <Text as="h2" variant="body" bold margin={false} centered>
+          {t('guest.signIn.title')}
+        </Text>
+        <LoginButton proConnectHint={false} />
+        <Text as="p" variant="smNote" margin={false} centered wrap="balance">
+          {t('guest.signIn.note')}
+        </Text>
+      </VStack>
+    </VStack>
+  )
+}
+
 export const Lobby = ({
   roomId,
   enterRoom,
@@ -58,6 +97,14 @@ export const Lobby = ({
   const { openLoginHint } = useLoginHint()
 
   const displayName = username || user?.full_name
+
+  // A visitor first chooses between joining as a guest and signing in. One
+  // who already gave a name on this device goes straight to the name.
+  const [guestStep, setGuestStep] = useState<'choice' | 'name'>(
+    username ? 'name' : 'choice'
+  )
+  const isGuest = isLoggedIn === false
+  const [nameLength, setNameLength] = useState((displayName ?? '').length)
 
   // Join strategy:
   // 1. Submitting the form asks to join the room, which checks access
@@ -141,6 +188,9 @@ export const Lobby = ({
       )
 
     default:
+      if (isGuest && guestStep === 'choice') {
+        return <GuestChoice onContinue={() => setGuestStep('name')} />
+      }
       return (
         <Form
           onSubmit={handleSubmit}
@@ -148,16 +198,46 @@ export const Lobby = ({
           submitButtonProps={{
             fullWidth: true,
           }}
+          className={isGuest ? guestCard : undefined}
         >
           <VStack marginBottom="base">
-            <H lvl={1} margin="sm" centered>
-              {t('heading')}
-            </H>
+            {isGuest ? (
+              <div
+                className={css({
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  width: 'full',
+                })}
+              >
+                <H lvl={1} margin={false}>
+                  {t('guest.name.title')}
+                </H>
+                <Button
+                  variant="tertiaryNeutral"
+                  size="sm"
+                  square
+                  aria-label={t('guest.name.back')}
+                  tooltip={t('guest.name.back')}
+                  onPress={() => setGuestStep('choice')}
+                >
+                  <Icon name="x-mark" />
+                </Button>
+              </div>
+            ) : (
+              <H lvl={1} margin="sm" centered>
+                {t('heading')}
+              </H>
+            )}
             {(!isLoggedIn ||
               configData?.authenticated_users_can_edit_display_name) && (
               <Field
                 type="text"
-                onChange={saveUsername}
+                onChange={(value: string) => {
+                  saveUsername(value)
+                  setNameLength(value.length)
+                }}
                 label={t('usernameLabel')}
                 aria-label={t('usernameLabel')}
                 id="input-name"
@@ -168,8 +248,21 @@ export const Lobby = ({
                   fullWidth: true,
                 }}
                 autoComplete="name"
-                maxLength={50}
+                maxLength={USERNAME_MAX_LENGTH}
               />
+            )}
+            {isGuest && (
+              <Text
+                variant="xsNote"
+                margin={false}
+                aria-hidden="true"
+                className={css({
+                  alignSelf: 'flex-end',
+                  fontVariantNumeric: 'tabular-nums',
+                })}
+              >
+                {nameLength}/{USERNAME_MAX_LENGTH}
+              </Text>
             )}
             {hasJoinFailed && (
               <Text variant="warning" role="alert" margin={false} centered>

@@ -64,6 +64,17 @@
       "subTitle": "Configura los efectos de tu cámara."
     },
     "joinLabel": "Unirse",
+    "guest": {
+      "continue": "Continuar como invitado",
+      "signIn": {
+        "title": "O inicie sesión para unirse",
+        "note": "Al iniciar sesión, su nombre se muestra a los demás participantes."
+      },
+      "name": {
+        "title": "Introduzca su nombre para unirse",
+        "back": "Volver"
+      }
+    },
     "joinMeeting": "Unirse a la reunión",
     "toggleOff": "Haz clic para desactivar",
     "toggleOn": "Haz clic para activar",

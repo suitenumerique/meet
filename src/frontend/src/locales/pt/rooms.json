@@ -64,6 +64,17 @@
     },
     "heading": "Entrar na reunião?",
     "joinLabel": "Entrar",
+    "guest": {
+      "continue": "Continuar como convidado",
+      "signIn": {
+        "title": "Ou inicie sessão para participar",
+        "note": "Ao iniciar sessão, o seu nome é apresentado aos outros participantes."
+      },
+      "name": {
+        "title": "Introduza o seu nome para participar",
+        "back": "Voltar"
+      }
+    },
     "joinMeeting": "Entrar na reunião",
     "toggleOff": "Clique para desligar",
     "toggleOn": "Clique para ligar",

@@ -64,6 +64,17 @@
       "subTitle": "Paramétrez les effets de votre caméra."
     },
     "joinLabel": "Rejoindre",
+    "guest": {
+      "continue": "Continuer en tant qu'invité",
+      "signIn": {
+        "title": "Ou connectez-vous pour rejoindre",
+        "note": "En vous connectant, votre nom est affiché aux autres participants."
+      },
+      "name": {
+        "title": "Saisissez votre nom pour rejoindre",
+        "back": "Retour"
+      }
+    },
     "joinMeeting": "Rejoindre la réjoindre",
     "toggleOff": "Cliquez pour désactiver",
     "toggleOn": "Cliquez pour activer",

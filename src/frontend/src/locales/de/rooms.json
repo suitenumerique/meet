@@ -64,6 +64,17 @@
     },
     "heading": "Dem Meeting beitreten?",
     "joinLabel": "Beitreten",
+    "guest": {
+      "continue": "Als Gast fortfahren",
+      "signIn": {
+        "title": "Oder melden Sie sich an, um teilzunehmen",
+        "note": "Nach der Anmeldung wird Ihr Name den anderen Teilnehmenden angezeigt."
+      },
+      "name": {
+        "title": "Geben Sie Ihren Namen ein, um teilzunehmen",
+        "back": "Zurück"
+      }
+    },
     "joinMeeting": "Meeting beitreten",
     "toggleOff": "Klicken, um auszuschalten",
     "toggleOn": "Klicken, um einzuschalten",

@@ -64,6 +64,17 @@
     },
     "heading": "Join the meeting?",
     "joinLabel": "Join",
+    "guest": {
+      "continue": "Continue as guest",
+      "signIn": {
+        "title": "Or sign in to join",
+        "note": "Signing in shows your name to the other participants."
+      },
+      "name": {
+        "title": "Enter your name to join",
+        "back": "Back"
+      }
+    },
     "joinMeeting": "Join meeting",
     "toggleOff": "Click to turn off",
     "toggleOn": "Click to turn on",
