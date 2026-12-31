@@ -36,7 +36,6 @@ export const Info = () => {
       flexGrow={1}
       flexDirection="column"
       alignItems="stretch"
-      gap="0.625rem"
     >
       {/* The main action of the panel: everything needed to join, at once. */}
       <Button
@@ -45,7 +44,12 @@ export const Info = () => {
         aria-label={t('roomInformation.button.ariaLabel')}
         onPress={copyRoomToClipboard}
         data-attr="copy-info-sidepannel"
-        className={css({ minHeight: '3rem', flexShrink: 0 })}
+        className={css({
+          minHeight: '3rem',
+          flexShrink: 0,
+          // the space a section leaves under itself, as in the participants list
+          marginBottom: '0.9375rem',
+        })}
       >
         <Icon name={isCopied ? 'checkmark-1' : 'copy'} />
         {isCopied
