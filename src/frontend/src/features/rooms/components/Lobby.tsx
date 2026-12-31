@@ -105,8 +105,14 @@ export const Lobby = ({
     username ? 'name' : 'choice'
   )
   // Opt-in: without it, a visitor is asked for a name right away, as before.
-  const isGuest =
-    isLoggedIn === false && !!configData?.prejoin?.sign_in_prompt_enabled
+  const isNewPrejoin = !!configData?.prejoin?.sign_in_prompt_enabled
+  const isGuest = isLoggedIn === false && isNewPrejoin
+
+  // With the new prejoin, someone signed in only has to join: their name can
+  // be changed beforehand, in the settings.
+  const isNameAsked = isLoggedIn
+    ? !isNewPrejoin && !!configData?.authenticated_users_can_edit_display_name
+    : true
   const [nameLength, setNameLength] = useState((displayName ?? '').length)
 
   // Join strategy:
@@ -215,7 +221,9 @@ export const Lobby = ({
       return (
         <Form
           onSubmit={handleSubmit}
-          submitLabel={t('joinLabel')}
+          submitLabel={
+            isLoggedIn && isNewPrejoin ? t('joinMeeting') : t('joinLabel')
+          }
           submitButtonProps={{
             fullWidth: true,
           }}
@@ -251,8 +259,7 @@ export const Lobby = ({
                 {t('heading')}
               </H>
             )}
-            {(!isLoggedIn ||
-              configData?.authenticated_users_can_edit_display_name) && (
+            {isNameAsked && (
               <Field
                 type="text"
                 onChange={(value: string) => {

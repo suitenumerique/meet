@@ -1,5 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import { useSnapshot } from 'valtio'
 import { Heading } from 'react-aria-components'
 import { RiDoorOpenLine } from '@remixicon/react'
 import { useLanguageLabels } from '@/i18n/useLanguageLabels'
@@ -17,6 +18,8 @@ import { Tab, TabList, TabPanel, Tabs } from '@/primitives/Tabs'
 import { scrollbar } from '@/primitives/scrollbar'
 import { css, cx } from '@/styled-system/css'
 import { useUser } from '@/features/auth/api/useUser'
+import { useConfig } from '@/api/useConfig'
+import { saveUsername, userStore } from '@/stores/user'
 import { LoginButton } from '@/components/LoginButton'
 import { logout } from '@/features/auth/utils/logout'
 import { useMediaQuery } from '@/features/rooms/livekit/hooks/useMediaQuery'
@@ -47,6 +50,13 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
   const { t, i18n } = useTranslation('settings')
   const { user, isLoggedIn } = useUser()
   const { languagesList, currentLanguage } = useLanguageLabels()
+  const { data: config } = useConfig()
+  const { username } = useSnapshot(userStore)
+
+  // Name shown to the other participants of the next meeting joined.
+  const [displayName, setDisplayName] = useState(
+    username || user?.full_name || ''
+  )
 
   const dialogEl = useRef<HTMLDivElement>(null)
   const isWideScreen = useMediaQuery('(min-width: 800px)') // fixme - hardcoded 50rem in pixel
@@ -79,6 +89,21 @@ export const SettingsDialog = (props: SettingsDialogProps) => {
           <P>
             <A onPress={logout}>{t('logout', { ns: 'global' })}</A>
           </P>
+          {config?.authenticated_users_can_edit_display_name && (
+            <Field
+              type="text"
+              label={t('account.nameLabel')}
+              value={displayName}
+              onChange={(value: string) => {
+                setDisplayName(value)
+                // Saved as it is typed: this dialog has no submit button.
+                // Emptied, the name of the account is used again.
+                saveUsername(value)
+              }}
+              autoComplete="name"
+              maxLength={50}
+            />
+          )}
         </>
       ) : (
         <>
