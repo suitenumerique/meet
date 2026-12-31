@@ -63,9 +63,11 @@ export const RaisedHandsBadge = () => {
         paddingY: '3px',
         paddingLeft: '3px',
         paddingRight: '7px',
-        // the colors of a raised hand on a tile
+        // The shape of the badge of a recording, in the yellow of a raised
+        // hand on a tile, with a darker border.
         backgroundColor: '#fde047',
-        border: '1px solid #fde047',
+        border: '1px solid',
+        borderColor: 'yellow.400',
         color: 'black',
         borderRadius: '4px',
         textStyle: 'sm',

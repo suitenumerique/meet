@@ -35,7 +35,7 @@ const useCurrentTime = () => {
  *
  * On its left, what identifies the meeting: the time, its slug, and the button
  * opening its information. On its right, what is going on in it: for now the
- * raised hands, and the state of a recording or of a transcription.
+ * state of a recording or of a transcription, then the raised hands.
  */
 export const TopBar = () => {
   const { t, i18n } = useTranslation('rooms', { keyPrefix: 'topBar' })
@@ -118,8 +118,9 @@ export const TopBar = () => {
           flexShrink: 0,
         })}
       >
-        <RaisedHandsBadge />
         <RecordingStateToast />
+        {/* always the last one, whatever else is shown */}
+        <RaisedHandsBadge />
       </div>
     </div>
   )
