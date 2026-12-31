@@ -78,7 +78,7 @@ export const ChatMessages = () => {
       >
         <ListBox
           ref={listRef}
-          aria-label={t('messagesLabel', 'Chat messages')}
+          aria-label={t('messagesLog')}
           items={items}
           selectionMode="none"
           className={scrollbar}
