@@ -157,7 +157,6 @@ export const Header = () => {
           </header>
           <div>
             <Stack gap="base" direction="row" align="center">
-              <SupportButton />
               {isLoggedIn === false &&
                 !isHome &&
                 !isLegalTerms &&
@@ -209,6 +208,7 @@ export const Header = () => {
                   />
                 </Menu>
               )}
+              <SupportButton />
               <SettingsButton />
             </Stack>
           </div>
