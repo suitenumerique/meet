@@ -265,6 +265,7 @@ export const ScreenRecordingSidePanel = () => {
       </VStack>
       <ControlsButton
         i18nKeyPrefix={keyPrefix}
+        iconName="mode_standby"
         handle={handleScreenRecording}
         statuses={statuses}
         isPendingToStart={isPendingToStart}

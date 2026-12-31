@@ -2,6 +2,7 @@ import { css } from '@/styled-system/css'
 import { HStack } from '@/styled-system/jsx'
 import { Spinner } from '@/primitives/Spinner'
 import { Button, Text, Icon } from '@/primitives'
+import type { IconName } from '@/primitives/Icon'
 import { useTranslation } from 'react-i18next'
 import type { RecordingStatuses } from '../hooks/useRecordingStatuses'
 import { ReactNode, useEffect, useRef, useState } from 'react'
@@ -23,6 +24,8 @@ const Layout = ({ children }: { children: ReactNode }) => (
 
 interface ControlsButtonProps {
   i18nKeyPrefix: string
+  /** Icon of the mode, shown in the button that starts it. */
+  iconName: IconName
   statuses: RecordingStatuses
   handle: () => void
   isPendingToStart: boolean
@@ -34,6 +37,7 @@ const MIN_SPINNER_DISPLAY_TIME = 2000
 
 export const ControlsButton = ({
   i18nKeyPrefix,
+  iconName,
   statuses,
   handle,
   isPendingToStart,
@@ -169,6 +173,7 @@ export const ControlsButton = ({
         size="compact"
         ref={primaryActionRef}
       >
+        <Icon name={iconName} size={20} />
         {t('button.start')}
       </Button>
     </Layout>

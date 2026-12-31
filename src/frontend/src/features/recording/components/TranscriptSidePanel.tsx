@@ -278,6 +278,7 @@ export const TranscriptSidePanel = () => {
       </VStack>
       <ControlsButton
         i18nKeyPrefix={keyPrefix}
+        iconName="speech_to_text"
         handle={handleTranscript}
         statuses={statuses}
         isPendingToStart={isPendingToStart}
