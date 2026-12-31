@@ -80,7 +80,7 @@ const Thumbnail = styled('div', {
     aspectRatio: '16 / 9',
     borderRadius: '8px',
     overflow: 'hidden',
-    boxShadow: 'md',
+    boxShadow: 'sm',
     zIndex: 2,
   },
 })
