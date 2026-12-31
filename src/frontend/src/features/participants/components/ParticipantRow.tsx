@@ -68,7 +68,9 @@ const MicIndicator = ({ participant }: MicIndicatorProps) => {
         <Icon
           name="mic-filled"
           className={css({
-            color: isSpeaking ? 'gray.550' : 'gray.900',
+            // the blue of the ring around the tile of a speaker
+            color: isSpeaking ? 'brand.350' : 'gray.900',
+            transition: 'color 200ms',
             animation: isSpeaking
               ? 'pulse_background 800ms infinite'
               : undefined,
