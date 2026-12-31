@@ -789,6 +789,9 @@
       "unpin": "Votre vidéo n’est plus épinglée."
     }
   },
+  "topBar": {
+    "label": "Réunion"
+  },
   "recordingStateToast": {
     "transcript": {
       "started": "Transcription en cours",

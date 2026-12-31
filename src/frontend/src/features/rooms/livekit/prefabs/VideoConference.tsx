@@ -28,6 +28,7 @@ import { usePictureInPicture } from '@/features/pip/hooks/usePictureInPicture'
 import { AutoPictureInPicture } from '@/features/pip/components/AutoPictureInPicture'
 import { PipRoomPlaceholder } from '@/features/pip/components/PipRoomPlaceholder'
 import { StageLayout } from '@/features/layout/components/StageLayout'
+import { TopBar } from './TopBar'
 import { PinAnnouncer } from '@/features/layout/components/PinAnnouncer'
 import { ChatProvider } from '@/features/chat/components/ChatProvider'
 import { SyncDevicePreferences } from '@/features/rooms/livekit/components/SyncDevicePreferences'
@@ -142,6 +143,7 @@ export function VideoConference({ ...props }: VideoConferenceProps) {
             />
             <IsIdleDisconnectModal />
             <PinAnnouncer />
+            <TopBar />
             <RoomContentArea>
               {isPictureInPictureOpen ? (
                 <PipRoomPlaceholder />

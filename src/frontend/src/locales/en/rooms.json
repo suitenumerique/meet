@@ -789,6 +789,9 @@
       "unpin": "Your video is no longer pinned."
     }
   },
+  "topBar": {
+    "label": "Meeting"
+  },
   "recordingStateToast": {
     "transcript": {
       "started": "Transcribing",

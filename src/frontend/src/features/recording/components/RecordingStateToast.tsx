@@ -94,9 +94,6 @@ export const RecordingStateToast = () => {
         className={css({
           display: 'flex',
           alignItems: 'center',
-          position: 'fixed',
-          top: 'xs',
-          left: 'xs',
           paddingY: '3px',
           paddingLeft: '3px',
           paddingRight: '7px',

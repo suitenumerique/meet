@@ -51,6 +51,7 @@ const sizes = defineTokens.sizes({
   'room-side-panel': { value: '360px' },
   // as `--lk-grid-gap`, the space around the tiles
   'room-side-panel-margin': { value: '1rem' },
+  'room-top-bar': { value: '52px' },
   'room-control-bar': { value: '80px' },
   'room-reaction-toolbar-height': { value: '42px' },
   'room-reaction-toolbar-offset': { value: '0.35rem' },

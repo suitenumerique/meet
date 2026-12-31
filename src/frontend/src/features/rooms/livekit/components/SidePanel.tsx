@@ -63,13 +63,12 @@ const StyledSidePanel = React.forwardRef<HTMLElement, StyledSidePanelProps>(
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
-        margin: 'var(--sizes-room-side-panel-margin)',
-        marginLeft: 0,
-        marginBottom: 0,
+        marginRight: 'var(--sizes-room-side-panel-margin)',
         padding: 0,
         gap: 0,
         right: 0,
-        top: 0,
+        // under the top bar, as the tiles
+        top: 'var(--sizes-room-top-bar)',
         width: 'var(--sizes-room-side-panel)',
         transition: '.5s cubic-bezier(.4,0,.2,1) 5ms',
         '&:focus': {

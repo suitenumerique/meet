@@ -789,6 +789,9 @@
       "unpin": "Seu vídeo não está mais fixado."
     }
   },
+  "topBar": {
+    "label": "Reunião"
+  },
   "recordingStateToast": {
     "transcript": {
       "started": "Transcrevendo",

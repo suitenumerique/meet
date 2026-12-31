@@ -789,6 +789,9 @@
       "unpin": "Uw video is niet meer vastgezet."
     }
   },
+  "topBar": {
+    "label": "Vergadering"
+  },
   "recordingStateToast": {
     "transcript": {
       "started": "Transcriptie bezig",
