@@ -99,8 +99,8 @@ function parseThemes(css) {
 /**
  * Returns what the browser resolves for the light and dark variants of a theme.
  *
- * A theme class only re-declares what it changes: the rest cascades from the
- * default theme, hence the merge.
+ * A theme class only declares again what it changes: the rest cascades from
+ * the default theme, hence the merge.
  */
 function resolveVariants(themes, theme) {
   const [lightName, darkName] =
