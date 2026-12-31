@@ -104,7 +104,7 @@ const StyledSidePanel = React.forwardRef<HTMLElement, StyledSidePanelProps>(
       >
         {isSubmenu && (
           <Button
-            variant="secondaryText"
+            variant="tertiaryNeutral"
             size="sm"
             square
             aria-label={backButtonLabel}
