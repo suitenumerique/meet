@@ -41,7 +41,7 @@ export const ToolsToggle = ({
         {...props}
         data-attr="toggle-tools"
       >
-        {isToolsOpen ? <Icon name="shapes" /> : <Icon name="shapes" />}
+        {isToolsOpen ? <Icon name="shapes-filled" /> : <Icon name="shapes" />}
       </ToggleButton>
     </div>
   )

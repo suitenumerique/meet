@@ -38,7 +38,11 @@ export const AdminToggle = ({
         }}
         {...props}
       >
-        {isAdminOpen ? <Icon name="user-lock" /> : <Icon name="user-lock" />}
+        {isAdminOpen ? (
+          <Icon name="user-lock-filled" />
+        ) : (
+          <Icon name="user-lock" />
+        )}
       </ToggleButton>
     </div>
   )

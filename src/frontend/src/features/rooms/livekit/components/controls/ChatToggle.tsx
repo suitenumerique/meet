@@ -57,7 +57,7 @@ export const ChatToggle = ({
         data-attr={`controls-chat-${tooltipLabel}`}
         {...props}
       >
-        {isChatOpen ? <Icon name="bubble" /> : <Icon name="bubble" />}
+        {isChatOpen ? <Icon name="bubble-filled" /> : <Icon name="bubble" />}
       </ToggleButton>
       {!!chatSnap.unreadMessages && (
         <div className={unreadDot} aria-hidden="true" />

@@ -34,7 +34,7 @@ export const InfoToggle = ({
         data-attr={`controls-info-${tooltipLabel}`}
         {...props}
       >
-        {isInfoOpen ? <Icon name="info" /> : <Icon name="info" />}
+        {isInfoOpen ? <Icon name="info-filled" /> : <Icon name="info" />}
       </ToggleButton>
     </div>
   )

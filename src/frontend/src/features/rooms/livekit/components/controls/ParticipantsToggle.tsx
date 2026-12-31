@@ -47,7 +47,11 @@ export const ParticipantsToggle = ({
           data-attr={`controls-participants-${tooltipLabel}`}
           {...props}
         >
-          {isParticipantsOpen ? <Icon name="shared" /> : <Icon name="shared" />}
+          {isParticipantsOpen ? (
+            <Icon name="shared-filled" />
+          ) : (
+            <Icon name="shared" />
+          )}
         </ToggleButton>
       </VisualOnlyTooltip>
       <ParticipantsCount describedById={countId} />
