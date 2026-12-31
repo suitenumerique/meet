@@ -42,7 +42,9 @@
   --lk-line-height: var(--line-heights-1\.5);
   --lk-border-radius: var(--radii-8);
   --lk-box-shadow: var(--shadows-sm);
-  --lk-grid-gap: 1.5rem;
+  /* The space left between the tiles and the buttons of the control bar:
+     the same is kept around the tiles and between them. */
+  --lk-grid-gap: 1rem;
   --lk-control-bar-height: 69px;
   --lk-chat-header-height: 69px;
 

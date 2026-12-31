@@ -49,7 +49,8 @@ const sizes = defineTokens.sizes({
   fit: { value: 'fit-content' },
   // room layout
   'room-side-panel': { value: '360px' },
-  'room-side-panel-margin': { value: '1.5rem' },
+  // as `--lk-grid-gap`, the space around the tiles
+  'room-side-panel-margin': { value: '1rem' },
   'room-control-bar': { value: '80px' },
   'room-reaction-toolbar-height': { value: '42px' },
   'room-reaction-toolbar-offset': { value: '0.35rem' },
