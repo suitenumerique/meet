@@ -107,7 +107,6 @@ export const WaitingParticipantNotification = () => {
           actions={
             <>
               <ToastAction
-                emphasis="primary"
                 onPress={async () => {
                   await handleParticipantEntry(waitingParticipants[0], true)
                   setShowQuickActionsMessage(false)

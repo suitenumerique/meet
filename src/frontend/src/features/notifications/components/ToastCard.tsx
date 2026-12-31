@@ -112,54 +112,29 @@ const content = css({
   textWrap: 'pretty',
 })
 
-const actionButton = cva({
-  base: {
-    flexShrink: 0,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: '32px',
-    minWidth: '32px',
-    paddingInline: '10px',
-    border: '1px solid',
-    borderRadius: '4px',
-    font: 'inherit',
-    whiteSpace: 'nowrap',
-    cursor: 'pointer',
-    transition: 'background 150ms',
-    '&[data-focus-visible]': {
-      outline: '2px solid!',
-      outlineColor: 'var(--toast-ink)!',
-      outlineOffset: '2px!',
-    },
+const actionButton = css({
+  flexShrink: 0,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  height: '32px',
+  minWidth: '32px',
+  paddingInline: '8px',
+  border: '1px solid transparent',
+  borderRadius: '4px',
+  background: 'transparent',
+  color: 'var(--toast-action)',
+  font: 'inherit',
+  whiteSpace: 'nowrap',
+  cursor: 'pointer',
+  transition: 'background 150ms',
+  '&[data-hovered]': {
+    background: 'var(--toast-action-hover)',
   },
-  variants: {
-    emphasis: {
-      // the action expected from the notification
-      primary: {
-        borderColor: 'transparent',
-        background: 'brand.550',
-        color: 'white',
-        '&[data-hovered]': { background: 'brand.650' },
-      },
-      // any other action: a button one can tell from the message
-      secondary: {
-        borderColor: 'var(--toast-action)',
-        background: 'transparent',
-        color: 'var(--toast-ink)',
-        '&[data-hovered]': { background: 'var(--toast-action-hover)' },
-      },
-      // an icon, as the cross closing the notification
-      quiet: {
-        borderColor: 'transparent',
-        background: 'transparent',
-        color: 'var(--toast-action)',
-        '&[data-hovered]': { background: 'var(--toast-action-hover)' },
-      },
-    },
-  },
-  defaultVariants: {
-    emphasis: 'secondary',
+  '&[data-focus-visible]': {
+    outline: '2px solid!',
+    outlineColor: 'var(--toast-action)!',
+    outlineOffset: '-2px!',
   },
 })
 
@@ -168,14 +143,11 @@ const actionButton = cva({
  */
 export const ToastAction = ({
   className,
-  emphasis,
   ...props
-}: ComponentProps<typeof RACButton> & {
-  emphasis?: 'primary' | 'secondary' | 'quiet'
-}) => (
+}: ComponentProps<typeof RACButton>) => (
   <RACButton
     className={cx(
-      actionButton({ emphasis }),
+      actionButton,
       typeof className === 'string' ? className : undefined
     )}
     {...props}
@@ -289,7 +261,7 @@ export const ToastCard = forwardRef<HTMLDivElement, ToastCardProps>(
                   flexShrink: 0,
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '1px',
                   marginInlineStart: 'auto',
                 })}
               >
@@ -297,7 +269,6 @@ export const ToastCard = forwardRef<HTMLDivElement, ToastCardProps>(
                 {closeButtonProps && (
                   <ToastAction
                     {...closeButtonProps}
-                    emphasis="quiet"
                     className={css({ paddingInline: '0!' })}
                   >
                     <Icon name="x-mark" size={20} />
