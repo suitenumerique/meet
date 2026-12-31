@@ -1,7 +1,6 @@
 import { css } from '@/styled-system/css'
-import { RiErrorWarningLine, RiExternalLinkLine } from '@remixicon/react'
 import { useTranslation } from 'react-i18next'
-import { Text, A } from '@/primitives'
+import { Text, Icon, ExternalLink } from '@/primitives'
 import { useConfig } from '@/api/useConfig'
 
 export const FeedbackBanner = () => {
@@ -14,8 +13,8 @@ export const FeedbackBanner = () => {
     <div
       className={css({
         width: '100%',
-        backgroundColor: 'primary.50',
-        color: 'primary.600',
+        backgroundColor: 'brand.050',
+        color: 'brand.700',
         display: { base: 'none', sm: 'flex' },
         justifyContent: 'center',
         padding: '0.5rem 0',
@@ -28,7 +27,7 @@ export const FeedbackBanner = () => {
           alignItems: 'center',
         })}
       >
-        <RiErrorWarningLine size={20} aria-hidden="true" />
+        <Icon name="error" size={20} />
         <Text as="p" variant="sm">
           {t('feedback.context')}
         </Text>
@@ -36,13 +35,12 @@ export const FeedbackBanner = () => {
           className={css({
             display: 'flex',
             alignItems: 'center',
-            gap: 0.25,
+            gap: '3xs',
           })}
         >
-          <A href={data?.feedback?.url} target="_blank" size="sm">
+          <ExternalLink href={data?.feedback?.url} size="sm">
             {t('feedback.cta')}
-          </A>
-          <RiExternalLinkLine size={16} aria-hidden="true" />
+          </ExternalLink>
         </div>
       </div>
     </div>

@@ -1,5 +1,4 @@
-import { Button, Menu } from '@/primitives'
-import { RiMore2Fill } from '@remixicon/react'
+import { Button, Menu, Icon } from '@/primitives'
 import { ParticipantMenu } from './ParticipantMenu'
 import type { Participant } from 'livekit-client'
 import { useTranslation } from 'react-i18next'
@@ -11,15 +10,15 @@ export const ParticipantMenuButton = ({
 }) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'participants' })
   return (
-    <Menu>
+    <Menu dropdown>
       <Button
         square
-        variant="tertiaryText"
+        variant="tertiaryNeutral"
         size="sm"
         aria-label={t('moreOptions')}
         tooltip={t('moreOptions')}
       >
-        <RiMore2Fill />
+        <Icon name="more-vertical" />
       </Button>
       <ParticipantMenu participant={participant} />
     </Menu>

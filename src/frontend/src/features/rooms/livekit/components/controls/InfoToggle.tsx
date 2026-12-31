@@ -1,14 +1,18 @@
 import { useTranslation } from 'react-i18next'
-import { RiInformationLine } from '@remixicon/react'
 import { css } from '@/styled-system/css'
-import { ToggleButton } from '@/primitives'
+import { ToggleButton, Icon } from '@/primitives'
 import { useSidePanel } from '../../hooks/useSidePanel'
 import type { ToggleButtonProps } from '@/primitives/ToggleButton'
+import type { IconProps } from '@/primitives/Icon'
 
 export const InfoToggle = ({
   onPress,
+  iconSize,
   ...props
-}: Partial<ToggleButtonProps>) => {
+}: Partial<ToggleButtonProps> & {
+  /** Size of the icon, when the button is not one of the control bar. */
+  iconSize?: IconProps['size']
+}) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'controls.info' })
 
   const { isInfoOpen, toggleInfo } = useSidePanel()
@@ -35,7 +39,7 @@ export const InfoToggle = ({
         data-attr={`controls-info-${tooltipLabel}`}
         {...props}
       >
-        <RiInformationLine />
+        <Icon name={isInfoOpen ? 'info-filled' : 'info'} size={iconSize} />
       </ToggleButton>
     </div>
   )

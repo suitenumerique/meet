@@ -2,11 +2,9 @@ import { useToast } from 'react-aria'
 import { useRef } from 'react'
 
 import { type ToastProps } from './Toast'
-import { HStack } from '@/styled-system/jsx'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/primitives'
-import { css } from '@/styled-system/css'
-import { StyledToastContainer } from './StyledToastContainer'
+import { ToastCard, ToastAction } from './ToastCard'
+import { Icon } from '@/primitives/Icon'
 
 export function ToastLowerHand({ state, ...props }: Readonly<ToastProps>) {
   const { t } = useTranslation('notifications', { keyPrefix: 'lowerHand' })
@@ -21,27 +19,18 @@ export function ToastLowerHand({ state, ...props }: Readonly<ToastProps>) {
   }
 
   return (
-    <StyledToastContainer {...toastProps} ref={ref}>
-      <HStack
-        justify="center"
-        alignItems="center"
-        {...contentProps}
-        padding={14}
-        gap={0}
-      >
-        <p>{t('auto')}</p>
-        <Button
-          size="sm"
-          variant="text"
-          className={css({
-            color: 'primary.300',
-            marginLeft: '0.5rem',
-          })}
-          onPress={() => handleDismiss()}
-        >
+    <ToastCard
+      {...toastProps}
+      ref={ref}
+      contentProps={contentProps}
+      icon={<Icon name="hand" />}
+      actions={
+        <ToastAction onPress={() => handleDismiss()}>
           {t('dismiss')}
-        </Button>
-      </HStack>
-    </StyledToastContainer>
+        </ToastAction>
+      }
+    >
+      {t('auto')}
+    </ToastCard>
   )
 }

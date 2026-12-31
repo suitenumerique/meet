@@ -1,38 +1,59 @@
 import { ReactNode, useId, useState } from 'react'
-import { RiArrowUpSLine } from '@remixicon/react'
-import { styled, HStack, VStack } from '@/styled-system/jsx'
+import { css } from '@/styled-system/css'
+import { styled, VStack } from '@/styled-system/jsx'
+import { Icon } from '@/primitives/Icon'
 
 const Container = styled('div', {
   base: {
     border: '1px solid',
-    borderColor: 'greyscale.250',
-    borderRadius: '8px',
-    margin: '0 .625rem 0.9375rem',
+    borderColor: 'gray.100',
+    borderRadius: 4,
+    marginBottom: '0.9375rem',
   },
 })
 
 const Header = styled('button', {
   base: {
     minHeight: '2.5rem',
-    paddingX: '1.25rem',
+    paddingLeft: '0.75rem',
+    paddingRight: '1rem',
     paddingY: '0.5rem',
     gap: '0.5rem',
     cursor: 'pointer',
     display: 'flex',
-    justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
     fontSize: '1rem',
     transition: 'background 200ms',
-    borderTopRadius: '7px', // container radius (8) minus its 1px border
-    _hover: { backgroundColor: 'greyscale.50' },
+    borderTopRadius: '3px', // container radius (4) minus its 1px border
+    _hover: { backgroundColor: 'background.semantic.contextual.primary' },
   },
   variants: {
-    isOpen: { false: { borderRadius: '7px' } },
+    isOpen: { false: { borderRadius: '3px' } },
   },
 })
 
-const Chevron = styled(RiArrowUpSLine, {
+// Number of items, on a disc that widens for more than one digit.
+const Count = styled('span', {
+  base: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    minWidth: '1.5rem',
+    height: '1.5rem',
+    paddingInline: '0.375rem',
+    borderRadius: '0.75rem',
+    backgroundColor: 'gray.100',
+    color: 'gray.900',
+    fontSize: 'xs',
+    fontWeight: 'bold',
+    lineHeight: 1,
+    fontVariantNumeric: 'tabular-nums',
+  },
+})
+
+const Chevron = styled(Icon, {
   base: { transition: 'transform 200ms', flexShrink: 0 },
   variants: {
     isOpen: { false: { transform: 'rotate(180deg)' } },
@@ -42,7 +63,7 @@ const Chevron = styled(RiArrowUpSLine, {
 const List = styled(VStack, {
   base: {
     borderTop: '1px solid',
-    borderTopColor: 'greyscale.250',
+    borderTopColor: 'gray.100',
     alignItems: 'start',
     minHeight: 0,
     flexGrow: 1,
@@ -54,9 +75,14 @@ const List = styled(VStack, {
 
 export type ParticipantsCollapsibleSectionProps = {
   heading: string
-  count: number
+  /** Number of items, shown in the header of a list. */
+  count?: number
   action?: ReactNode
   children: ReactNode
+  /** Whether the children are the items of a list. */
+  isList?: boolean
+  /** Whether the section starts opened. */
+  defaultOpen?: boolean
 }
 
 export const ParticipantsCollapsibleSection = ({
@@ -64,8 +90,10 @@ export const ParticipantsCollapsibleSection = ({
   count,
   action,
   children,
+  isList = true,
+  defaultOpen = true,
 }: ParticipantsCollapsibleSectionProps) => {
-  const [isOpen, setIsOpen] = useState(true)
+  const [isOpen, setIsOpen] = useState(defaultOpen)
   const listId = useId()
   return (
     <Container>
@@ -76,14 +104,14 @@ export const ParticipantsCollapsibleSection = ({
         aria-controls={listId}
         onClick={() => setIsOpen((open) => !open)}
       >
-        <HStack justify="space-between" width="100%">
-          <span>{heading}</span>
-          <span>{count}</span>
-        </HStack>
-        <Chevron size={32} isOpen={isOpen} aria-hidden />
+        <Chevron name="chevron-up" size={22} isOpen={isOpen} />
+        <span className={css({ flex: 1, minWidth: 0, textAlign: 'start' })}>
+          {heading}
+        </span>
+        {count !== undefined && <Count>{count}</Count>}
       </Header>
       {isOpen && (
-        <List id={listId} role="list">
+        <List id={listId} role={isList ? 'list' : undefined}>
           {action}
           {children}
         </List>

@@ -5,6 +5,7 @@
  * for other primitives and don't have any value being exposed.
  */
 export { A } from './A'
+export { ExternalLink } from './ExternalLink'
 export { Badge } from './Badge'
 export { Bold } from './Bold'
 export { Box } from './Box'
@@ -12,6 +13,12 @@ export { Button } from './Button'
 export { LinkButton } from './LinkButton'
 export { useCloseDialog } from './useCloseDialog'
 export { Dialog, type DialogProps } from './Dialog'
+export {
+  DialogActions,
+  DialogBody,
+  DialogDismissButton,
+  DialogTitle,
+} from './DialogLayout'
 export { Div } from './Div'
 export { Field } from './Field'
 export { Form } from './Form'
@@ -26,6 +33,7 @@ export { P } from './P'
 export { Picture } from './Picture'
 export { Popover } from './Popover'
 export { ScreenReaderAnnouncer } from './ScreenReaderAnnouncer'
+export { scrollbar } from './scrollbar'
 export { Text } from './Text'
 export { ToggleButton } from './ToggleButton'
 export { Ul } from './Ul'

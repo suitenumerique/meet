@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RiVolumeUpLine } from '@remixicon/react'
 import { styled } from '@/styled-system/jsx'
-import { ToggleButton } from '@/primitives'
+import { ToggleButton, Icon } from '@/primitives'
 import { canTestAudioOutput } from '@/features/rooms/utils/canTestAudioOutput'
 import { resolveAudioOutputDeviceId } from '@/features/rooms/utils/resolveAudioOutputDeviceId'
 import upriseSoundSrc from '@/assets/sounds/uprise.mp3'
@@ -25,15 +24,17 @@ const StyledContainer = styled('div', {
     gap: '0.5rem',
     paddingTop: '0.5rem',
     marginTop: '0.5rem',
-    borderTop: '1px solid',
+    // longhands, so that the color below is not reset by a shorthand
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
   },
   variants: {
     theme: {
       light: {
-        borderColor: 'gray.200',
+        borderTopColor: 'gray.100',
       },
       dark: {
-        borderColor: 'primaryDark.300',
+        borderTopColor: 'gray.550',
       },
     },
   },
@@ -127,7 +128,7 @@ export const OutputSoundTester = ({
         }}
       >
         <StyledButtonContent>
-          <RiVolumeUpLine size={18} aria-hidden />
+          <Icon name="volume-2" size="sm" />
           {isPlaying ? t('audiooutput.testing') : t('audiooutput.test')}
         </StyledButtonContent>
       </ToggleButton>

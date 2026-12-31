@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 
-import { A, Text } from '@/primitives'
+import { Text, ExternalLink } from '@/primitives'
 import { useConfig } from '@/api/useConfig'
 import { useHumanizeDuration } from '@/hooks/useHumanizeDuration'
 import { useMemo } from 'react'
@@ -28,15 +28,9 @@ export const LimitDescription = ({
         ? t('body', { max_duration: maxRecordingDuration })
         : t('bodyWithoutMaxDuration')}{' '}
       {supportArticleLink && (
-        <A
-          href={supportArticleLink}
-          target="_blank"
-          rel="noopener noreferrer"
-          externalIcon
-          aria-label={t('linkAriaLabel')}
-        >
+        <ExternalLink href={supportArticleLink} aria-label={t('linkAriaLabel')}>
           {t('linkMore')}
-        </A>
+        </ExternalLink>
       )}
     </Text>
   )

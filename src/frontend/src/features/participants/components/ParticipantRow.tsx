@@ -18,8 +18,7 @@ import {
   useTrackMutedIndicator,
 } from '@livekit/components-react'
 import Source = Track.Source
-import { RiMicFill, RiMicOffFill } from '@remixicon/react'
-import { Button } from '@/primitives'
+import { Button, Icon } from '@/primitives'
 import { useCanMute } from '@/features/rooms/livekit/hooks/useCanMute'
 import { ParticipantMenuButton } from './menu/ParticipantMenuButton'
 import { PinBadge } from './PinBadge'
@@ -64,16 +63,18 @@ const MicIndicator = ({ participant }: MicIndicatorProps) => {
       data-attr="participants-mute"
     >
       {isMuted ? (
-        <RiMicOffFill color={'gray'} aria-hidden={true} />
+        <Icon name="mic-off-filled" style={{ color: 'gray' }} />
       ) : (
-        <RiMicFill
+        <Icon
+          name="mic-filled"
           className={css({
-            color: isSpeaking ? 'primaryDark.300' : 'primaryDark.50',
+            // the blue of the ring around the tile of a speaker
+            color: isSpeaking ? 'brand.350' : 'gray.900',
+            transition: 'color 200ms',
             animation: isSpeaking
               ? 'pulse_background 800ms infinite'
               : undefined,
           })}
-          aria-hidden={true}
         />
       )}
     </Button>
@@ -96,6 +97,12 @@ export const ParticipantRow = ({ participant }: ParticipantListItemProps) => {
     getParticipantIsRoomMember(participant) && t('participants.member'),
     isSpeaker && t('participants.speaker'),
   ].filter(Boolean)
+
+  // Someone with no role in the room is a visitor, signed in or not, until
+  // they are given one.
+  if (!roleLabels.length) {
+    roleLabels.push(t('participants.visitor'))
+  }
 
   return (
     <HStack

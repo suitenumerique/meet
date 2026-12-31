@@ -1,8 +1,8 @@
 import { useTrackMutedIndicator } from '@livekit/components-react'
 import { type Participant, Track } from 'livekit-client'
 import Source = Track.Source
-import { RiMicOffFill } from '@remixicon/react'
 import { css } from '@/styled-system/css'
+import { Icon } from '@/primitives/Icon'
 
 export const MutedMicIndicator = ({
   participant,
@@ -21,12 +21,17 @@ export const MutedMicIndicator = ({
   return (
     <div
       className={css({
-        backgroundColor: 'red.600',
+        backgroundColor: 'error.550',
         borderRadius: '4px',
-        padding: 0.25,
+        width: 'var(--metadata-item-size)',
+        height: 'var(--metadata-item-size)',
+        flexShrink: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
       })}
     >
-      <RiMicOffFill size={16} color="white" />
+      <Icon name="mic-off-filled" size={16} style={{ color: 'white' }} />
     </div>
   )
 }

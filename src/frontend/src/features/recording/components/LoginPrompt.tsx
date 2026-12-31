@@ -12,10 +12,10 @@ export const LoginPrompt = ({ heading, body }: LoginPromptProps) => {
   return (
     <div
       className={css({
-        backgroundColor: 'primary.50',
-        borderRadius: '5px',
+        backgroundColor: 'background.semantic.neutral.tertiary',
+        borderRadius: '4px',
         border: '1px solid',
-        borderColor: 'primary.200',
+        borderColor: 'border.semantic.neutral.tertiary',
         paddingY: '1rem',
         paddingX: '1rem',
         marginTop: '1rem',

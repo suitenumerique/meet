@@ -1,9 +1,8 @@
 import { LocalAudioTrack } from 'livekit-client'
 import { useTrackVolume } from '@livekit/components-react'
 import { useTranslation } from 'react-i18next'
-import { RiMicLine, RiMicOffLine } from '@remixicon/react'
 import { styled } from '@/styled-system/jsx'
-import { Text } from '@/primitives'
+import { Text, Icon } from '@/primitives'
 import { useIsTrackMuted } from '../../../hooks/useIsTrackMuted'
 
 const StyledContainer = styled('div', {
@@ -13,17 +12,19 @@ const StyledContainer = styled('div', {
     gap: '0.75rem',
     padding: '0.75rem 0.25rem',
     marginTop: '0.5rem',
-    borderTop: '1px solid',
+    // longhands, so that the color below is not reset by a shorthand
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
     minHeight: '2.5rem',
   },
   variants: {
     theme: {
       light: {
-        borderColor: 'gray.200',
-        color: 'greyscale.600',
+        borderTopColor: 'gray.100',
+        color: 'gray.600',
       },
       dark: {
-        borderColor: 'primaryDark.300',
+        borderTopColor: 'gray.550',
         color: 'rgba(255 255 255 / 0.7)',
       },
     },
@@ -40,7 +41,7 @@ const StyledGaugeContainer = styled('div', {
   variants: {
     theme: {
       light: {
-        backgroundColor: 'greyscale.250',
+        backgroundColor: 'gray.100',
       },
       dark: {
         backgroundColor: 'rgba(255 255 255 / 0.25)',
@@ -61,10 +62,10 @@ const StyledGauge = styled('div', {
   variants: {
     theme: {
       light: {
-        backgroundColor: 'primary.500',
+        backgroundColor: 'brand.500',
       },
       dark: {
-        backgroundColor: 'primaryDark.800',
+        backgroundColor: 'gray.150',
       },
     },
   },
@@ -93,7 +94,7 @@ const LevelBar = ({
 
   return (
     <>
-      <RiMicLine size={18} aria-hidden="true" />
+      <Icon name="mic" size="sm" />
       <StyledGaugeContainer
         theme={theme}
         role="img"
@@ -117,7 +118,7 @@ export const AudioLevelGauge = ({
     <StyledContainer theme={variant}>
       {showMutedHint ? (
         <>
-          <RiMicOffLine size={18} aria-hidden="true" />
+          <Icon name="mic-off" size="sm" />
           <Text variant="bodyXsMedium">{t('audioinput.muteTest')}</Text>
         </>
       ) : (

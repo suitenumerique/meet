@@ -1,4 +1,4 @@
-import { A, Button, Div, Picture, Text } from '@/primitives'
+import { Button, Div, Picture, Text, ExternalLink } from '@/primitives'
 
 import { css } from '@/styled-system/css'
 import { useRoomId } from '@/features/rooms/livekit/hooks/useRoomId'
@@ -37,6 +37,7 @@ import { useIsAdminOrOwner } from '@/features/rooms/livekit/hooks/useIsAdminOrOw
 import { LimitDescription } from './LimitDescription'
 import { openSettingsDialog } from '@/stores/settings'
 import { captureEvent, reportError } from '@/features/analytics/telemetry'
+import { sidePanelScrollArea } from '@/features/rooms/livekit/components/sidePanelScrollArea'
 
 export const TranscriptSidePanel = () => {
   const { data } = useConfig()
@@ -177,8 +178,7 @@ export const TranscriptSidePanel = () => {
   return (
     <Div
       display="flex"
-      overflowY="scroll"
-      padding="0 1.5rem"
+      className={sidePanelScrollArea()}
       flexGrow={1}
       flexDirection="column"
       alignItems="center"
@@ -220,14 +220,9 @@ export const TranscriptSidePanel = () => {
               {data?.transcription_destination ? (
                 <>
                   {t('details.destination')}{' '}
-                  <A
-                    href={data.transcription_destination}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    externalIcon
-                  >
+                  <ExternalLink href={data.transcription_destination}>
                     {data.transcription_destination.replace('https://', '')}
-                  </A>
+                  </ExternalLink>
                 </>
               ) : (
                 t('details.destinationUnknown')
@@ -278,6 +273,7 @@ export const TranscriptSidePanel = () => {
       </VStack>
       <ControlsButton
         i18nKeyPrefix={keyPrefix}
+        iconName="speech_to_text"
         handle={handleTranscript}
         statuses={statuses}
         isPendingToStart={isPendingToStart}

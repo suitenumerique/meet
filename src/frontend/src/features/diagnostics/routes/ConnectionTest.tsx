@@ -1,14 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  RiCloseLine,
-  RiDownload2Line,
-  RiErrorWarningLine,
-  RiPlayLine,
-} from '@remixicon/react'
 import { CenteredContent } from '@/layout/CenteredContent'
 import { Screen } from '@/layout/Screen'
-import { Button } from '@/primitives'
+import { Button, Icon } from '@/primitives'
 import { css } from '@/styled-system/css'
 import { Center, VStack } from '@/styled-system/jsx'
 import { Permissions } from '@/features/rooms/components/Permissions'
@@ -26,13 +20,13 @@ const HIDE_LIVEKIT_VIDEO_CLASS = 'connection-test-hide-livekit-video'
 
 const sectionClass = css({
   width: '100%',
-  borderTop: '2px solid {colors.greyscale.900}',
+  borderTop: '2px solid {colors.gray.850}',
   paddingTop: '1rem',
 })
 
 const sectionTitleClass = css({
   textStyle: 'h2',
-  color: 'greyscale.1000',
+  color: 'gray.850',
   margin: 0,
 })
 
@@ -54,15 +48,15 @@ const helpClass = css({
   gap: '0.5rem',
   width: '100%',
   borderRadius: 8,
-  border: '1px solid {colors.greyscale.200}',
+  border: '1px solid {colors.gray.100}',
   backgroundColor: 'white',
   padding: '0.75rem 1rem',
   textStyle: 'sm',
-  color: 'greyscale.800',
+  color: 'gray.850',
 })
 
 const helpIconClass = css({
-  color: 'danger.600',
+  color: 'content.semantic.error.secondary',
   flexShrink: 0,
   marginTop: '2px',
 })
@@ -113,7 +107,7 @@ const ConnectionTest = () => {
                 <Button
                   variant="secondary"
                   onPress={reset}
-                  icon={<RiCloseLine size={18} aria-hidden="true" />}
+                  icon={<Icon name="x-mark" size="sm" />}
                 >
                   {t('cancel')}
                 </Button>
@@ -121,7 +115,7 @@ const ConnectionTest = () => {
                 <Button
                   variant="primary"
                   onPress={runTest}
-                  icon={<RiPlayLine size={18} aria-hidden="true" />}
+                  icon={<Icon name="play" size="sm" />}
                 >
                   {stats.hasStarted ? t('runAgain') : t('runTest')}
                 </Button>
@@ -130,7 +124,7 @@ const ConnectionTest = () => {
                 <Button
                   variant="secondary"
                   onPress={() => downloadConnectionTestReport(steps)}
-                  icon={<RiDownload2Line size={18} aria-hidden="true" />}
+                  icon={<Icon name="download" size="sm" />}
                 >
                   {t('downloadReport')}
                 </Button>
@@ -159,11 +153,7 @@ const ConnectionTest = () => {
             <div role="alert" className={alertRegionClass}>
               {stats.failed > 0 && !isRunning && (
                 <p className={helpClass}>
-                  <RiErrorWarningLine
-                    size={18}
-                    aria-hidden="true"
-                    className={helpIconClass}
-                  />
+                  <Icon name="error" size="sm" className={helpIconClass} />
                   <span>
                     <span className={srOnly}>
                       {getConnectionTestResultMessage(t, stats)}{' '}

@@ -64,6 +64,17 @@
     },
     "heading": "Join the meeting?",
     "joinLabel": "Join",
+    "guest": {
+      "continue": "Continue as guest",
+      "signIn": {
+        "title": "Or sign in to join",
+        "note": "Sign in for recording, transcription and more."
+      },
+      "name": {
+        "title": "Enter your name",
+        "back": "Back"
+      }
+    },
     "joinMeeting": "Join meeting",
     "toggleOff": "Click to turn off",
     "toggleOn": "Click to turn on",
@@ -478,10 +489,19 @@
         "copy": "Copy information",
         "copied": "Information copied"
       },
+      "address": {
+        "ariaLabel": "Copy the address of your meeting",
+        "copy": "Copy address",
+        "copied": "Address copied"
+      },
       "phone": {
         "call": "Call:",
         "pinCode": "Code:"
       }
+    },
+    "attachments": {
+      "title": "Attachments",
+      "empty": "The attachments of the meeting show up here"
     }
   },
   "transcript": {
@@ -497,7 +517,7 @@
       "recording": "Also start a video recording"
     },
     "button": {
-      "start": "Start transcribing the meeting",
+      "start": "Start transcription",
       "stop": "Stop transcribing the meeting",
       "saving": "Saving…",
       "starting": "Starting…",
@@ -570,7 +590,7 @@
       "qualityEdit": "Change"
     },
     "button": {
-      "start": "Start recording the meeting",
+      "start": "Start recording",
       "stop": "Stop recording the meeting",
       "saving": "Saving…",
       "starting": "Starting…",
@@ -710,6 +730,7 @@
     "cohost": "Co-host",
     "member": "Member",
     "speaker": "Speaker",
+    "visitor": "Visitor",
     "contributors": "Contributors",
     "collapsable": {
       "open": "Open {{name}} list",
@@ -727,6 +748,11 @@
       "cancel": "Cancel"
     },
     "raisedHands": "Raised hands",
+    "raisedHandsBadge": {
+      "count_one": "{{count}} raised hand",
+      "count_other": "{{count}} raised hands",
+      "ariaLabel": "Raised hands: {{label}}. Open the participants list"
+    },
     "lowerParticipantHand": "Lower {{name}}'s hand",
     "lowerParticipantsHand": "Lower all hands",
     "muteParticipants": "Mute all microphones",
@@ -782,6 +808,9 @@
       "pin": "Your video is pinned.",
       "unpin": "Your video is no longer pinned."
     }
+  },
+  "topBar": {
+    "label": "Meeting"
   },
   "recordingStateToast": {
     "transcript": {

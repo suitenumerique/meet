@@ -64,7 +64,18 @@
       "subTitle": "Paramétrez les effets de votre caméra."
     },
     "joinLabel": "Rejoindre",
-    "joinMeeting": "Rejoindre la réjoindre",
+    "guest": {
+      "continue": "Continuer en tant qu'invité",
+      "signIn": {
+        "title": "Ou connectez-vous pour rejoindre",
+        "note": "Connectez-vous pour l'enregistrement, la transcription et plus encore."
+      },
+      "name": {
+        "title": "Saisissez votre nom",
+        "back": "Retour"
+      }
+    },
+    "joinMeeting": "Participer à la réunion",
     "toggleOff": "Cliquez pour désactiver",
     "toggleOn": "Cliquez pour activer",
     "usernameHint": "Affiché aux autres participants",
@@ -478,10 +489,19 @@
         "copy": "Copier les informations",
         "copied": "Informations copiées"
       },
+      "address": {
+        "ariaLabel": "Copier l'adresse de votre réunion",
+        "copy": "Copier l'adresse",
+        "copied": "Adresse copiée"
+      },
       "phone": {
         "call": "Appelez le :",
         "pinCode": "Code :"
       }
+    },
+    "attachments": {
+      "title": "Pièces jointes",
+      "empty": "Les pièces jointes de la réunion s'affichent ici"
     }
   },
   "transcript": {
@@ -497,7 +517,7 @@
       "recording": "Démarrer aussi un enregistrement vidéo"
     },
     "button": {
-      "start": "Commencer à transcrire la réunion",
+      "start": "Démarrer la transcription",
       "stop": "Arrêter de transcrire la réunion",
       "saving": "Sauvegarde…",
       "starting": "Démarrage…",
@@ -570,7 +590,7 @@
       "qualityEdit": "Modifier"
     },
     "button": {
-      "start": "Commencer à enregistrer la réunion",
+      "start": "Démarrer l'enregistrement",
       "stop": "Arrêter d'enregistrer la réunion",
       "saving": "Sauvegarde…",
       "starting": "Démarrage…",
@@ -711,6 +731,7 @@
     "cohost": "Co-organisateur",
     "member": "Membre",
     "speaker": "Intervenant",
+    "visitor": "Visiteur",
     "collapsable": {
       "open": "Ouvrir la liste {{name}}",
       "close": "Fermer la liste {{name}}"
@@ -727,6 +748,11 @@
       "cancel": "Annuler"
     },
     "raisedHands": "Mains levées",
+    "raisedHandsBadge": {
+      "count_one": "{{count}} main levée",
+      "count_other": "{{count}} mains levées",
+      "ariaLabel": "Mains levées : {{label}}. Ouvrir la liste des participants"
+    },
     "lowerParticipantHand": "Baisser la main de {{name}}",
     "lowerParticipantsHand": "Baisser toutes les mains",
     "muteParticipants": "Couper tous les micros",
@@ -782,6 +808,9 @@
       "pin": "Votre vidéo est épinglée.",
       "unpin": "Votre vidéo n’est plus épinglée."
     }
+  },
+  "topBar": {
+    "label": "Réunion"
   },
   "recordingStateToast": {
     "transcript": {

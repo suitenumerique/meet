@@ -21,15 +21,6 @@ const link = cva({
         textStyle: 'sm',
       },
     },
-    externalIcon: {
-      true: {
-        _after: {
-          content: 'url(/assets/link-grey.svg)',
-          verticalAlign: 'middle',
-          paddingLeft: '.25rem',
-        },
-      },
-    },
     underline: {
       false: {
         textDecoration: 'none',
@@ -56,7 +47,7 @@ const link = cva({
         color: 'blue',
       },
       note: {
-        color: 'default.subtle-text',
+        color: 'content.semantic.neutral.secondary',
       },
     },
   },
@@ -67,20 +58,12 @@ export type AProps = LinkProps & RecipeVariantProps<typeof link>
 /**
  * anchor component styled with underline. Used mostly for external links. Use Link for internal links
  */
-export const A = ({
-  size,
-  externalIcon,
-  underline,
-  footer,
-  color,
-  ...props
-}: AProps) => {
+export const A = ({ size, underline, footer, color, ...props }: AProps) => {
   return (
     <Link
       {...props}
       className={link({
         size,
-        externalIcon,
         underline,
         footer,
         color,

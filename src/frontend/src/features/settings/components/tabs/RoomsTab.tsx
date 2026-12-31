@@ -111,7 +111,7 @@ export const RoomsTab = ({ id }: RoomsTabProps) => {
 
   return (
     <TabPanel padding={'md'} flex id={id}>
-      <H lvl={2}>{t('heading')}</H>
+      <H lvl={3}>{t('heading')}</H>
       <Text variant="note" margin={'md'}>
         {t('description')}
       </Text>
@@ -121,7 +121,7 @@ export const RoomsTab = ({ id }: RoomsTabProps) => {
           height: '1px',
           width: '100%',
           flexShrink: 0,
-          background: 'greyscale.250',
+          background: 'gray.100',
         })}
       />
       <H
@@ -179,7 +179,7 @@ export const RoomsTab = ({ id }: RoomsTabProps) => {
           width: '100%',
           flexShrink: 0,
           marginY: '1rem',
-          background: 'greyscale.250',
+          background: 'gray.100',
         })}
       />
       <H

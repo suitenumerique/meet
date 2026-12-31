@@ -1,15 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { getRouteUrl } from '@/navigation/getRouteUrl'
-import { Div, Button, P, Bold } from '@/primitives'
+import { Div, Button, P, Bold, Icon } from '@/primitives'
+import { roomInfoCard, roomInfoCopied } from './roomInfoCard'
 import { HStack, styled, VStack } from '@/styled-system/jsx'
 import { Heading, Dialog } from 'react-aria-components'
 import { Text, text } from '@/primitives/Text'
-import {
-  RiCheckLine,
-  RiCloseLine,
-  RiFileCopyLine,
-  RiSpam2Fill,
-} from '@remixicon/react'
+import { RiSpam2Fill } from '@remixicon/react'
 import { useMemo, useRef, useState } from 'react'
 import { css } from '@/styled-system/css'
 import { useRoomData } from '@/features/rooms/livekit/hooks/useRoomData'
@@ -34,9 +30,10 @@ const StyledRACDialog = styled(Dialog, {
     width: '24.5rem',
     borderRadius: '8px',
     padding: '1.5rem',
-    boxShadow:
-      '0 1px 2px 0 rgba(60, 64, 67, .3), 0 2px 6px 2px rgba(60, 64, 67, .15)',
-    backgroundColor: 'white',
+    border: '1px solid',
+    borderColor: 'border.surface.primary',
+    boxShadow: '0 6px 20px 0 rgba(0, 0, 18, 0.1)',
+    backgroundColor: 'background.surface.primary',
     '&[data-entering]': { animation: 'fade 200ms' },
     '&[data-exiting]': { animation: 'fade 150ms reverse ease-in' },
   },
@@ -92,27 +89,17 @@ export const InviteDialog = ({ mode }: { mode: 'join' | 'create' }) => {
         </Heading>
         <Div position="absolute" top="5" right="5">
           <Button
-            invisible
-            variant="tertiaryText"
+            variant="tertiaryNeutral"
             size="xs"
             onPress={dismiss}
             aria-label={t('closeDialog')}
           >
-            <RiCloseLine />
+            <Icon name="x-mark" />
           </Button>
         </Div>
         <P>{t('description')}</P>
         {isTelephonyReadyForUse ? (
-          <div
-            className={css({
-              width: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              marginTop: '0.5rem',
-              gap: '1rem',
-              overflow: 'visible',
-            })}
-          >
+          <div className={roomInfoCard}>
             <div
               className={css({
                 display: 'flex',
@@ -125,17 +112,18 @@ export const InviteDialog = ({ mode }: { mode: 'join' | 'create' }) => {
               </Text>
               {isTelephonyReadyForUse && roomUrl && (
                 <Button
-                  variant={isRoomUrlCopied ? 'success' : 'tertiaryText'}
+                  variant={isRoomUrlCopied ? 'success' : 'tertiaryNeutral'}
                   square
                   size={'sm'}
+                  className={isRoomUrlCopied ? roomInfoCopied : undefined}
                   onPress={copyRoomUrlToClipboard}
                   aria-label={isRoomUrlCopied ? t('copied') : t('copyUrl')}
                   tooltip={isRoomUrlCopied ? t('copied') : t('copyUrl')}
                 >
                   {isRoomUrlCopied ? (
-                    <RiCheckLine aria-hidden="true" />
+                    <Icon size={18} name="checkmark-1" />
                   ) : (
-                    <RiFileCopyLine aria-hidden="true" />
+                    <Icon size={18} name="copy" />
                   )}
                 </Button>
               )}
@@ -161,6 +149,7 @@ export const InviteDialog = ({ mode }: { mode: 'join' | 'create' }) => {
               size="sm"
               fullWidth
               aria-label={isCopied ? t('copied') : t('copy')}
+              className={isCopied ? roomInfoCopied : undefined}
               style={{
                 justifyContent: 'start',
               }}
@@ -169,18 +158,18 @@ export const InviteDialog = ({ mode }: { mode: 'join' | 'create' }) => {
             >
               {isCopied ? (
                 <>
-                  <RiCheckLine
-                    size={18}
+                  <Icon
+                    name="checkmark-1"
+                    size="sm"
                     style={{ marginRight: '8px' }}
-                    aria-hidden="true"
                   />
                   {t('copied')}
                 </>
               ) : (
                 <>
-                  <RiFileCopyLine
+                  <Icon
+                    name="copy"
                     style={{ marginRight: '6px', minWidth: '18px' }}
-                    aria-hidden="true"
                   />
                   {t('copy')}
                 </>
@@ -197,12 +186,12 @@ export const InviteDialog = ({ mode }: { mode: 'join' | 'create' }) => {
           >
             {isCopied ? (
               <>
-                <RiCheckLine size={24} style={{ marginRight: '8px' }} />
+                <Icon name="checkmark-1" style={{ marginRight: '8px' }} />
                 {t('copied')}
               </>
             ) : (
               <>
-                <RiFileCopyLine size={24} style={{ marginRight: '8px' }} />
+                <Icon name="copy" style={{ marginRight: '8px' }} />
                 {t('copyUrl')}
               </>
             )}
@@ -212,7 +201,7 @@ export const InviteDialog = ({ mode }: { mode: 'join' | 'create' }) => {
           <HStack>
             <div
               className={css({
-                backgroundColor: 'primary.200',
+                backgroundColor: 'brand.150',
                 borderRadius: '50%',
                 padding: '4px',
                 marginTop: '1rem',
@@ -221,7 +210,7 @@ export const InviteDialog = ({ mode }: { mode: 'join' | 'create' }) => {
               <RiSpam2Fill
                 size={22}
                 className={css({
-                  fill: 'primary.500',
+                  fill: 'brand.500',
                 })}
               />
             </div>

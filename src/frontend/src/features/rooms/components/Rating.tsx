@@ -16,25 +16,25 @@ import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
 const Card = styled('div', {
   base: {
     border: '1px solid',
-    borderColor: 'gray.300',
+    borderColor: 'border.surface.primary',
+    backgroundColor: 'background.surface.primary',
     padding: '1rem',
     marginTop: '1.5rem',
-    borderRadius: '0.25rem',
-    boxShadow: '',
+    borderRadius: '4px',
     width: '100%',
     maxWidth: '410px',
     minHeight: '196px',
   },
 })
 
+// The ratings share the border of a field of the UI kit.
 const Bar = styled(RACRadioGroup, {
   base: {
     display: 'flex',
-    border: '2px solid',
-    borderColor: 'gray.300',
-    borderRadius: '8px',
-    overflowY: 'hidden',
-    scrollbar: 'hidden',
+    border: '1px solid',
+    borderColor: 'border.semantic.neutral.tertiary',
+    borderRadius: '4px',
+    overflow: 'hidden',
   },
 })
 
@@ -51,8 +51,9 @@ const ratingButtonRecipe = cva({
     // anchor the visually hidden input, so it scrolls with the radio
     position: 'relative',
     flexGrow: '1',
-    backgroundColor: 'white',
-    color: 'initial',
+    backgroundColor: 'background.surface.primary',
+    color: 'content.semantic.neutral.primary',
+    fontWeight: 'medium',
     border: 'none',
     borderRadius: 0,
     padding: { base: '0.5rem 0.25rem', xsm: '0.5rem 0.85rem' },
@@ -62,29 +63,32 @@ const ratingButtonRecipe = cva({
     gap: '0.25rem',
     textAlign: 'center',
     cursor: 'pointer',
+    transition: 'background-color 150ms',
     // Inset, so the Bar's overflow does not clip the focus ring
     '&[data-focus-visible]': {
       outline: '2px solid!',
       outlineColor: 'focusRing!',
-      outlineOffset: '-4px!',
+      outlineOffset: '-2px!',
     },
   },
   variants: {
     selected: {
       true: {
-        backgroundColor: 'primary.800',
-        color: 'white',
+        backgroundColor: 'background.semantic.brand.primary',
+        color: 'content.semantic.brand.on-brand',
+        '&[data-hovered]': {
+          backgroundColor: 'background.semantic.brand.primary-hover',
+        },
       },
       false: {
         '&[data-hovered]': {
-          backgroundColor: 'gray.100',
+          backgroundColor: 'background.semantic.neutral.tertiary',
         },
       },
     },
     borderLeft: {
       true: {
-        borderLeft: '1px solid',
-        borderColor: 'gray.300',
+        borderLeft: '1px solid {colors.border.semantic.neutral.tertiary}',
       },
     },
   },
@@ -92,7 +96,7 @@ const ratingButtonRecipe = cva({
 
 const labelRecipe = cva({
   base: {
-    color: 'gray.600',
+    color: 'content.semantic.neutral.secondary',
     paddingTop: '0.25rem',
   },
 })
@@ -152,7 +156,9 @@ const OpenFeedback = ({
         aria-describedby={optionalId}
         name="feedback"
         placeholder={t('placeholder')}
-        css={{ _placeholder: { color: 'default.subtle-text' } }}
+        css={{
+          _placeholder: { color: 'content.semantic.neutral.secondary' },
+        }}
         value={feedback}
         onChange={(e) => setFeedback(e.target.value)}
         style={{
@@ -160,7 +166,7 @@ const OpenFeedback = ({
           marginBottom: '1rem',
         }}
       />
-      <VStack gap="0.5">
+      <VStack gap="xs">
         <Button
           variant="primary"
           size="sm"

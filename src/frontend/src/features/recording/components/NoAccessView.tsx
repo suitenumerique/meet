@@ -1,16 +1,29 @@
-import { A, Div, H, Picture, Text } from '@/primitives'
+import { Div, H, Picture, Text, ExternalLink } from '@/primitives'
 import { css } from '@/styled-system/css'
 import { useTranslation } from 'react-i18next'
 import { LoginPrompt } from './LoginPrompt'
 import { RequestRecording } from './RequestRecording'
 import { useUser } from '@/features/auth/api/useUser'
 import { HStack, VStack } from '@/styled-system/jsx'
+import { sidePanelScrollArea } from '@/features/rooms/livekit/components/sidePanelScrollArea'
 
 const Divider = ({ label }: { label: string }) => (
   <HStack gap="1rem" alignItems="center" width="100%" marginY="1rem">
-    <div className={css({ flex: 1, height: '1px', bg: 'neutral.200' })} />
+    <div
+      className={css({
+        flex: 1,
+        height: '1px',
+        bg: 'border.semantic.neutral.tertiary',
+      })}
+    />
     <Text variant="xsNote">{label}</Text>
-    <div className={css({ flex: 1, height: '1px', bg: 'neutral.200' })} />
+    <div
+      className={css({
+        flex: 1,
+        height: '1px',
+        bg: 'border.semantic.neutral.tertiary',
+      })}
+    />
   </HStack>
 )
 
@@ -39,8 +52,7 @@ export const NoAccessView = ({
   return (
     <Div
       display="flex"
-      overflowY="scroll"
-      padding="0 1.5rem"
+      className={sidePanelScrollArea()}
       flexGrow={1}
       flexDirection="column"
       alignItems="center"
@@ -85,16 +97,13 @@ export const NoAccessView = ({
           {helpArticle && (
             <>
               {' '}
-              <A
+              <ExternalLink
                 href={helpArticle}
-                target="_blank"
-                rel="noopener noreferrer"
-                externalIcon
                 color="note"
                 aria-label={t(`${i18nKey}.linkAriaLabel`)}
               >
                 {t(`${i18nKey}.linkMore`)}
-              </A>
+              </ExternalLink>
             </>
           )}
         </Text>

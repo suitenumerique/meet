@@ -14,7 +14,7 @@ import {
 import { useEffectsPreload } from '../../hooks/useEffectsPreload'
 import { css } from '@/styled-system/css'
 import { useResolvedMediaUrls } from '@/features/files/hooks/useResolvedMediaUrls'
-import { Button, Dialog, H, P, Text, ToggleButton } from '@/primitives'
+import { Button, Dialog, H, P, Text, ToggleButton, Icon } from '@/primitives'
 import { VisualOnlyTooltip } from '@/primitives/VisualOnlyTooltip'
 import { HStack, styled } from '@/styled-system/jsx'
 import { BlurOn } from '@/components/icons/BlurOn'
@@ -31,7 +31,6 @@ import {
 } from '@/features/files/api/listFiles.ts'
 import { useCreateFile } from '@/features/files/api/createFile.ts'
 import { FileTrigger } from 'react-aria-components'
-import { RiDeleteBinLine, RiImageAddFill } from '@remixicon/react'
 import { useDeleteFile } from '@/features/files/api/deleteFile.ts'
 import { useUser } from '@/features/auth/api/useUser'
 import { ApiFileItem } from '@/features/files/api/types.ts'
@@ -51,7 +50,7 @@ const isSupported = BackgroundProcessorFactory.isSupported()
 
 const Information = styled('div', {
   base: {
-    backgroundColor: 'orange.50',
+    backgroundColor: 'warning.050',
     borderRadius: '4px',
     padding: '0.75rem 0.75rem',
     alignItems: 'start',
@@ -631,7 +630,7 @@ export const EffectsConfiguration = ({
           layout === 'horizontal'
             ? {
                 md: {
-                  borderLeft: '1px solid greyscale.250',
+                  borderLeft: '1px solid gray.100',
                   paddingLeft: '1.5rem',
                   width: '420px',
                   flexShrink: 0,
@@ -666,21 +665,23 @@ export const EffectsConfiguration = ({
                     gap: '1.25rem',
                   })}
                 >
-                  {processorOptions.blurBased.map(({ Icon, ...option }) => (
-                    <ToggleButton
-                      key={option.id}
-                      ref={option.ref}
-                      variant="bigSquare"
-                      aria-label={option.tooltip}
-                      tooltip={option.tooltip}
-                      isDisabled={processorOptions.isDisabled}
-                      onChange={() => toggleEffect(option.config)}
-                      isSelected={option.isSelected}
-                      data-attr={`toggle-${option.id}`}
-                    >
-                      <Icon />
-                    </ToggleButton>
-                  ))}
+                  {processorOptions.blurBased.map(
+                    ({ Icon: BlurIcon, ...option }) => (
+                      <ToggleButton
+                        key={option.id}
+                        ref={option.ref}
+                        variant="bigSquare"
+                        aria-label={option.tooltip}
+                        tooltip={option.tooltip}
+                        isDisabled={processorOptions.isDisabled}
+                        onChange={() => toggleEffect(option.config)}
+                        isSelected={option.isSelected}
+                        data-attr={`toggle-${option.id}`}
+                      >
+                        <BlurIcon />
+                      </ToggleButton>
+                    )
+                  )}
                 </div>
               </div>
 
@@ -809,7 +810,7 @@ export const EffectsConfiguration = ({
                               }}
                               isDisabled={deleteFileMutation.isPending}
                             >
-                              <RiDeleteBinLine size={16} />
+                              <Icon name="trash" size={16} />
                             </Button>
                           </div>
                         </div>
@@ -884,7 +885,7 @@ export const EffectsConfiguration = ({
                       }
                       data-attr="input-file-select-personal-background"
                     >
-                      <RiImageAddFill />
+                      <Icon name="image-add" />
                     </Button>
                   </FileTrigger>
                 </div>

@@ -1,6 +1,6 @@
 import { ProgressBar } from 'react-aria-components'
-import { RiHourglassFill } from '@remixicon/react'
 import { css, cx } from '@/styled-system/css'
+import { Icon } from './Icon'
 
 const rotatingArcClassName = css({
   animation: 'rotate 1s ease-in-out infinite',
@@ -53,7 +53,7 @@ export const Spinner = ({
               strokeDashoffset={0}
               strokeLinecap="round"
               className={css({
-                stroke: variant == 'light' ? 'primary.100' : 'transparent',
+                stroke: variant == 'light' ? 'brand.100' : 'transparent',
               })}
             />
             <circle
@@ -70,7 +70,7 @@ export const Spinner = ({
               className={cx(
                 rotatingArcClassName,
                 css({
-                  stroke: variant == 'light' ? 'primary.800' : 'white',
+                  stroke: variant == 'light' ? 'brand.550' : 'white',
                 })
               )}
             />
@@ -85,12 +85,13 @@ export const Spinner = ({
               },
             })}
           >
-            <RiHourglassFill
+            <Icon
+              name="hourglass"
               size={Math.max(16, Math.round(size * 0.4))}
               style={{
                 display: 'block',
                 transform: 'translateY(1px)',
-                color: variant == 'light' ? 'primary.800' : 'white',
+                color: variant == 'light' ? 'brand.550' : 'white',
               }}
             />
           </span>

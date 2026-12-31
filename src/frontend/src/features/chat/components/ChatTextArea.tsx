@@ -9,14 +9,28 @@ import {
   persistTextAreaValue,
 } from '@/stores/chat'
 import { ChatSubmitButton } from './ChatSubmitButton'
+import { scrollbar } from '@/primitives/scrollbar'
 
 const StyledContainer = styled('div', {
   base: {
     display: 'flex',
+    alignItems: 'flex-end',
+    gap: '0.5rem',
     margin: '0.75rem 0 1.5rem',
-    padding: '0.5rem',
-    backgroundColor: 'gray.100',
+    padding: '0.5rem 0.5rem 0.5rem 1rem',
+    backgroundColor: 'background.surface.primary',
+    border: '1px solid',
+    // the frame of the participants list
+    borderColor: 'gray.100',
     borderRadius: 4,
+    '& textarea': {
+      flex: 1,
+      minWidth: 0,
+      backgroundColor: 'transparent',
+    },
+    '& textarea::placeholder': {
+      color: 'content.semantic.neutral.tertiary',
+    },
   },
 })
 
@@ -66,6 +80,7 @@ export const ChatTextArea = () => {
     <StyledContainer>
       <TextArea
         ref={inputRef}
+        className={scrollbar}
         value={textAreaValue}
         onKeyDown={onKeyDown}
         onKeyUp={onKeyUp}
@@ -75,14 +90,13 @@ export const ChatTextArea = () => {
         fieldSizing={'content'}
         style={{
           border: 'none',
+          boxShadow: 'none',
           resize: 'none',
           height: 'auto',
           maxHeight: '240px',
-          minHeight: `34px`,
-          lineHeight: 1.25,
-          padding: '7px 10px',
+          lineHeight: '1.25rem',
+          padding: '4px 0',
         }}
-        placeholderStyle="strong"
         spellCheck={false}
         maxLength={2000}
         placeholder={t('textArea.placeholder')}

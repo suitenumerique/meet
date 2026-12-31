@@ -8,14 +8,15 @@ import {
   TabListProps as RACTabListProps,
   TabPanelProps as RACTabPanelProps,
 } from 'react-aria-components'
+import { cx } from '@/styled-system/css'
 import { styled } from '@/styled-system/jsx'
+import { scrollbar } from './scrollbar'
 import { type StyledVariantProps } from '@/styled-system/types'
 import React from 'react'
 
 const StyledTabs = styled(RACTabs, {
   base: {
     display: 'flex',
-    color: 'colorPalette.text',
     '&[data-orientation=horizontal]': {
       flexDirection: 'column',
       '--horizontal': '3px',
@@ -42,7 +43,7 @@ const StyledTab = styled(RACTab, {
     cursor: 'pointer',
     outline: 'none',
     position: 'relative',
-    color: 'box.text',
+    color: 'content.semantic.neutral.primary',
     borderColor: 'transparent',
     forcedColorAdjust: 'none',
   },
@@ -50,7 +51,7 @@ const StyledTab = styled(RACTab, {
     border: {
       true: {
         '&[data-selected]': {
-          borderColor: 'primary',
+          borderColor: 'border.semantic.brand.primary',
         },
         borderBottom: 'var(--horizontal) solid',
         borderInlineEnd: 'var(--vertical) solid',
@@ -59,18 +60,34 @@ const StyledTab = styled(RACTab, {
         border: 'none',
       },
     },
+    // The item of the sidebar of a tabbed modal, in the UI kit
     highlight: {
       true: {
+        boxSizing: 'border-box',
+        height: '32px',
+        padding: '0 0.5rem',
         borderRadius: 4,
-        backgroundColor: 'colorPalette.active',
-        transition: 'background 200ms, color 200ms',
+        fontSize: 'sm',
+        fontWeight: 'medium',
+        whiteSpace: 'nowrap',
+        transition: 'background 200ms',
         '&[data-hovered]': {
-          backgroundColor: 'gray.100',
-          color: 'box.text',
+          backgroundColor: 'background.semantic.contextual.primary',
         },
         '&[data-selected]': {
-          backgroundColor: 'primary.800',
-          color: 'white',
+          backgroundColor: 'background.semantic.contextual.primary-hover',
+          fontWeight: 'bold',
+        },
+        '&[data-focus-visible]': {
+          outline: '2px solid!',
+          outlineColor: 'border.semantic.brand.primary!',
+          outlineOffset: '2px!',
+        },
+        '& svg': {
+          flexShrink: 0,
+          width: '18px',
+          height: '18px',
+          color: 'content.semantic.neutral.tertiary',
         },
       },
     },
@@ -82,6 +99,13 @@ const StyledTab = styled(RACTab, {
       },
     },
   },
+  compoundVariants: [
+    {
+      highlight: true,
+      icon: true,
+      css: { gap: '0.5rem' },
+    },
+  ],
   defaultVariants: {
     border: true,
     icon: false,
@@ -117,11 +141,11 @@ const StyledTabList = styled(RACTabList, {
       true: {
         '&[data-orientation=horizontal]': {
           borderBottom: '1px solid',
-          borderColor: 'gray.300',
+          borderColor: 'gray.150',
         },
         '&[data-orientation=vertical]': {
           borderInlineEnd: '1px solid',
-          borderColor: 'gray.300',
+          borderColor: 'gray.150',
         },
       },
     },
@@ -184,6 +208,18 @@ const StyledTabPanel = styled(RACTabPanel, {
 export type TabPanelProps = RACTabPanelProps &
   StyledVariantProps<typeof StyledTabPanel>
 
-export const TabPanel = ({ children, ...props }: TabPanelProps) => {
-  return <StyledTabPanel {...props}>{children}</StyledTabPanel>
+export const TabPanel = ({ children, className, ...props }: TabPanelProps) => {
+  return (
+    <StyledTabPanel
+      {...props}
+      // a panel which fills its container scrolls
+      className={
+        props.flex && (className === undefined || typeof className === 'string')
+          ? cx(scrollbar, className)
+          : className
+      }
+    >
+      {children}
+    </StyledTabPanel>
+  )
 }

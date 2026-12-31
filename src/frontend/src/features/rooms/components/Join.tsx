@@ -4,9 +4,8 @@ import { useSnapshot } from 'valtio'
 import { css } from '@/styled-system/css'
 import { Screen } from '@/layout/Screen'
 import { type LocalAudioTrack, type LocalVideoTrack } from 'livekit-client'
-import { Button, Dialog, Text } from '@/primitives'
+import { Button, Dialog, Text, Icon } from '@/primitives'
 import { Heading } from 'react-aria-components'
-import { RiImageCircleAiFill } from '@remixicon/react'
 import { isMobileBrowser } from '@livekit/components-core'
 import {
   EffectsConfiguration,
@@ -18,6 +17,8 @@ import { BackgroundProcessorFactory } from '../livekit/components/blur'
 import { useEffectsPreload } from '../livekit/hooks/useEffectsPreload'
 import { Lobby } from './Lobby'
 import { openPermissionsDialog } from '@/stores/permissions'
+import { userStore } from '@/stores/user'
+import { useUser } from '@/features/auth/api/useUser'
 import { isSafari } from '@/utils/livekit'
 import { reportError } from '@/features/analytics/telemetry'
 import {
@@ -92,6 +93,22 @@ const styles = {
       'linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.3) 35%, rgba(0, 0, 0, 0.1) 75%, rgba(0, 0, 0, 0) 100%)',
     zIndex: 1,
   }),
+  // Name the participant will have in the meeting, written over the top
+  // gradient as on a participant tile.
+  previewName: css({
+    position: 'absolute',
+    top: '1rem',
+    left: '1.25rem',
+    maxWidth: 'calc(100% - 2.5rem)',
+    zIndex: 2,
+    margin: 0,
+    color: 'white',
+    fontWeight: 'medium',
+    textStyle: 'body',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  }),
   previewAspect: css({
     position: 'relative',
     width: '100%',
@@ -154,16 +171,10 @@ const styles = {
     bottom: '1rem',
     zIndex: '1',
     display: 'flex',
-    gap: '1rem',
+    gap: '0.75rem',
     justifyContent: 'center',
     left: '50%',
     transform: 'translateX(-50%)',
-  }),
-  effectsOverlay: css({
-    position: 'absolute',
-    right: '1rem',
-    bottom: '1rem',
-    zIndex: '1',
   }),
   selectorsRow: css({
     display: 'flex',
@@ -272,7 +283,10 @@ function useAttachedVideo(
 
 const Effects = ({
   videoTrack,
-}: Pick<EffectsConfigurationProps, 'videoTrack'>) => {
+}: {
+  // Without a camera to apply them to, effects cannot be opened.
+  videoTrack?: EffectsConfigurationProps['videoTrack']
+}) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join.effects' })
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const { hoverProps, focusProps } = useEffectsPreload()
@@ -296,17 +310,20 @@ const Effects = ({
         <Text variant="subTitle" className={styles.effectsSubTitle}>
           {t('subTitle')}
         </Text>
-        <EffectsConfiguration videoTrack={videoTrack} />
+        {videoTrack && <EffectsConfiguration videoTrack={videoTrack} />}
       </Dialog>
       <Button
         variant="whiteCircle"
+        // Disabled rather than removed: the buttons next to it stay in place
+        // when the camera is turned off.
+        isDisabled={!videoTrack}
         onPress={() => setIsDialogOpen(true)}
         tooltip={t('description')}
         aria-label={t('description')}
         {...hoverProps}
         {...focusProps}
       >
-        <RiImageCircleAiFill size={24} />
+        <Icon name="image-spark" />
       </Button>
     </>
   )
@@ -321,6 +338,11 @@ const VideoPreview = ({
 }) => {
   const { t } = useTranslation('rooms', { keyPrefix: 'join' })
   const { audioEnabled, videoEnabled } = useSnapshot(userChoicesStore)
+
+  // same resolution as the name sent when joining
+  const { username } = useSnapshot(userStore)
+  const { user } = useUser()
+  const displayName = username || user?.full_name
 
   const cameraDenied = useCannotUseDevice('videoinput')
   const micDenied = useCannotUseDevice('audioinput')
@@ -344,6 +366,7 @@ const VideoPreview = ({
     <div className={styles.previewFrame}>
       <div className={styles.gradientTop} />
       <div className={styles.gradientBottom} />
+      {displayName && <p className={styles.previewName}>{displayName}</p>}
       <div className={styles.previewAspect}>
         <div className={styles.previewSurface}>
           <div
@@ -405,9 +428,8 @@ const VideoPreview = ({
               videoTrack
             )}
           />
-        </div>
-        <div className={styles.effectsOverlay}>
-          {videoTrack && <Effects videoTrack={videoTrack} />}
+          {/* with the two others, centered under the preview */}
+          <Effects videoTrack={videoTrack} />
         </div>
       </div>
     </div>

@@ -2,8 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSidePanel } from '@/features/rooms/livekit/hooks/useSidePanel'
 import { useEffectsPreload } from '@/features/rooms/livekit/hooks/useEffectsPreload'
-import { Button } from '@/primitives'
-import { RiImageCircleAiFill } from '@remixicon/react'
+import { Button, Icon } from '@/primitives'
 
 export const EffectsButton = React.memo(() => {
   const { t } = useTranslation('rooms', { keyPrefix: 'participantTileFocus' })
@@ -19,7 +18,7 @@ export const EffectsButton = React.memo(() => {
       tooltip={t('effects')}
       onPress={() => !isEffectsOpen && toggleEffects()}
     >
-      <RiImageCircleAiFill />
+      <Icon name="image-spark" />
     </Button>
   )
 })

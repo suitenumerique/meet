@@ -1,6 +1,6 @@
 import { styled } from '@/styled-system/jsx'
 import { css } from '@/styled-system/css'
-import { A, Link } from '@/primitives'
+import { Link, ExternalLink } from '@/primitives'
 import { useConfig } from '@/api/useConfig'
 import { useTranslation } from 'react-i18next'
 
@@ -178,8 +178,7 @@ export const Footer = () => {
           </div>
           <MainLinkList>
             <li>
-              <A
-                externalIcon
+              <ExternalLink
                 underline={false}
                 footer="important"
                 href="https://legifrance.gouv.fr"
@@ -188,22 +187,20 @@ export const Footer = () => {
                 }
               >
                 {t('links.legifrance')}
-              </A>
+              </ExternalLink>
             </li>
             <li>
-              <A
-                externalIcon
+              <ExternalLink
                 underline={false}
                 footer="important"
                 href="https://info.gouv.fr"
                 aria-label={t('links.infogouv') + ' - ' + t('links.ariaLabel')}
               >
                 {t('links.infogouv')}
-              </A>
+              </ExternalLink>
             </li>
             <li>
-              <A
-                externalIcon
+              <ExternalLink
                 underline={false}
                 footer="important"
                 href="https://www.service-public.fr/"
@@ -212,18 +209,17 @@ export const Footer = () => {
                 }
               >
                 {t('links.servicepublic')}
-              </A>
+              </ExternalLink>
             </li>
             <li>
-              <A
-                externalIcon
+              <ExternalLink
                 underline={false}
                 footer="important"
                 href="https://data.gouv.fr"
                 aria-label={t('links.datagouv') + ' - ' + t('links.ariaLabel')}
               >
                 {t('links.datagouv')}
-              </A>
+              </ExternalLink>
             </li>
           </MainLinkList>
         </FirstRow>
@@ -249,15 +245,14 @@ export const Footer = () => {
             </Link>
           </StyledLi>
           <StyledLi divider>
-            <A
-              externalIcon
+            <ExternalLink
               underline={false}
               footer="minor"
               href="https://docs.numerique.gouv.fr/docs/168d7e8e-3f09-462d-8bbc-ea95dedd3889/"
               aria-label={t('links.data') + ' - ' + t('links.ariaLabel')}
             >
               {t('links.data')}
-            </A>
+            </ExternalLink>
           </StyledLi>
           <StyledLi
             divider={isConnectionTestEnabled || !!technicalDocumentationUrl}
@@ -285,8 +280,7 @@ export const Footer = () => {
           )}
           {technicalDocumentationUrl && (
             <StyledLi>
-              <A
-                externalIcon
+              <ExternalLink
                 underline={false}
                 footer="minor"
                 href={technicalDocumentationUrl}
@@ -295,29 +289,27 @@ export const Footer = () => {
                 }
               >
                 {t('links.technicalDetails')}
-              </A>
+              </ExternalLink>
             </StyledLi>
           )}
         </SecondRow>
         <ThirdRow>
           {t('mentions')}{' '}
-          <A
-            externalIcon
+          <ExternalLink
             footer="minor"
             href="https://github.com/etalab/licence-ouverte/blob/master/LO.md"
           >
             {t('license')}
-          </A>
+          </ExternalLink>
           .
           <br /> {t('links.codeAnnotation')}{' '}
-          <A
-            externalIcon
+          <ExternalLink
             footer="minor"
             href="https://github.com/suitenumerique/meet/"
             aria-label={t('links.code') + ' - ' + t('links.ariaLabel')}
           >
             {t('links.code')}
-          </A>
+          </ExternalLink>
           .
         </ThirdRow>
       </InnerContainer>

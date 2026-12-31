@@ -1,4 +1,4 @@
-import { A, Div, Icon, Text } from '@/primitives'
+import { Div, Icon, Text, ExternalLink } from '@/primitives'
 import { css } from '@/styled-system/css'
 import { Button as RACButton } from 'react-aria-components'
 import { useTranslation } from 'react-i18next'
@@ -12,6 +12,7 @@ import {
   ScreenRecordingSidePanel,
 } from '@/features/recording'
 import { useConfig } from '@/api/useConfig'
+import { sidePanelScrollArea } from '@/features/rooms/livekit/components/sidePanelScrollArea'
 
 export interface ToolsButtonProps {
   icon: ReactNode
@@ -36,15 +37,29 @@ const ToolButton = ({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'start',
-        paddingY: '0.5rem',
-        paddingX: '0.75rem 1.5rem',
-        borderRadius: '30px',
+        position: 'relative',
+        paddingY: '0.75rem',
+        paddingX: '0.75rem',
+        borderRadius: '4px',
         width: 'full',
-        backgroundColor: 'gray.50',
+        backgroundColor: 'transparent',
         textAlign: 'start',
-        '&[data-hovered]': {
-          backgroundColor: 'primary.50',
-          cursor: 'pointer',
+        cursor: 'pointer',
+        '&[data-hovered], &[data-pressed]': {
+          backgroundColor: 'background.semantic.contextual.primary',
+        },
+        // the buttons are wrapped in list items, so the separator is drawn
+        // from the second item on
+        'li + li > &': {
+          _before: {
+            content: '""',
+            position: 'absolute',
+            top: '-5px',
+            left: 0,
+            right: 0,
+            borderTop: '1px solid',
+            borderColor: 'gray.100',
+          },
         },
       })}
       onPress={onPress}
@@ -59,7 +74,7 @@ const ToolButton = ({
           justifyContent: 'center',
           alignItems: 'center',
           position: 'relative',
-          background: 'primary.800',
+          background: 'brand.550',
           color: 'white',
         })}
       >
@@ -71,8 +86,8 @@ const ToolButton = ({
           as="h2"
           className={css({
             display: 'flex',
-            gap: 0.25,
-            fontWeight: 'semibold',
+            gap: '3xs',
+            fontWeight: 'bold',
           })}
           aria-hidden="true"
         >
@@ -145,12 +160,11 @@ export const Tools = () => {
   return (
     <Div
       display="flex"
-      overflowY="scroll"
-      padding="0 0.75rem"
+      className={sidePanelScrollArea({ inset: 'sm' })}
       flexGrow={1}
       flexDirection="column"
       alignItems="start"
-      gap={0.5}
+      gap="xs"
     >
       <Text
         variant="note"
@@ -164,16 +178,13 @@ export const Tools = () => {
       >
         {t('body')}{' '}
         {data?.support?.help_article_more_tools && (
-          <A
+          <ExternalLink
             href={data.support.help_article_more_tools}
-            target="_blank"
-            rel="noopener noreferrer"
-            externalIcon
             color="note"
             aria-label={t('linkAriaLabel')}
           >
             {t('moreLink')}
-          </A>
+          </ExternalLink>
         )}
       </Text>
       {/* eslint-disable-next-line jsx-a11y/no-redundant-roles */}
@@ -182,7 +193,7 @@ export const Tools = () => {
         className={css({
           display: 'flex',
           flexDirection: 'column',
-          gap: 0.5,
+          gap: '9px',
           width: 'full',
         })}
       >

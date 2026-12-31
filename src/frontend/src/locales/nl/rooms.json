@@ -64,6 +64,17 @@
     },
     "heading": "Deelnemen aan de vergadering",
     "joinLabel": "Deelnemen",
+    "guest": {
+      "continue": "Doorgaan als gast",
+      "signIn": {
+        "title": "Of meld u aan om deel te nemen",
+        "note": "Meld u aan voor opname, transcriptie en meer."
+      },
+      "name": {
+        "title": "Voer uw naam in",
+        "back": "Terug"
+      }
+    },
     "joinMeeting": "Deelnemen aan de vergadering",
     "toggleOff": "Klik om uit te schakelen",
     "toggleOn": "Klik om in te schakelen",
@@ -478,10 +489,19 @@
         "copy": "Informatie kopiëren",
         "copied": "Informatie gekopieerd"
       },
+      "address": {
+        "ariaLabel": "Het adres van uw vergadering kopiëren",
+        "copy": "Adres kopiëren",
+        "copied": "Adres gekopieerd"
+      },
       "phone": {
         "call": "Bel:",
         "pinCode": "Code:"
       }
+    },
+    "attachments": {
+      "title": "Bijlagen",
+      "empty": "De bijlagen van de vergadering worden hier weergegeven"
     }
   },
   "transcript": {
@@ -497,7 +517,7 @@
       "recording": "Start ook een video-opname"
     },
     "button": {
-      "start": "Begin met het transcriberen van de vergadering",
+      "start": "Transcriptie starten",
       "stop": "Stop met het transcriberen van de vergadering",
       "saving": "Opslaan…",
       "starting": "Wordt gestart…",
@@ -570,7 +590,7 @@
       "qualityEdit": "Wijzigen"
     },
     "button": {
-      "start": "Start met opnemen van de vergadering",
+      "start": "Opname starten",
       "stop": "Stop met opnemen van de vergadering",
       "saving": "Bezig met opslaan…",
       "starting": "Wordt gestart…",
@@ -710,6 +730,7 @@
     "cohost": "Co-host",
     "member": "Lid",
     "speaker": "Spreker",
+    "visitor": "Bezoeker",
     "contributors": "Deelnemers",
     "collapsable": {
       "open": "Open {{name}} lijst",
@@ -727,6 +748,11 @@
       "cancel": "Annuleren"
     },
     "raisedHands": "Opgestoken handen",
+    "raisedHandsBadge": {
+      "count_one": "{{count}} opgestoken hand",
+      "count_other": "{{count}} opgestoken handen",
+      "ariaLabel": "Opgestoken handen: {{label}}. De deelnemerslijst openen"
+    },
     "lowerParticipantHand": "Laat {{name}}'s hand zakken",
     "lowerParticipantsHand": "Laat alle handen zakken",
     "muteParticipants": "Alle microfoons dempen",
@@ -782,6 +808,9 @@
       "pin": "Uw video is vastgezet.",
       "unpin": "Uw video is niet meer vastgezet."
     }
+  },
+  "topBar": {
+    "label": "Vergadering"
   },
   "recordingStateToast": {
     "transcript": {

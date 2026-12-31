@@ -15,6 +15,8 @@ type State = {
   activeSubPanelId: SubPanelId | null
   showReactionsToolbar: boolean
   pinnedTrackRef?: PinnedTrackRef
+  // The page already offers to sign in: the header leaves it to it.
+  isSignInPromptShown: boolean
 }
 
 export const layoutStore = proxy<State>({
@@ -25,6 +27,7 @@ export const layoutStore = proxy<State>({
   activeSubPanelId: null,
   showReactionsToolbar: false,
   pinnedTrackRef: undefined,
+  isSignInPromptShown: false,
 })
 
 export const setPinnedTrack = (trackRef: TrackReferenceOrPlaceholder): void => {

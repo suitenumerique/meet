@@ -6,9 +6,15 @@ import { authUrl } from '@/features/auth/utils/authUrl'
 
 type LoginButtonProps = {
   proConnectHint?: boolean // Hide hint in layouts where space doesn't allow it.
+  // Where signing in is not the main action. The ProConnect button keeps its
+  // own look, which is not ours to change.
+  variant?: 'primary' | 'secondary'
 }
 
-export const LoginButton = ({ proConnectHint = true }: LoginButtonProps) => {
+export const LoginButton = ({
+  proConnectHint = true,
+  variant = 'primary',
+}: LoginButtonProps) => {
   const { t } = useTranslation('global', { keyPrefix: 'login' })
   const { data } = useConfig()
 
@@ -17,7 +23,7 @@ export const LoginButton = ({ proConnectHint = true }: LoginButtonProps) => {
   }
 
   return (
-    <LinkButton href={authUrl()} data-attr="login" variant="primary">
+    <LinkButton href={authUrl()} data-attr="login" variant={variant}>
       {t('buttonLabel')}
     </LinkButton>
   )

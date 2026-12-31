@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { RiMoreFill } from '@remixicon/react'
 import { FocusScope } from 'react-aria'
-import { Box, Button } from '@/primitives'
+import { Box, Button, Icon } from '@/primitives'
+import { dropdownMenu } from '@/primitives/menuRecipe'
 import { css } from '@/styled-system/css'
 import { useTranslation } from 'react-i18next'
 import { PipOptionsMenuItems } from './PipOptionsMenuItems'
@@ -104,7 +104,7 @@ export const PipOptionsMenu = ({ overflowControls }: PipOptionsMenuProps) => {
         tooltip={label}
         onPress={() => setIsOpen(!isOpen)}
       >
-        <RiMoreFill />
+        <Icon name="more" />
       </Button>
       {isOpen && (
         <div
@@ -118,7 +118,14 @@ export const PipOptionsMenu = ({ overflowControls }: PipOptionsMenuProps) => {
         >
           {/* eslint-disable-next-line jsx-a11y/no-autofocus*/}
           <FocusScope autoFocus>
-            <Box size="sm" type="popover" variant="dark">
+            {/* laid out as the options menu of the main window */}
+            <Box
+              size="sm"
+              type="popover"
+              variant="dark"
+              data-theme="dark"
+              className={dropdownMenu}
+            >
               <PipOptionsMenuItems overflowControls={overflowControls} />
             </Box>
           </FocusScope>

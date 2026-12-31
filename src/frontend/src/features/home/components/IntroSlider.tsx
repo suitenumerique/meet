@@ -1,7 +1,6 @@
 import { styled } from '@/styled-system/jsx'
 import { css } from '@/styled-system/css'
-import { Button, Picture } from '@/primitives'
-import { RiArrowLeftSLine, RiArrowRightSLine } from '@remixicon/react'
+import { Button, Picture, Icon } from '@/primitives'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useScreenReaderAnnounce } from '@/hooks/useScreenReaderAnnounce'
@@ -50,12 +49,12 @@ const Dot = styled('div', {
   variants: {
     selected: {
       true: {
-        backgroundColor: 'primary.800',
-        borderColor: 'primary.800',
+        backgroundColor: 'background.semantic.brand.primary',
+        borderColor: 'border.semantic.brand.primary',
       },
       false: {
-        backgroundColor: 'primary.100',
-        borderColor: 'primary.500',
+        backgroundColor: 'background.surface.primary',
+        borderColor: 'border.semantic.neutral.primary',
       },
     },
   },
@@ -154,7 +153,7 @@ const carouselNavButton = css({
     outlineOffset: '1px',
   },
   _disabled: {
-    color: 'greyscale.400',
+    color: 'gray.400',
     cursor: 'default',
     pointerEvents: 'none',
     _pressed: {
@@ -242,7 +241,7 @@ export const IntroSlider = () => {
               aria-disabled={slideIndex === 0}
               onPress={goPrev}
             >
-              <RiArrowLeftSLine />
+              <Icon name="chevron-left" />
             </Button>
           </ButtonVerticalCenter>
         </ButtonContainer>
@@ -281,7 +280,7 @@ export const IntroSlider = () => {
               onFocus={preloadHiddenSlides}
               onPress={goNext}
             >
-              <RiArrowRightSLine />
+              <Icon name="chevron-right" />
             </Button>
           </ButtonVerticalCenter>
         </ButtonContainer>

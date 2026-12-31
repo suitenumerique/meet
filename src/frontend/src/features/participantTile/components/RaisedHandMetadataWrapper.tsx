@@ -4,20 +4,28 @@ import {
   useRaisedHandPosition,
 } from '@/features/rooms/livekit/hooks/useRaisedHand'
 import { Participant } from 'livekit-client'
-import { RiHand } from '@remixicon/react'
+import { css } from '@/styled-system/css'
+import { Icon } from '@/primitives/Icon'
 
 const PositionInQueue = React.memo(
-  ({ positionInQueue }: { positionInQueue?: number }) => {
+  ({
+    positionInQueue,
+    showPosition,
+  }: {
+    positionInQueue?: number
+    showPosition: boolean
+  }) => {
     if (!positionInQueue) return
     return (
       <span
         style={{ display: 'inline-flex', alignItems: 'center', gap: '0.1rem' }}
       >
-        <span>{positionInQueue}</span>
-        <RiHand
-          color="black"
+        {showPosition && <span>{positionInQueue}</span>}
+        <Icon
+          name="hand"
           size={16}
           style={{
+            color: 'black',
             marginRight: '0.4rem',
             marginLeft: '0.1rem',
             minWidth: '16px',
@@ -40,7 +48,7 @@ const RaisedHandActiveItem = ({
   participant: Participant
   targetRef: RefObject<HTMLElement | null>
 }) => {
-  const { positionInQueue, firstInQueue } = useRaisedHandPosition({
+  const { positionInQueue, firstInQueue, queueLength } = useRaisedHandPosition({
     participant,
   })
   useEffect(() => {
@@ -49,14 +57,21 @@ const RaisedHandActiveItem = ({
 
     el.style.backgroundColor = firstInQueue ? '#fde047' : 'white'
     el.style.color = 'black'
+    el.style.borderColor = 'transparent'
 
     return () => {
       el.style.backgroundColor = ''
       el.style.color = ''
+      el.style.borderColor = ''
     }
   }, [targetRef, firstInQueue])
 
-  return <PositionInQueue positionInQueue={positionInQueue} />
+  return (
+    <PositionInQueue
+      positionInQueue={positionInQueue}
+      showPosition={queueLength > 1}
+    />
+  )
 }
 
 export const RaisedHandMetadataWrapper = ({
@@ -76,11 +91,18 @@ export const RaisedHandMetadataWrapper = ({
   return (
     <div
       ref={ref}
-      className="lk-participant-metadata-item"
-      style={{
-        padding: '0.1rem 0.25rem',
+      className={css({
+        display: 'flex',
+        alignItems: 'center',
+        minWidth: 0,
+        height: 'var(--metadata-item-size)',
+        paddingX: '0.375rem',
+        // See-through, to hide as little as possible of a small tile.
+        color: 'white',
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        borderRadius: '4px',
         transition: 'background 200ms ease',
-      }}
+      })}
     >
       {showHand && (
         <RaisedHandActiveItem participant={participant} targetRef={ref} />

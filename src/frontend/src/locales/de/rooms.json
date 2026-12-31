@@ -64,6 +64,17 @@
     },
     "heading": "Dem Meeting beitreten?",
     "joinLabel": "Beitreten",
+    "guest": {
+      "continue": "Als Gast fortfahren",
+      "signIn": {
+        "title": "Oder melden Sie sich an, um teilzunehmen",
+        "note": "Melden Sie sich an für Aufzeichnung, Transkription und mehr."
+      },
+      "name": {
+        "title": "Geben Sie Ihren Namen ein",
+        "back": "Zurück"
+      }
+    },
     "joinMeeting": "Meeting beitreten",
     "toggleOff": "Klicken, um auszuschalten",
     "toggleOn": "Klicken, um einzuschalten",
@@ -478,10 +489,19 @@
         "copy": "Informationen kopieren",
         "copied": "Informationen kopiert"
       },
+      "address": {
+        "ariaLabel": "Adresse Ihrer Besprechung kopieren",
+        "copy": "Adresse kopieren",
+        "copied": "Adresse kopiert"
+      },
       "phone": {
         "call": "Ruf an:",
         "pinCode": "Code:"
       }
+    },
+    "attachments": {
+      "title": "Anhänge",
+      "empty": "Die Anhänge der Besprechung werden hier angezeigt"
     }
   },
   "transcript": {
@@ -497,7 +517,7 @@
       "recording": "Auch eine Videoaufzeichnung starten"
     },
     "button": {
-      "start": "Meeting-Transkription starten",
+      "start": "Transkription starten",
       "stop": "Meeting-Transkription beenden",
       "saving": "Speichern…",
       "starting": "Wird gestartet…",
@@ -570,7 +590,7 @@
       "qualityEdit": "Ändern"
     },
     "button": {
-      "start": "Meeting-Aufzeichnung starten",
+      "start": "Aufzeichnung starten",
       "stop": "Meeting-Aufzeichnung beenden",
       "saving": "Wird gespeichert…",
       "starting": "Wird gestartet…",
@@ -710,6 +730,7 @@
     "cohost": "Co-host",
     "member": "Mitglied",
     "speaker": "Sprecher",
+    "visitor": "Besucher",
     "contributors": "Teilnehmende",
     "collapsable": {
       "open": "{{name}}-Liste öffnen",
@@ -727,6 +748,11 @@
       "cancel": "Abbrechen"
     },
     "raisedHands": "Meldungen",
+    "raisedHandsBadge": {
+      "count_one": "{{count}} gehobene Hand",
+      "count_other": "{{count}} gehobene Hände",
+      "ariaLabel": "Gehobene Hände: {{label}}. Teilnehmerliste öffnen"
+    },
     "lowerParticipantHand": "{{name}}’s Hand senken",
     "lowerParticipantsHand": "Alle Hände senken",
     "muteParticipants": "Alle Mikrofone stummschalten",
@@ -782,6 +808,9 @@
       "pin": "Dein Video ist angeheftet.",
       "unpin": "Dein Video ist nicht mehr angeheftet."
     }
+  },
+  "topBar": {
+    "label": "Besprechung"
   },
   "recordingStateToast": {
     "transcript": {

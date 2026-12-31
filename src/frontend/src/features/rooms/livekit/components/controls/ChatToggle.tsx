@@ -1,12 +1,24 @@
 import { useTranslation } from 'react-i18next'
-import { RiChat1Line } from '@remixicon/react'
 import { useSnapshot } from 'valtio'
 import { css } from '@/styled-system/css'
-import { ToggleButton } from '@/primitives'
+import { ToggleButton, Icon } from '@/primitives'
 import { chatStore } from '@/stores/chat'
 import { useSidePanel } from '../../hooks/useSidePanel'
 import type { ToggleButtonProps } from '@/primitives/ToggleButton'
 import { useRegisterKeyboardShortcut } from '@/features/shortcuts/useRegisterKeyboardShortcut'
+
+// Tells there are unread messages, in the "danger" color of the UI kit.
+const unreadDot = css({
+  position: 'absolute',
+  top: '2px',
+  right: '2px',
+  zIndex: 1,
+  width: '0.625rem',
+  height: '0.625rem',
+  borderRadius: '50%',
+  backgroundColor: 'background.semantic.error.primary',
+  pointerEvents: 'none',
+})
 
 export const ChatToggle = ({
   onPress,
@@ -45,23 +57,10 @@ export const ChatToggle = ({
         data-attr={`controls-chat-${tooltipLabel}`}
         {...props}
       >
-        <RiChat1Line />
+        {isChatOpen ? <Icon name="bubble-filled" /> : <Icon name="bubble" />}
       </ToggleButton>
       {!!chatSnap.unreadMessages && (
-        <div
-          className={css({
-            position: 'absolute',
-            top: '-.25rem',
-            right: '-.25rem',
-            width: '1rem',
-            height: '1rem',
-            backgroundColor: 'alert.notification',
-            borderRadius: '50%',
-            zIndex: 1,
-            border: '2px solid',
-            borderColor: 'greyscale.250',
-          })}
-        />
+        <div className={unreadDot} aria-hidden="true" />
       )}
     </div>
   )

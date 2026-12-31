@@ -88,6 +88,10 @@ export interface ApiConfig {
   max_participants_for_sound: number
   auto_mute_on_join_threshold: number
   authenticated_users_can_edit_display_name: boolean
+  prejoin?: {
+    /** Offer a visitor to continue as a guest or to sign in before joining. */
+    sign_in_prompt_enabled: boolean
+  }
 }
 
 const fetchConfig = (): Promise<ApiConfig> => {

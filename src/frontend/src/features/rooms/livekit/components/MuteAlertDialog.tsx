@@ -1,6 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import { Button, Dialog, P } from '@/primitives'
-import { HStack } from '@/styled-system/jsx'
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogBody,
+  DialogDismissButton,
+  DialogTitle,
+} from '@/primitives'
 
 export const MuteAlertDialog = ({
   isOpen,
@@ -17,20 +23,19 @@ export const MuteAlertDialog = ({
     keyPrefix: 'participants.muteParticipantAlert',
   })
   return (
-    <Dialog
-      isOpen={isOpen}
-      role="alertdialog"
-      aria-label={t('heading', { name })}
-    >
-      <P>{t('description', { name })}</P>
-      <HStack gap={1}>
-        <Button variant="text" size="sm" onPress={onClose}>
+    <Dialog isOpen={isOpen} role="alertdialog" type="alert">
+      <DialogTitle>{t('heading', { name })}</DialogTitle>
+      <DialogBody>
+        <p>{t('description', { name })}</p>
+      </DialogBody>
+      <DialogActions>
+        <DialogDismissButton onPress={onClose}>
           {t('cancel')}
-        </Button>
-        <Button variant="text" size="sm" onPress={onSubmit}>
+        </DialogDismissButton>
+        <Button variant="primary" size="sm" onPress={onSubmit}>
           {t('confirm')}
         </Button>
-      </HStack>
+      </DialogActions>
     </Dialog>
   )
 }

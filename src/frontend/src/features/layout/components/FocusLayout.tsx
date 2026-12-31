@@ -2,5 +2,8 @@ import { ParticipantTile } from '@/features/participantTile/components/Participa
 import type { FocusLayoutProps } from '@livekit/components-react'
 
 export function FocusLayout({ trackRef, ...htmlProps }: FocusLayoutProps) {
-  return <ParticipantTile trackRef={trackRef} {...htmlProps} />
+  // Pinned, a shared screen takes the stage: its name would only cover it.
+  return (
+    <ParticipantTile trackRef={trackRef} hideScreenShareName {...htmlProps} />
+  )
 }

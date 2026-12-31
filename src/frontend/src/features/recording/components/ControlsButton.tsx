@@ -1,7 +1,8 @@
 import { css } from '@/styled-system/css'
 import { HStack } from '@/styled-system/jsx'
 import { Spinner } from '@/primitives/Spinner'
-import { Button, Icon, Text } from '@/primitives'
+import { Button, Text, Icon } from '@/primitives'
+import type { IconName } from '@/primitives/Icon'
 import { useTranslation } from 'react-i18next'
 import type { RecordingStatuses } from '../hooks/useRecordingStatuses'
 import { ReactNode, useEffect, useRef, useState } from 'react'
@@ -23,6 +24,8 @@ const Layout = ({ children }: { children: ReactNode }) => (
 
 interface ControlsButtonProps {
   i18nKeyPrefix: string
+  /** Icon of the mode, shown in the button that starts it. */
+  iconName: IconName
   statuses: RecordingStatuses
   handle: () => void
   isPendingToStart: boolean
@@ -34,6 +37,7 @@ const MIN_SPINNER_DISPLAY_TIME = 2000
 
 export const ControlsButton = ({
   i18nKeyPrefix,
+  iconName,
   statuses,
   handle,
   isPendingToStart,
@@ -104,10 +108,11 @@ export const ControlsButton = ({
     return (
       <Layout>
         <Button
-          variant="tertiary"
+          variant="primary"
           fullWidth
           onPress={handle}
           isDisabled={isDisabled}
+          size="compact"
           ref={primaryActionRef}
         >
           {t('button.stop')}
@@ -122,52 +127,53 @@ export const ControlsButton = ({
       {statuses.isAnotherModeStarted && (
         <RACButton
           className={css({
-            backgroundColor: 'primary.50',
-            border: '1px solid',
-            borderColor: 'primary.200',
-            borderRadius: '6px',
-            padding: '0.75rem',
-            marginBottom: '0.75rem',
-            display: 'flex',
-            justifyContent: 'left',
-            textAlign: 'left',
-            alignItems: 'center',
+            boxSizing: 'border-box',
             width: '100%',
+            minHeight: '48px',
+            marginBottom: '0.75rem',
+            padding: '8px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            textAlign: 'left',
             cursor: 'pointer',
-            _hover: {
-              backgroundColor: 'primary.100',
-              borderColor: 'primary.400',
+            color: 'content.semantic.brand.primary',
+            fontSize: 'sm',
+            fontWeight: 'medium',
+            lineHeight: '1.25rem',
+            backgroundColor: 'background.semantic.brand.tertiary',
+            border: '1px solid',
+            borderColor: 'border.semantic.brand.tertiary',
+            borderRadius: '8px',
+            transition: 'background-color 150ms',
+            '&[data-hovered]': {
+              backgroundColor: 'background.semantic.brand.tertiary-hover',
             },
           })}
           onPress={() => openSidePanel()}
         >
-          <Icon
-            className={css({
-              color: 'primary.500',
-              marginRight: '1rem',
-            })}
-            name="info"
-          />
-          <Text variant={'smNote'}>
+          <Icon name="info" className={css({ flexShrink: 0 })} />
+          <span className={css({ flex: '1 1 auto', minWidth: 0 })}>
             {parseLineBreaks(t('button.anotherModeStarted'))}
-          </Text>
+          </span>
           <Icon
+            name="chevron-right"
             className={css({
-              color: 'primary.500',
-              marginLeft: 'auto',
+              flexShrink: 0,
+              color: 'content.semantic.brand.tertiary',
             })}
-            name="chevron_right"
           />
         </RACButton>
       )}
       <Button
-        variant={isDisabled ? 'primary' : 'tertiary'}
+        variant="primary"
         fullWidth
         onPress={handle}
         isDisabled={isDisabled}
         size="compact"
         ref={primaryActionRef}
       >
+        <Icon name={iconName} size={20} />
         {t('button.start')}
       </Button>
     </Layout>

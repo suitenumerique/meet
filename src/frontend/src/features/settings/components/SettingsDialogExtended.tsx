@@ -1,20 +1,15 @@
 import { Dialog, type DialogProps } from '@/primitives'
 import { Tab, Tabs, TabList } from '@/primitives/Tabs.tsx'
-import { css } from '@/styled-system/css'
-import { text } from '@/primitives/Text.tsx'
+import {
+  contentStyle,
+  sidebarStyle,
+  SIDEBAR_WIDTH,
+  tabsStyle,
+} from './settingsDialogLayout'
+import { SelectedTabTitle } from './SelectedTabTitle'
 import { Icon } from '@/primitives/Icon'
 import { Heading } from 'react-aria-components'
 import { useTranslation } from 'react-i18next'
-import {
-  RiAccountCircleLine,
-  RiNotification3Line,
-  RiSettings3Line,
-  RiSpeakerLine,
-  RiVideoOnLine,
-  RiEyeLine,
-  RiKeyboardBoxLine,
-  RiRecordCircleLine,
-} from '@remixicon/react'
 import { AccountTab } from './tabs/AccountTab'
 import { NotificationsTab } from './tabs/NotificationsTab'
 import { GeneralTab } from './tabs/GeneralTab'
@@ -33,31 +28,6 @@ import {
   useIsRecordingModeEnabled,
   useRecordingEncoding,
 } from '@/features/recording'
-
-const tabsStyle = css({
-  maxHeight: '40.625rem', // fixme size copied from meet settings modal
-  width: '50rem', // fixme size copied from meet settings modal
-  marginY: '-1rem', // fixme hacky solution to cancel modal padding
-  maxWidth: '100%',
-  overflow: 'hidden',
-  height: 'calc(100vh - 2rem)',
-})
-
-const tabListContainerStyle = css({
-  display: 'flex',
-  flexDirection: 'column',
-  borderRight: '1px solid lightGray', // fixme poor color management
-  paddingY: '1rem',
-  paddingLeft: '0.2rem',
-  paddingRight: '1.5rem',
-})
-
-const tabPanelContainerStyle = css({
-  display: 'flex',
-  flexGrow: '1',
-  marginTop: '3.5rem',
-  minWidth: 0,
-})
 
 export type SettingsDialogExtended = Pick<
   DialogProps,
@@ -89,17 +59,15 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
         defaultSelectedKey={props.defaultSelectedTab}
       >
         <div
-          className={tabListContainerStyle}
+          className={sidebarStyle}
           style={{
-            flex: isWideScreen ? '0 0 16rem' : undefined,
-            paddingTop: !isWideScreen ? '64px' : undefined,
-            paddingRight: !isWideScreen ? '1rem' : undefined,
+            flex: isWideScreen ? `0 0 ${SIDEBAR_WIDTH}` : undefined,
           }}
         >
           <Heading
             slot="title"
             level={1}
-            className={isWideScreen ? text({ variant: 'h1' }) : 'sr-only'}
+            className={isWideScreen ? undefined : 'sr-only'}
           >
             {t('dialog.heading')}
           </Heading>
@@ -110,7 +78,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               id={SettingsDialogExtendedKey.ACCOUNT}
               aria-label={t(`tabs.${SettingsDialogExtendedKey.ACCOUNT}`)}
             >
-              <RiAccountCircleLine />
+              <Icon name="user" />
               {isWideScreen && t(`tabs.${SettingsDialogExtendedKey.ACCOUNT}`)}
             </Tab>
             <Tab
@@ -119,7 +87,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               id={SettingsDialogExtendedKey.AUDIO}
               aria-label={t(`tabs.${SettingsDialogExtendedKey.AUDIO}`)}
             >
-              <RiSpeakerLine />
+              <Icon name="speaker" />
               {isWideScreen && t(`tabs.${SettingsDialogExtendedKey.AUDIO}`)}
             </Tab>
             <Tab
@@ -128,7 +96,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               id={SettingsDialogExtendedKey.VIDEO}
               aria-label={t(`tabs.${SettingsDialogExtendedKey.VIDEO}`)}
             >
-              <RiVideoOnLine />
+              <Icon name="meet" />
               {isWideScreen && t(`tabs.${SettingsDialogExtendedKey.VIDEO}`)}
             </Tab>
             <Tab
@@ -137,7 +105,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               id={SettingsDialogExtendedKey.GENERAL}
               aria-label={t(`tabs.${SettingsDialogExtendedKey.GENERAL}`)}
             >
-              <RiSettings3Line />
+              <Icon name="gear-rounded" />
               {isWideScreen && t(`tabs.${SettingsDialogExtendedKey.GENERAL}`)}
             </Tab>
             <Tab
@@ -146,7 +114,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               id={SettingsDialogExtendedKey.NOTIFICATIONS}
               aria-label={t(`tabs.${SettingsDialogExtendedKey.NOTIFICATIONS}`)}
             >
-              <RiNotification3Line />
+              <Icon name="bell" />
               {isWideScreen &&
                 t(`tabs.${SettingsDialogExtendedKey.NOTIFICATIONS}`)}
             </Tab>
@@ -156,7 +124,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               id={SettingsDialogExtendedKey.SHORTCUTS}
               aria-label={t(`tabs.${SettingsDialogExtendedKey.SHORTCUTS}`)}
             >
-              <RiKeyboardBoxLine />
+              <Icon name="keyboard" />
               {isWideScreen && t(`tabs.${SettingsDialogExtendedKey.SHORTCUTS}`)}
             </Tab>
             {canRecord && (
@@ -180,7 +148,7 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
                 id={SettingsDialogExtendedKey.RECORDING}
                 aria-label={t(`tabs.${SettingsDialogExtendedKey.RECORDING}`)}
               >
-                <RiRecordCircleLine />
+                <Icon name="record" />
                 {isWideScreen &&
                   t(`tabs.${SettingsDialogExtendedKey.RECORDING}`)}
               </Tab>
@@ -191,13 +159,14 @@ export const SettingsDialogExtended = (props: SettingsDialogExtended) => {
               id={SettingsDialogExtendedKey.ACCESSIBILITY}
               aria-label={t(`tabs.${SettingsDialogExtendedKey.ACCESSIBILITY}`)}
             >
-              <RiEyeLine />
+              <Icon name="show" />
               {isWideScreen &&
                 t(`tabs.${SettingsDialogExtendedKey.ACCESSIBILITY}`)}
             </Tab>
           </TabList>
         </div>
-        <div className={tabPanelContainerStyle}>
+        <div className={contentStyle}>
+          <SelectedTabTitle />
           <AccountTab
             id={SettingsDialogExtendedKey.ACCOUNT}
             onOpenChange={props.onOpenChange}

@@ -3,7 +3,7 @@ import { authUrl } from '@/features/auth/utils/authUrl'
 import { cva } from '@/styled-system/css'
 import { useTranslation } from 'react-i18next'
 import { VStack } from '@/styled-system/jsx'
-import { A } from '@/primitives'
+import { ExternalLink } from '@/primitives'
 import { srOnly } from '@/styles/a11y'
 
 // Styles per their documentation https://github.com/numerique-gouv/agentconnect-documentation/blob/main/doc_fs/bouton_proconnect.md
@@ -42,15 +42,13 @@ export const ProConnectButton = ({ hint = true }: ProConnectButtonProps) => {
         <span className={srOnly}>{t('proconnectButtonLabel')}</span>
       </RALink>
       {hint && (
-        <A
+        <ExternalLink
           href="https://agentconnect.gouv.fr/"
-          target="_blank"
-          rel="noopener noreferrer"
           color="note"
           aria-label={t('proconnectLinkLabel')}
         >
           {t('proconnectLink')}
-        </A>
+        </ExternalLink>
       )}
     </VStack>
   )

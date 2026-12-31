@@ -2,14 +2,12 @@ import { css } from '@/styled-system/css'
 import { ChatToggle } from '../../components/controls/ChatToggle'
 import { ParticipantsToggle } from '../../components/controls/ParticipantsToggle'
 import { ToolsToggle } from '../../components/controls/ToolsToggle'
-import { InfoToggle } from '../../components/controls/InfoToggle'
 import { AdminToggle } from '../../components/AdminToggle'
 import { useSize } from '../../hooks/useResizeObserver'
 import { useState, RefObject, useEffect } from 'react'
 import { Dialog, DialogTrigger, Popover } from 'react-aria-components'
-import { Button } from '@/primitives'
+import { Button, Icon } from '@/primitives'
 import type { ToggleButtonProps } from '@/primitives/ToggleButton'
-import { RiArrowDownSLine, RiArrowUpSLine } from '@remixicon/react'
 import { useTranslation } from 'react-i18next'
 
 const CONTROL_BAR_BREAKPOINT_WIDE = 1100
@@ -20,7 +18,6 @@ const NavigationControls = ({
   tooltipType = 'instant',
 }: Partial<ToggleButtonProps>) => (
   <>
-    <InfoToggle onPress={onPress} tooltipType={tooltipType} />
     <ChatToggle onPress={onPress} tooltipType={tooltipType} />
     <ParticipantsToggle onPress={onPress} tooltipType={tooltipType} />
     <ToolsToggle onPress={onPress} tooltipType={tooltipType} />
@@ -45,13 +42,13 @@ export const LateralMenu = () => {
         tooltip={t('controls.moreOptions')}
         onPress={handlePress}
       >
-        {isOpen ? <RiArrowDownSLine /> : <RiArrowUpSLine />}
+        {isOpen ? <Icon name="chevron-down" /> : <Icon name="chevron-up" />}
       </Button>
       <Popover>
         <Dialog
           className={css({
             width: '65px',
-            backgroundColor: 'primaryDark.50',
+            backgroundColor: 'gray.900',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',

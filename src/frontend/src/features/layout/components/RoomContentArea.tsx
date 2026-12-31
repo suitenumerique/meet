@@ -21,16 +21,16 @@ const RoomViewport = styled(
     variants: {
       isSidePanelOpen: {
         true: {
-          inset: `var(--lk-grid-gap) calc(var(--sizes-room-side-panel) + var(--sizes-room-side-panel-margin) * 2) calc(var(--sizes-room-control-bar)) 16px`,
+          inset: `var(--sizes-room-top-bar) calc(var(--sizes-room-side-panel) + var(--sizes-room-side-panel-margin) * 2) calc(var(--sizes-room-control-bar)) var(--lk-grid-gap)`,
         },
         false: {
-          inset: `var(--lk-grid-gap) var(--lk-grid-gap) calc(var(--sizes-room-control-bar))`,
+          inset: `var(--sizes-room-top-bar) var(--lk-grid-gap) calc(var(--sizes-room-control-bar))`,
         },
       },
       isReactionToolbarOpen: {
         true: {
           paddingBottom:
-            'calc(var(--sizes-room-reaction-toolbar-height) + calc(var(--lk-grid-gap) / 2))',
+            'calc(var(--sizes-room-reaction-toolbar-height) - var(--sizes-room-reaction-toolbar-offset) + calc(var(--lk-grid-gap) / 2))',
         },
         false: {
           paddingBottom: '0',

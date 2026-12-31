@@ -1,11 +1,23 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getRouteUrl } from '@/navigation/getRouteUrl'
-import { Bold, Button, Dialog, type DialogProps, P, Text } from '@/primitives'
+import {
+  Bold,
+  Button,
+  Dialog,
+  type DialogProps,
+  P,
+  Text,
+  Icon,
+} from '@/primitives'
 import { HStack } from '@/styled-system/jsx'
-import { RiCheckLine, RiFileCopyLine, RiSpam2Fill } from '@remixicon/react'
+import { RiSpam2Fill } from '@remixicon/react'
 import { css } from '@/styled-system/css'
 import { ApiAccessLevel, ApiRoom } from '@/features/rooms/api/ApiRoom'
+import {
+  roomInfoCard,
+  roomInfoCopied,
+} from '@/features/rooms/components/roomInfoCard'
 import { useTelephony } from '@/features/rooms/livekit/hooks/useTelephony'
 import { formatPinCode } from '@/features/rooms/utils/telephony'
 import { useCopyRoomToClipboard } from '@/features/rooms/livekit/hooks/useCopyRoomToClipboard'
@@ -42,19 +54,7 @@ export const LaterMeetingDialog = ({
       {!!roomUrl && (
         <>
           {isTelephonyReadyForUse ? (
-            <div
-              className={css({
-                width: '100%',
-                backgroundColor: 'gray.50',
-                borderRadius: '0.75rem',
-                display: 'flex',
-                flexDirection: 'column',
-                padding: '1.75rem 1.5rem',
-                marginTop: '0.5rem',
-                gap: '1rem',
-                overflow: 'hidden',
-              })}
-            >
+            <div className={roomInfoCard}>
               <div
                 className={css({
                   display: 'flex',
@@ -67,17 +67,18 @@ export const LaterMeetingDialog = ({
                 </Text>
                 {isTelephonyReadyForUse && (
                   <Button
-                    variant={isRoomUrlCopied ? 'success' : 'tertiaryText'}
+                    variant={isRoomUrlCopied ? 'success' : 'tertiaryNeutral'}
                     square
                     size={'sm'}
+                    className={isRoomUrlCopied ? roomInfoCopied : undefined}
                     onPress={copyRoomUrlToClipboard}
                     aria-label={t('copyUrl')}
                     tooltip={t('copyUrl')}
                   >
                     {isRoomUrlCopied ? (
-                      <RiCheckLine aria-hidden="true" />
+                      <Icon name="checkmark-1" />
                     ) : (
-                      <RiFileCopyLine aria-hidden="true" />
+                      <Icon size={20} name="copy" />
                     )}
                   </Button>
                 )}
@@ -102,6 +103,7 @@ export const LaterMeetingDialog = ({
                 size="sm"
                 fullWidth
                 aria-label={t('copy')}
+                className={isCopied ? roomInfoCopied : undefined}
                 style={{
                   justifyContent: 'start',
                 }}
@@ -110,18 +112,18 @@ export const LaterMeetingDialog = ({
               >
                 {isCopied ? (
                   <>
-                    <RiCheckLine
-                      size={18}
+                    <Icon
+                      name="checkmark-1"
+                      size="sm"
                       style={{ marginRight: '8px' }}
-                      aria-hidden="true"
                     />
                     {t('copied')}
                   </>
                 ) : (
                   <>
-                    <RiFileCopyLine
+                    <Icon
+                      name="copy"
                       style={{ marginRight: '6px', minWidth: '18px' }}
-                      aria-hidden="true"
                     />
                     {t('copy')}
                   </>
@@ -143,19 +145,19 @@ export const LaterMeetingDialog = ({
             >
               {isCopied ? (
                 <>
-                  <RiCheckLine
-                    size={18}
+                  <Icon
+                    name="checkmark-1"
+                    size="sm"
                     style={{ marginRight: '8px' }}
-                    aria-hidden="true"
                   />
                   {t('copied')}
                 </>
               ) : (
                 <>
-                  <RiFileCopyLine
-                    size={18}
+                  <Icon
+                    name="copy"
+                    size="sm"
                     style={{ marginRight: '8px', minWidth: '18px' }}
-                    aria-hidden="true"
                   />
                   {isHovered ? (
                     t('copy')
@@ -179,7 +181,7 @@ export const LaterMeetingDialog = ({
             <HStack>
               <div
                 className={css({
-                  backgroundColor: 'primary.200',
+                  backgroundColor: 'brand.150',
                   borderRadius: '50%',
                   padding: '4px',
                   marginTop: '1rem',
@@ -188,7 +190,7 @@ export const LaterMeetingDialog = ({
                 <RiSpam2Fill
                   size={22}
                   className={css({
-                    fill: 'primary.500',
+                    fill: 'brand.500',
                   })}
                   aria-hidden="true"
                 />
