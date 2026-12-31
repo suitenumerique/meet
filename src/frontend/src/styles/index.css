@@ -9,8 +9,8 @@ body,
 /* RGAA 10.5: every text color must be paired with a declared background
    color, so custom browser or system colors cannot make text unreadable. */
 body {
-  background-color: var(--colors-default-bg);
-  color: var(--colors-default-text);
+  background-color: var(--colors-background-surface-primary);
+  color: var(--colors-content-semantic-neutral-primary);
 }
 
 :root {
