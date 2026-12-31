@@ -51,7 +51,9 @@ export const ScreenShareZoomControls = ({
       className={css({
         position: 'absolute',
         bottom: '12px',
-        right: '12px',
+        // centered under the shared screen, whatever its width when it opens
+        left: '50%',
+        transform: 'translateX(-50%)',
         zIndex: 2,
         pointerEvents: 'auto',
       })}
