@@ -176,6 +176,55 @@ function collectContextuals({ light, dark }) {
   return contextuals
 }
 
+/** Palettes and contextual families the app is styled with. */
+const REQUIRED_PALETTES = [
+  'brand',
+  'gray',
+  'info',
+  'success',
+  'warning',
+  'error',
+  'white',
+  'black',
+]
+const REQUIRED_CONTEXTUALS = ['background', 'content', 'border']
+
+const hasPath = (tree, path) =>
+  path.reduce((node, key) => node?.get?.(key), tree) !== undefined
+
+/**
+ * Fails when the stylesheet was only partly read, rather than writing half a
+ * token set: parseThemes expects flat blocks, which a new release of the kit
+ * may not keep. Every contextual token has to refer to a color read from the
+ * same theme.
+ */
+function checkCompleteness(colors, contextuals) {
+  const missing = [
+    ...REQUIRED_PALETTES.filter((name) => !colors.has(name)),
+    ...REQUIRED_CONTEXTUALS.filter((name) => !contextuals.has(name)),
+  ]
+  if (missing.length > 0) {
+    throw new Error(`no ${missing.join(', ')} tokens found in the stylesheet`)
+  }
+  const check = (tree, path) => {
+    for (const [key, node] of tree) {
+      if (node instanceof Map) {
+        check(node, [...path, key])
+        continue
+      }
+      for (const reference of [node.light, node.dark]) {
+        if (!hasPath(colors, reference.split('.'))) {
+          throw new Error(
+            `${[...path, key].join('.')} refers to ${reference}, ` +
+              'which is not among the colors read'
+          )
+        }
+      }
+    }
+  }
+  check(contextuals, [])
+}
+
 const formatKey = (key) => (/^[a-zA-Z_$][\w$]*$/.test(key) ? key : `'${key}'`)
 
 /** Serializes a tree of tokens, `leaf` rendering what sits at the end of a path. */
@@ -270,6 +319,7 @@ async function main() {
   const variants = resolveVariants(parseThemes(stylesheet), args.theme)
   const colors = collectColors(variants)
   const contextuals = collectContextuals(variants)
+  checkCompleteness(colors, contextuals)
 
   await write('colors.ts', renderColors(origin, colors))
   await write('contextuals.ts', renderContextuals(origin, contextuals))
