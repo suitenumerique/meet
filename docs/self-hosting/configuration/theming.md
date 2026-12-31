@@ -4,7 +4,7 @@ Colors, fonts, logos and images change without a rebuild. Only the application t
 
 ## Colors and fonts
 
-[`custom.css`](https://github.com/suitenumerique/meet/blob/main/docs/examples/meet/custom.css) is a theme to edit in place, with a teal primary color. Download it; on Docker Compose, from `~/docker/meet`:
+[`custom.css`](https://github.com/suitenumerique/meet/blob/main/docs/examples/meet/custom.css) is a theme to edit in place, with a teal brand color. Download it; on Docker Compose, from `~/docker/meet`:
 
 ```bash
 RAW="https://raw.githubusercontent.com/suitenumerique/meet/refs/heads/main"
@@ -13,22 +13,49 @@ curl -fsSL -O $RAW/docs/examples/meet/custom.css
 
 ### What to override
 
-Override the semantic tokens, such as `--colors-primary`, **and** the whole palette scale, such as `--colors-primary-800`: many components read the scale directly. Inside a room Meet uses its dark scale, `--colors-primary-dark-*`: override it too.
+Meet's colors come from the [La Suite UI kit](https://github.com/suitenumerique/ui-kit). Components read contextual tokens, named after what they paint, such as `--colors-background-semantic-brand-primary` for the main buttons. Each one points at a step of a palette, such as `--colors-brand-550`, on light surfaces and in the dark room alike. Override the palette and every contextual token follows.
 
-The main semantic tokens, defined in [`src/frontend/panda.config.ts`](https://github.com/suitenumerique/meet/blob/main/src/frontend/panda.config.ts):
+For your brand color, override the whole brand scale, `--colors-brand-050` to `--colors-brand-950`. Keep each step about as light as the default one: contrast was checked against those, and `--colors-brand-550` carries white text. The teal of `custom.css` has the luminance of the default blue at every step.
 
-| Category | Purpose | Example token |
+The palettes and fonts, generated from the kit in [`src/frontend/src/styles/theme/ui-kit/colors.ts`](https://github.com/suitenumerique/meet/blob/main/src/frontend/src/styles/theme/ui-kit/colors.ts):
+
+| Palette | Purpose | Variables |
 |---|---|---|
-| Primary | Brand color, buttons, links | `--colors-primary` |
-| Dark mode | Primary color inside a room | `--colors-primary-dark-500` |
-| Greyscale | Text, backgrounds, borders | `--colors-greyscale-500` |
-| Success | Success states | `--colors-success` |
-| Danger | Errors and destructive actions | `--colors-danger` |
-| Warning | Warnings and alerts | `--colors-warning` |
-| Alert | Notification backgrounds | `--colors-alert` |
+| Brand | Buttons, links, selection, focus ring | `--colors-brand-050` to `--colors-brand-950` |
+| Gray | Text, surfaces, borders, the room | `--colors-gray-000` to `--colors-gray-1000` |
+| Info, success, warning, error | States, destructive actions | `--colors-error-050` to `--colors-error-950`, and so on |
 | Font sans | Main UI font | `--fonts-sans` |
 | Font serif | Alternate or reading font | `--fonts-serif` |
 | Font mono | Code or technical font | `--fonts-mono` |
+
+To change one role without its palette, override its contextual token, listed in [`contextuals.ts`](https://github.com/suitenumerique/meet/blob/main/src/frontend/src/styles/theme/ui-kit/contextuals.ts). Contextual tokens are declared again in each `data-theme` scope, with a light and a dark value: set yours in the scopes too. For the color of brand texts and links, here the 700 and 050 steps of the teal of `custom.css`:
+
+```css title="custom.css"
+:root,
+[data-theme='light'] {
+  --colors-content-semantic-brand-primary: #025049;
+}
+
+[data-theme='dark'] {
+  --colors-content-semantic-brand-primary: #e5f4f1;
+}
+```
+
+#### Coming from the former tokens
+
+The tokens of Meet's earlier releases are gone. A theme that still sets them changes nothing:
+
+| Former variables | Now |
+|---|---|
+| `--colors-primary-50` to `--colors-primary-950`, `--colors-primary-action` | `--colors-brand-050` to `--colors-brand-950`. The main buttons use `--colors-brand-550` |
+| `--colors-primary`, `--colors-primary-hover`, `-active`, `-text`, `-subtle`, `-subtle-text`, `-warm` | The brand scale, or a contextual token such as `--colors-background-semantic-brand-primary` |
+| `--colors-primary-dark-*` | No separate scale: the room uses `--colors-brand-*` and `--colors-gray-*` |
+| `--colors-greyscale-*` | `--colors-gray-*` |
+| `--colors-danger*` | `--colors-error-*` |
+| `--colors-success*`, `--colors-warning*` | `--colors-success-*`, `--colors-warning-*` |
+| `--colors-alert*` | `--colors-brand-*` and `--colors-error-*` |
+
+`--colors-gray-*`, `--colors-error-*` and the other palette names that existed before now hold the colors of the kit, on its steps: `050`, or `000` for gray, is the lightest. Check the values a theme sets on them.
 
 In `custom.css`, put your colors in place of the teal ones. For a custom font, add its `@import` line at the top of the file and name it in `--fonts-sans`, inside `:root`:
 
