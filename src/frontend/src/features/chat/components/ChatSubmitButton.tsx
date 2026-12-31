@@ -19,7 +19,7 @@ export const ChatSubmitButton = React.memo(
         isDisabled={isDisabled}
         aria-label={t('button.label')}
       >
-        <Icon name="send" size="sm" />
+        <Icon name="arrow-up" size="sm" />
       </Button>
     )
   }
