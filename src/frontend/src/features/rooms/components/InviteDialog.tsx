@@ -5,9 +5,7 @@ import { roomInfoCard, roomInfoCopied } from './roomInfoCard'
 import { HStack, styled, VStack } from '@/styled-system/jsx'
 import { Heading, Dialog } from 'react-aria-components'
 import { Text, text } from '@/primitives/Text'
-import {
-  RiSpam2Fill,
-} from '@remixicon/react'
+import { RiSpam2Fill } from '@remixicon/react'
 import { useMemo, useRef, useState } from 'react'
 import { css } from '@/styled-system/css'
 import { useRoomData } from '@/features/rooms/livekit/hooks/useRoomData'

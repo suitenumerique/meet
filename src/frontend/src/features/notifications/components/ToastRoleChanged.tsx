@@ -12,11 +12,7 @@ export function ToastRoleChanged({ state, ...props }: Readonly<ToastProps>) {
   const newRole = t(`roles.${props.toast.content.newRole}`)
 
   return (
-    <ToastCard
-      {...toastProps}
-      ref={ref}
-      contentProps={contentProps}
-    >
+    <ToastCard {...toastProps} ref={ref} contentProps={contentProps}>
       {t('body', { role: newRole })}
     </ToastCard>
   )
