@@ -101,22 +101,6 @@ export const Info = () => {
             : t('roomInformation.address.copy')}
         </Button>
       </ParticipantsCollapsibleSection>
-      <ParticipantsCollapsibleSection
-        heading={t('attachments.title')}
-        count={0}
-        isList={false}
-        defaultOpen={false}
-      >
-        <Text
-          as="p"
-          variant="smNote"
-          centered
-          wrap="balance"
-          className={css({ width: 'full', paddingY: '1rem' })}
-        >
-          {t('attachments.empty')}
-        </Text>
-      </ParticipantsCollapsibleSection>
     </Div>
   )
 }

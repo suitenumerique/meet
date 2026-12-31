@@ -498,10 +498,6 @@
         "call": "Ligar:",
         "pinCode": "Código:"
       }
-    },
-    "attachments": {
-      "title": "Anexos",
-      "empty": "Os anexos da reunião são apresentados aqui"
     }
   },
   "transcript": {
