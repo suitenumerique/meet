@@ -55,21 +55,34 @@ interface ParticipantTileExtendedProps extends ParticipantTileProps {
 /**
  * Ring around the tile of a participant who is speaking, in place of the one
  * LiveKit draws inside the tile.
+ *
+ * It is a shadow, next to the one of `livekit.css`, which it has to win
+ * over: the outline stays free for the focus ring of the tile, which is
+ * focusable.
  */
 const speakingRing = css({
   '&::after': {
     display: 'none!',
   },
-  outline: '3px solid transparent!',
-  outlineOffset: 0,
-  transition: 'outline-color 400ms 500ms',
+  boxShadow: '0 0 0 3px transparent, var(--lk-box-shadow)!',
+  transition: 'box-shadow 400ms 500ms',
   '&[data-lk-speaking=true]:not([data-lk-source=screen_share])': {
-    outlineColor: 'brand.350!',
-    transition: 'outline-color 200ms',
+    boxShadow: '0 0 0 3px {colors.brand.350}, var(--lk-box-shadow)!',
+    transition: 'box-shadow 200ms',
+  },
+  // The tile is a div: the focus rings of index.css leave it out, and its
+  // reset to a transparent outline has to be beaten. Out of the speaking ring.
+  '&:focus-visible': {
+    outline: '2px solid {colors.focusRing}!',
+    outlineOffset: '3px',
   },
   '.lk-carousel &': {
     '&, &:not(#_):not(#_)': {
-      outlineColor: 'transparent!',
+      boxShadow: 'var(--lk-box-shadow)!',
+    },
+    // the carousel clips what goes past its tiles
+    '&:focus-visible': {
+      outlineOffset: '-2px',
     },
     '&::after': {
       display: 'block!',
