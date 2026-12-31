@@ -52,8 +52,10 @@ const LobbyMessage = ({
 const guestCard = css({
   width: 'full',
   padding: '1.25rem',
-  borderRadius: '8px',
-  backgroundColor: 'background.semantic.neutral.tertiary',
+  // a bordered card, as the sections of a side panel
+  border: '1px solid',
+  borderColor: 'gray.100',
+  borderRadius: '4px',
 })
 
 /**
@@ -75,8 +77,9 @@ const GuestChoice = ({ onContinue }: { onContinue: () => void }) => {
         <Text as="h2" variant="body" bold margin={false} centered>
           {t('guest.signIn.title')}
         </Text>
-        <LoginButton proConnectHint={false} />
-        <Text as="p" variant="smNote" margin={false} centered wrap="balance">
+        {/* continuing as a guest is the one main action of the screen */}
+        <LoginButton proConnectHint={false} variant="secondary" />
+        <Text as="p" variant="xsNote" margin={false} centered wrap="balance">
           {t('guest.signIn.note')}
         </Text>
       </VStack>
@@ -240,7 +243,8 @@ export const Lobby = ({
                   width: 'full',
                 })}
               >
-                <H lvl={1} margin={false}>
+                {/* the title of a card, not of the page: one step smaller */}
+                <H lvl={1} variant="h2" margin={false}>
                   {t('guest.name.title')}
                 </H>
                 <Button
