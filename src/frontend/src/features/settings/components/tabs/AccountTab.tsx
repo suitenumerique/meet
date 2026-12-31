@@ -1,6 +1,7 @@
 import { A, Badge, Button, DialogProps, Field, H, P } from '@/primitives'
 import { Trans, useTranslation } from 'react-i18next'
-import { useRoomContext } from '@livekit/components-react'
+import { useMaybeRoomContext } from '@livekit/components-react'
+import { useSnapshot } from 'valtio'
 import { useUser } from '@/features/auth/api/useUser'
 import { css } from '@/styled-system/css'
 import { TabPanel, TabPanelProps } from '@/primitives/Tabs'
@@ -8,7 +9,7 @@ import { HStack } from '@/styled-system/jsx'
 import { useState } from 'react'
 import { LoginButton } from '@/components/LoginButton'
 import { useRenameParticipant } from '@/features/rooms/api/renameParticipant'
-import { saveUsername } from '@/stores/user'
+import { saveUsername, userStore } from '@/stores/user'
 import { logout } from '@/features/auth/utils/logout'
 import { useConfig } from '@/api/useConfig'
 import { reportError } from '@/features/analytics/telemetry'
@@ -18,13 +19,17 @@ export type AccountTabProps = Pick<DialogProps, 'onOpenChange'> &
 
 export const AccountTab = ({ id, onOpenChange }: AccountTabProps) => {
   const { t } = useTranslation('settings')
-  const room = useRoomContext()
+  // The tab is also shown before joining, where there is no room yet.
+  const room = useMaybeRoomContext()
   const { data } = useConfig()
   const { user, isLoggedIn } = useUser()
 
   const { renameParticipant } = useRenameParticipant()
 
-  const [name, setName] = useState(room?.localParticipant.name ?? '')
+  const { username } = useSnapshot(userStore)
+  const [name, setName] = useState(
+    room?.localParticipant.name || username || user?.full_name || ''
+  )
   const userDisplay =
     user?.full_name && user?.email
       ? `${user.full_name} (${user.email})`
