@@ -93,6 +93,20 @@ const body = css({
   font: 'inherit',
 })
 
+/**
+ * The body of a pressable notification fills the card, which clips what goes
+ * past its edges: the focus ring is drawn inside, as on `ToastAction`.
+ */
+const pressableBody = css({
+  cursor: 'pointer',
+  borderRadius: 'inherit',
+  '&[data-focus-visible]': {
+    outline: '2px solid!',
+    outlineColor: 'var(--toast-action)!',
+    outlineOffset: '-2px!',
+  },
+})
+
 const iconSlot = css({
   flexShrink: 0,
   display: 'flex',
@@ -246,7 +260,7 @@ export const ToastCard = forwardRef<HTMLDivElement, ToastCardProps>(
       >
         {onPress ? (
           <RACButton
-            className={cx(body, css({ cursor: 'pointer' }))}
+            className={cx(body, pressableBody)}
             onPress={onPress}
             aria-label={pressLabel}
           >
