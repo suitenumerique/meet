@@ -23,6 +23,12 @@ import {
 import { captureMediaEvent } from '@/features/analytics/telemetry'
 import { getMediaDeviceFailure } from '../utils/mediaPermissions'
 import { getOS } from '@/utils/os'
+import {
+  BackgroundEffectError,
+  effectEvents,
+} from '../components/blur/startEffect'
+import { notifyEffectFailed } from '@/features/notifications/utils'
+import { userChoicesStore } from '@/stores/userChoices'
 
 type MediaDeviceAlert = {
   error: MediaDeviceFailure | null
@@ -64,6 +70,10 @@ export const useWatchMediaDeviceErrors = (): MediaDeviceAlert & {
 
   useEffect(() => {
     const onDeviceError = (error: Error, kind?: MediaDeviceKind) => {
+      if (error instanceof BackgroundEffectError) {
+        notifyEffectFailed(!!userChoicesStore.processorConfig)
+        return
+      }
       const failure = getMediaDeviceFailure(error)
       if (!failure) return
       if (failure != MediaDeviceFailure.Other) {
@@ -112,11 +122,18 @@ export const useWatchMediaDeviceErrors = (): MediaDeviceAlert & {
       const permissionKind = PERMISSION_BY_SOURCE[publication.source]
       if (permissionKind) clearDeviceInUse(permissionKind)
     }
+    const onEffectFailure = (event: Event) => {
+      const { isCameraOff } = (event as CustomEvent).detail
+      // Until the saved effect is disabled, the camera button starts it again.
+      notifyEffectFailed(isCameraOff && !!userChoicesStore.processorConfig)
+    }
     room.on(RoomEvent.MediaDevicesError, onDeviceError)
     room.on(RoomEvent.LocalTrackPublished, onTrackPublished)
+    effectEvents.addEventListener('failure', onEffectFailure)
     return () => {
       room.off(RoomEvent.MediaDevicesError, onDeviceError)
       room.off(RoomEvent.LocalTrackPublished, onTrackPublished)
+      effectEvents.removeEventListener('failure', onEffectFailure)
       clearDeviceInUse()
     }
   }, [room])

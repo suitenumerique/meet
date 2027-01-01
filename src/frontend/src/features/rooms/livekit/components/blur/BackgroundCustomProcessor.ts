@@ -18,6 +18,7 @@ import {
   type ProcessorType,
   MEDIAPIPE_PATH_WASM,
 } from '.'
+import { startEffect } from './startEffect'
 import { captureEvent } from '@/features/analytics/telemetry.ts'
 
 const PROCESSING_WIDTH = 256
@@ -77,7 +78,14 @@ export class BackgroundCustomProcessor implements BackgroundProcessorInterface {
     return navigator.userAgent.toLowerCase().includes('firefox')
   }
 
-  async init(opts: ProcessorOptions<Track.Kind>) {
+  init(opts: ProcessorOptions<Track.Kind>): Promise<void> {
+    return startEffect(this, opts, async () => {
+      await this.start(opts)
+      return this.imageSegmenter!
+    })
+  }
+
+  private async start(opts: ProcessorOptions<Track.Kind>) {
     if (!opts.element) {
       throw new Error('Element is required for processing')
     }

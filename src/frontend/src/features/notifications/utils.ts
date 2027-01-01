@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { toastQueue } from './components/ToastProvider'
 import { NotificationType } from './NotificationType'
 import { NotificationDuration } from './NotificationDuration'
@@ -12,6 +13,28 @@ export const notifyAutoMutedOnJoin = () => {
       type: NotificationType.AutoMuteLargeRoom,
     },
     { timeout: NotificationDuration.ALERT }
+  )
+}
+
+export const notifyEffectFailed = (mustDisableEffect: boolean) => {
+  const message = i18next.t(
+    `rooms:effects.virtual.personal.errors.apply_failed.${
+      mustDisableEffect ? 'mustDisable' : 'title'
+    }`
+  )
+  // LiveKit tries a camera twice when the chosen one does not start.
+  const isShown = toastQueue.visibleToasts.some(
+    ({ content }) =>
+      content.type === NotificationType.EffectFailed &&
+      content.message === message
+  )
+  if (isShown) return
+  toastQueue.add(
+    {
+      type: NotificationType.EffectFailed,
+      message,
+    },
+    { timeout: NotificationDuration.EFFECT_FAILED }
   )
 }
 

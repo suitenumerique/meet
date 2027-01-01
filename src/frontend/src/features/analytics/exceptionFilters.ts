@@ -2,6 +2,8 @@ import type { CaptureResult } from 'posthog-js'
 
 const IGNORED_EXCEPTION_PATTERNS = [
   /ResizeObserver loop (completed with undelivered notifications|limit exceeded)/,
+  // BackgroundEffectError: startEffect already reports its cause.
+  /^Background effect failed$/,
 ]
 
 const shouldIgnoreException = (value: unknown): boolean =>

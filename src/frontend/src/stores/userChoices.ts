@@ -25,6 +25,8 @@ export type LocalUserChoices = Omit<LocalUserChoicesLK, 'username'> & {
   audioOutputDeviceId?: string
   videoPublishResolution?: VideoResolution
   videoSubscribeQuality?: VideoQuality
+  /** The camera is saved as off because its effect failed on the join screen. */
+  effectFailed?: boolean
 }
 
 function getUserChoicesState(): LocalUserChoices {
@@ -101,8 +103,12 @@ export const saveAudioInputEnabled = (isEnabled: boolean) => {
   userChoicesStore.audioEnabled = isEnabled
 }
 
-export const saveVideoInputEnabled = (isEnabled: boolean) => {
+export const saveVideoInputEnabled = (
+  isEnabled: boolean,
+  effectFailed = false
+) => {
   userChoicesStore.videoEnabled = isEnabled
+  userChoicesStore.effectFailed = effectFailed
 }
 
 export const saveAudioInputDeviceId = (deviceId: string) => {
@@ -133,4 +139,5 @@ export const saveProcessorConfig = (
   processorConfig: ProcessorConfig | undefined
 ) => {
   userChoicesStore.processorConfig = processorConfig
+  userChoicesStore.effectFailed = false
 }

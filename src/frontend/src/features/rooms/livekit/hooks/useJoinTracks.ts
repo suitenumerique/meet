@@ -9,6 +9,7 @@ import {
   TrackEvent,
 } from 'livekit-client'
 import { BackgroundProcessorFactory } from '../components/blur'
+import { BackgroundEffectError } from '../components/blur/startEffect'
 import {
   isSystemPermissionError,
   type PermissionKind,
@@ -30,7 +31,8 @@ import { useSyncTrackDeviceId } from './useSyncTrackDeviceId'
 
 // Module-level: effect dependencies, must be referentially stable.
 const disableAudio = () => saveAudioInputEnabled(false)
-const disableVideo = () => saveVideoInputEnabled(false)
+const disableVideo = (error?: unknown) =>
+  saveVideoInputEnabled(false, error instanceof BackgroundEffectError)
 
 const stopAll = (stream: MediaStream) =>
   stream.getTracks().forEach((track) => track.stop())
@@ -130,7 +132,7 @@ function useLocalTrack<T extends LocalAudioTrack | LocalVideoTrack>({
   create: () => Promise<T>
   permissionKind: PermissionKind
   deviceId?: string
-  onFailure: () => void
+  onFailure: (error?: unknown) => void
 }): T | null {
   const [track, setTrack] = useState<T | null>(null)
 
@@ -151,6 +153,7 @@ function useLocalTrack<T extends LocalAudioTrack | LocalVideoTrack>({
       })
       .catch((error) => {
         if (cancelled) return
+        if (error instanceof BackgroundEffectError) return onFailure(error)
         onMediaPermissionError(
           error as Error,
           permissionKind,
@@ -201,6 +204,7 @@ function useLocalTrack<T extends LocalAudioTrack | LocalVideoTrack>({
 export function useJoinTracks(): {
   audioTrack: LocalAudioTrack | undefined
   videoTrack: LocalVideoTrack | undefined
+  effectFailed: boolean
 } {
   const {
     audioEnabled,
@@ -208,6 +212,7 @@ export function useJoinTracks(): {
     audioDeviceId,
     videoDeviceId,
     processorConfig,
+    effectFailed,
   } = useSnapshot(userChoicesStore)
 
   const { audioReady, videoReady } = useWarmupPermissions()
@@ -249,11 +254,25 @@ export function useJoinTracks(): {
     onFailure: disableVideo,
   })
 
+  // Changing the camera restarts the effect, and a failed restart mutes it.
+  useEffect(() => {
+    const onMuted = () => {
+      // The camera button saves "off" before it mutes.
+      if (userChoicesStore.videoEnabled)
+        disableVideo(new BackgroundEffectError())
+    }
+    videoTrack?.on(TrackEvent.Muted, onMuted)
+    return () => {
+      videoTrack?.off(TrackEvent.Muted, onMuted)
+    }
+  }, [videoTrack])
+
   useSyncTrackDeviceId(audioTrack ?? undefined, saveAudioInputDeviceId)
   useSyncTrackDeviceId(videoTrack ?? undefined, saveVideoInputDeviceId)
 
   return {
     audioTrack: audioTrack ?? undefined,
     videoTrack: videoTrack ?? undefined,
+    effectFailed: !!effectFailed,
   }
 }
