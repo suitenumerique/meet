@@ -16,18 +16,23 @@ export const notifyAutoMutedOnJoin = () => {
   )
 }
 
-export const notifyEffectFailed = () => {
+export const notifyEffectFailed = (mustDisableEffect: boolean) => {
+  const message = i18next.t(
+    `rooms:effects.virtual.personal.errors.apply_failed.${
+      mustDisableEffect ? 'mustDisable' : 'title'
+    }`
+  )
   // LiveKit tries a camera twice when the chosen one does not start.
   const isShown = toastQueue.visibleToasts.some(
-    (toast) => toast.content.type === NotificationType.EffectFailed
+    ({ content }) =>
+      content.type === NotificationType.EffectFailed &&
+      content.message === message
   )
   if (isShown) return
   toastQueue.add(
     {
       type: NotificationType.EffectFailed,
-      message: i18next.t(
-        'rooms:effects.virtual.personal.errors.apply_failed.title'
-      ),
+      message,
     },
     { timeout: NotificationDuration.EFFECT_FAILED }
   )

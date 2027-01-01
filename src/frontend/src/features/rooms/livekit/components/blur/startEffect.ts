@@ -4,7 +4,10 @@ import { reportError } from '@/features/analytics/telemetry'
 
 export class BackgroundEffectError extends Error {}
 
-/** Emits `failure` each time an effect cannot start. */
+/**
+ * Emits `failure` when an effect cannot start on a camera already in use, with
+ * `detail.isCameraOff`: whether that left the camera off.
+ */
 export const effectEvents = new EventTarget()
 
 /**
@@ -31,7 +34,9 @@ export const startEffect = async (
     reportError('effects_processor_failure', cause, {
       context: 'Could not start background effect',
     })
+    let isCameraOff: boolean | undefined
     if (localTrack?.getProcessor() === effect) {
+      isCameraOff = true
       // After a failed restart, the others would see a frozen picture.
       // LiveKit also forgets which camera was chosen.
       const deviceId = { exact: track.getSettings().deviceId! }
@@ -39,9 +44,15 @@ export const startEffect = async (
     } else if (!localTrack?.sender && !localTrack?.attachedElements.length) {
       // LiveKit does not release a camera it opened for this effect.
       track.stop()
+    } else {
+      isCameraOff = false
     }
     await effect.destroy().catch(() => {})
-    effectEvents.dispatchEvent(new Event('failure'))
+    // LiveKit may try a new camera again: its own error tells how that ended.
+    if (isCameraOff !== undefined)
+      effectEvents.dispatchEvent(
+        new CustomEvent('failure', { detail: { isCameraOff } })
+      )
     throw new BackgroundEffectError('Background effect failed', { cause })
   }
 }

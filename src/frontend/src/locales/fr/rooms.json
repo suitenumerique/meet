@@ -391,6 +391,7 @@
           "close": "Fermer",
           "apply_failed": {
             "title": "Impossible d'appliquer l'effet",
+            "mustDisable": "Impossible d'appliquer l'effet, votre caméra est donc désactivée. Choisissez « Désactiver l'effet » dans « Arrière-plans et effets », puis réactivez-la.",
             "description": "Une erreur est survenue lors de l'application de cet effet. Veuillez réessayer."
           },
           "file_too_large": {

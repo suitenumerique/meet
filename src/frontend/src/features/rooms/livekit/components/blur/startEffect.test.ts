@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProcessorOptions, Track } from 'livekit-client'
+import { filterExceptions } from '@/features/analytics/exceptionFilters'
+import { reportError } from '@/features/analytics/telemetry'
 import { BackgroundCustomProcessor } from './BackgroundCustomProcessor'
 import { BackgroundEffectError, effectEvents } from './startEffect'
 import { UnifiedBackgroundTrackProcessor } from './UnifiedBackgroundTrackProcessor'
@@ -58,7 +60,9 @@ vi.stubGlobal(
 )
 
 const onFailure = vi.fn()
-effectEvents.addEventListener('failure', onFailure)
+effectEvents.addEventListener('failure', (event) =>
+  onFailure((event as CustomEvent).detail)
+)
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -120,7 +124,7 @@ describe.each([
     await expect(effect.init(options)).rejects.toThrow(BackgroundEffectError)
     expect(track.stop).toHaveBeenCalledOnce()
     expect(destroy).toHaveBeenCalledOnce()
-    expect(onFailure).toHaveBeenCalledOnce()
+    expect(onFailure).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -132,6 +136,22 @@ describe.each([
     await expect(make().init(options)).rejects.toThrow(BackgroundEffectError)
     expect(track.stop).not.toHaveBeenCalled()
     expect(camera.mute).not.toHaveBeenCalled()
+    expect(onFailure.mock.calls).toEqual([[{ isCameraOff: false }]])
+  })
+
+  it('is reported once, whoever reports its error again', async () => {
+    failOnFirstFrame()
+    const error = await make()
+      .init(makeOptions().options)
+      .catch((error) => error)
+    const isSent = ({ message }: Error) =>
+      !!filterExceptions({
+        event: '$exception',
+        properties: { $exception_list: [{ value: message }] },
+      } as never)
+    expect(reportError).toHaveBeenCalledOnce()
+    expect(isSent(error)).toBe(false)
+    expect(isSent(vi.mocked(reportError).mock.lastCall![1] as Error)).toBe(true)
   })
 
   it('mutes the camera and remembers it when a restart fails', async () => {
@@ -141,5 +161,6 @@ describe.each([
     await expect(effect.restart(options)).rejects.toThrow(BackgroundEffectError)
     expect(camera.mute).toHaveBeenCalledOnce()
     expect(camera.setDeviceId).toHaveBeenCalledWith({ exact: 'usb' })
+    expect(onFailure.mock.calls).toEqual([[{ isCameraOff: true }]])
   })
 })

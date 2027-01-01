@@ -219,6 +219,7 @@ export const EffectsConfiguration = ({
         return
       }
 
+      const wasMuted = videoTrack.isMuted
       try {
         if (!enabled) {
           await toggle(true)
@@ -256,6 +257,8 @@ export const EffectsConfiguration = ({
         reportError('effects_processor_failure', error, {
           context: 'Error applying effect:',
         })
+        // The camera was turned on only for this effect.
+        if (wasMuted) await toggle(false)
         // In a room, a notification already says the effect did not start.
         if (room && error instanceof BackgroundEffectError) return
         setPersonalBackgroundError('apply_failed')

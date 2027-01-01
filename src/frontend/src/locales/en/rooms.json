@@ -391,6 +391,7 @@
           "close": "Close",
           "apply_failed": {
             "title": "Couldn't apply the effect",
+            "mustDisable": "Couldn't apply the effect, so your camera is off. Choose “Disable effect” in “Backgrounds and Effects”, then turn your camera back on.",
             "description": "Something went wrong while applying this effect. Please try again."
           },
           "file_too_large": {

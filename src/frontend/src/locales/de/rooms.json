@@ -391,6 +391,7 @@
           "close": "Schließen",
           "apply_failed": {
             "title": "Effekt konnte nicht angewendet werden",
+            "mustDisable": "Der Effekt konnte nicht angewendet werden, deshalb ist deine Kamera aus. Wähle „Effekt deaktivieren“ unter „Effekte anwenden“ und schalte sie dann wieder ein.",
             "description": "Beim Anwenden dieses Effekts ist ein Fehler aufgetreten. Bitte versuche es erneut."
           },
           "file_too_large": {

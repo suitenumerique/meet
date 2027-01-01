@@ -391,6 +391,7 @@
           "close": "Fechar",
           "apply_failed": {
             "title": "Não foi possível aplicar o efeito",
+            "mustDisable": "Não foi possível aplicar o efeito, por isso sua câmera está desativada. Escolha “Desativar efeito” em “Planos de fundo e Efeitos” e ative-a novamente.",
             "description": "Ocorreu um erro ao aplicar este efeito. Tente novamente."
           },
           "file_too_large": {

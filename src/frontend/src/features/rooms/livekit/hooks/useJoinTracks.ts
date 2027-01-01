@@ -31,6 +31,8 @@ import { useSyncTrackDeviceId } from './useSyncTrackDeviceId'
 
 // Module-level: effect dependencies, must be referentially stable.
 const disableAudio = () => saveAudioInputEnabled(false)
+const disableVideo = (error?: unknown) =>
+  saveVideoInputEnabled(false, error instanceof BackgroundEffectError)
 
 const stopAll = (stream: MediaStream) =>
   stream.getTracks().forEach((track) => track.stop())
@@ -210,15 +212,10 @@ export function useJoinTracks(): {
     audioDeviceId,
     videoDeviceId,
     processorConfig,
+    effectFailed,
   } = useSnapshot(userChoicesStore)
 
   const { audioReady, videoReady } = useWarmupPermissions()
-
-  const [effectFailed, setEffectFailed] = useState(false)
-  const disableVideo = useCallback((error?: unknown) => {
-    setEffectFailed(error instanceof BackgroundEffectError)
-    saveVideoInputEnabled(false)
-  }, [])
 
   const createAudio = useCallback(
     () =>
@@ -259,7 +256,6 @@ export function useJoinTracks(): {
 
   // Changing the camera restarts the effect, and a failed restart mutes it.
   useEffect(() => {
-    if (videoTrack) setEffectFailed(false)
     const onMuted = () => {
       // The camera button saves "off" before it mutes.
       if (userChoicesStore.videoEnabled)
@@ -269,7 +265,7 @@ export function useJoinTracks(): {
     return () => {
       videoTrack?.off(TrackEvent.Muted, onMuted)
     }
-  }, [videoTrack, disableVideo])
+  }, [videoTrack])
 
   useSyncTrackDeviceId(audioTrack ?? undefined, saveAudioInputDeviceId)
   useSyncTrackDeviceId(videoTrack ?? undefined, saveVideoInputDeviceId)
@@ -277,6 +273,6 @@ export function useJoinTracks(): {
   return {
     audioTrack: audioTrack ?? undefined,
     videoTrack: videoTrack ?? undefined,
-    effectFailed: effectFailed && !videoEnabled && !!processorConfig,
+    effectFailed: !!effectFailed,
   }
 }
